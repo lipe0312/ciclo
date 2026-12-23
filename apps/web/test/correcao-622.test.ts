@@ -82,7 +82,7 @@ test("um campo: texto claro, botões com o mesmo peso e o valor certo vale neste
   assert.doesNotMatch(botoes()[0]!.className, /\bpri\b/);
   await clicar("Era um erro");
   const conta = patches().find((c) => c.path === "/api/account/perfil")!;
-  assert.deepEqual(conta.body, { pesoKg: 72, eraErro: ["peso"] });
+  assert.deepEqual(conta.body, { pesoKg: 72, eraErro: ["peso"], de: { pesoKg: 90 } });
   // o que estava na fila saiu antes da correção, e nada no aparelho volta com o valor errado
   assert.ok(chamadas.findIndex((c) => c.path === "/api/profile") < chamadas.findIndex((c) => c.path === "/api/account/perfil"));
   assert.equal(M.S.profile.weightKg, 72);
@@ -111,7 +111,7 @@ test("dois campos: responde um a um, e só o marcado como erro vai na lista", as
   await clicar("Era um erro", 0); // peso
   await clicar("Mudou de verdade", 1); // altura
   await clicar("Salvar");
-  assert.deepEqual(patches().find((c) => c.path === "/api/account/perfil")!.body, { alturaCm: 180, pesoKg: 72, eraErro: ["peso"] });
+  assert.deepEqual(patches().find((c) => c.path === "/api/account/perfil")!.body, { alturaCm: 180, pesoKg: 72, eraErro: ["peso"], de: { alturaCm: 170, pesoKg: 90 } });
 });
 
 test("apagar o peso: avisa das cópias e oferece tirá-las", async () => {
@@ -121,7 +121,7 @@ test("apagar o peso: avisa das cópias e oferece tirá-las", async () => {
   assert.match(texto(folha), /cópias no perfil de treino e nos registros antigos/);
   assert.match(texto(folha), /Isso não pode ser desfeito/);
   await clicar("Apagar também as cópias");
-  assert.deepEqual(patches().find((c) => c.path === "/api/account/perfil")!.body, { pesoKg: null, apagarCopias: ["peso"] });
+  assert.deepEqual(patches().find((c) => c.path === "/api/account/perfil")!.body, { pesoKg: null, apagarCopias: ["peso"], de: { pesoKg: 90 } });
   assert.equal(M.S.profile.weightKg, null);
 });
 
@@ -133,7 +133,9 @@ test("Dados básicos: pergunta uma vez ao sair do bloco, com os valores por onde
   assert.equal(botoes()[0]!.className, botoes()[1]!.className);
   await clicar("Era um erro");
   const p = patches().find((c) => c.path === "/api/profile")!;
-  assert.deepEqual(p.body, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 89.5, 89] } });
+  const { de, ...corpo } = p.body as { de?: object };
+  assert.deepEqual(corpo, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 89.5, 89] } });
+  assert.ok(de, "#630 leva o `de` das escritas do perfil");
 });
 
 test("sem cópia com o valor errado, a tela não anuncia correção", async () => {
@@ -150,7 +152,7 @@ test("sem cópia com o valor errado, a tela não anuncia correção", async () =
 
 test("Dados básicos: sem mudança no fim (ou sem toque), não pergunta", async () => {
   M.S.profile.weightKg = 90;
-  M.perguntarAoSair({ weightKg: [90, 89.5] });
+  M.perguntarAoSair({ weightKg: [90, 90] }); // #630 nada além do valor de agora foi salvo
   M.perguntarAoSair({});
   await tick(300);
   assert.deepEqual(botoes(), []);

@@ -2,7 +2,7 @@
 // app e o editado à mão (day_plan → `fixed`). Hoje, Semana, Começar e o MCP leem daqui. Regerar (IA ou algoritmo)
 // substitui o atual: o salvo do dia sai e a semana gera de novo; geração antiga não fica como alternativa ativa.
 import type { DayPlan } from "./plan-day.ts";
-import { isClosed } from "./semana.ts";
+import { isClosed } from "./semana-base.ts";
 import type { WeekCtx } from "./semana.ts";
 
 /** O mínimo de um dia da semana para achar o treino dele (WeekDay da semana guardada ou da vista com status). */

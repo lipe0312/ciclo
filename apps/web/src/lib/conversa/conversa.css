@@ -52,7 +52,8 @@
 .cv-linha{display:flex;align-items:flex-end;gap:var(--sp-1);min-width:0}
 .cv-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border:0;border-radius:0;background:transparent;color:var(--txt);font-family:inherit;font-size:16px;line-height:22px;padding:11px var(--sp-1);overflow-y:auto;outline:none}
 .cv-campo::placeholder{color:var(--sub)}
-.cv-mic{flex:none}
+/* em linha: o "Autorizar" (#625) de quem recusou o ditado fica ao lado do microfone */
+.cv-mic{flex:none;display:flex;flex-direction:row-reverse;align-items:center}
 .cv-mic.off{display:none}
 .cv-mic .micwrap{display:contents}
 .cv-mic .mic{width:var(--alvo);height:var(--alvo)}

@@ -2,6 +2,7 @@
 // desta conversa) e "Conversas" (folha com conversas, rotinas, memória e como mudar o treino). Faixa recolhida com os pedidos
 // da rotina, as bolhas de lib/conversa e o composer: fixo no celular; no computador, no pé do painel que rola por dentro.
 // O caminho de cada envio vem do estadoIA (#133): nenhum, só conector, chave ou ambos, para qualquer IA.
+import { Autorizar } from "../../lib/autorizacao/aviso.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import * as CH from "@ciclo/core/chat";
@@ -67,6 +68,7 @@ function Balao({ m, e, lida, avatar }: { m: MsgChat; e: Envio; lida: boolean; av
   if (m.papel === "aviso") return <LinhaIa avatar={avatar} hora={hora}>
     <Dica estado="atencao" role="status" texto>{m.texto}</Dica>
     {m.tentar && <Botao disabled={chat.pensando} onClick={() => void tentarDeNovo(m.id, e)}><Icon id="cycle" />Tentar de novo</Botao>}
+    {m.autorizar && <Autorizar pedido="ia_propria" onAceito={() => void tentarDeNovo(m.id, e)} />}
   </LinhaIa>;
   const comida = m.propostas?.filter((p) => p.previa?.tipo === "comida") ?? [];
   const outras = m.propostas?.filter((p) => p.previa?.tipo !== "comida") ?? [];

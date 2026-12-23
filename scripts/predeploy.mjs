@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CATALOGO, TEXTOS_LEGAIS, pendenciasDePublicacao } from "../packages/core/src/consentimento.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const stripJsonc = (s) => s.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1");
@@ -152,6 +153,11 @@ export function urlDoAmbiente(cfg, alvo) {
 }
 
 /** #164 N8: produção só sai pelo GitHub Actions. `npm run deploy` local só com CICLO_DEPLOY_LOCAL=1 (emergência). null = pode. */
+/** Tudo o que o deploy de produção confere sem rede. #633 Inclui os textos legais publicados pela metade (core pendenciasDePublicacao). */
+export function problemasDeProducao(cfg, migrations, textos = TEXTOS_LEGAIS) {
+  return [...staticProblems(cfg, migrations), ...stagingProblems(cfg), ...pendenciasDePublicacao(CATALOGO, textos).map((x) => `textos legais: ${x}`)];
+}
+
 export function guardaDeployLocal(env = process.env) {
   if (env.CICLO_DEPLOY_LOCAL === "1") return null;
   return "Deploy local desligado: a produção sai pelo GitHub Actions (Actions → deploy → Run workflow, com a sua aprovação no environment production). "
@@ -213,7 +219,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`✔ pré-staging ok (D1 ${idCurto(sdb.database_id)}, ${readMigrations().length} migrations)`);
     process.exit(0);
   }
-  const p = [...staticProblems(cfg, readMigrations()), ...stagingProblems(cfg)];
+  const p = problemasDeProducao(cfg, readMigrations());
   const db = (cfg.d1_databases ?? []).find((d) => d.binding === "DB");
   const soEstatico = argv.includes("--static"); // deploy:dry: confere tudo menos o database_id (que só existe depois do cf:setup)
   if (!soEstatico && (!db || PLACEHOLDER_RE.test(db.database_id ?? ""))) p.push("database_id ainda é o de exemplo (no CI vem do secret D1_DATABASE_ID do environment production; local: `npx wrangler login` e `npm run cf:setup`)");

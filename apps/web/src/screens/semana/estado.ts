@@ -58,8 +58,8 @@ export function garantirSemana(force = false): Promise<void> {
     } catch (e) {
       if (pedido !== pedidoSemana || ehContaAdmin(e)) return; // #287 conta_admin vai para Pessoas
       falha = !SERVER || e instanceof HttpError ? "erro" : "offline";
-      // #619 423 (conta em exclusão ou em revisão) tem tela própria: sem toast por cima
-      if ((e as any).status != 423 && !semana && SERVER && !location.hash.startsWith("#semana")) {
+      // #619 423 (conta em exclusão ou em revisão) tem tela própria e #633 401 vai para #entrar: sem toast por cima
+      if (!/^(401|423)$/.test((e as any).status) && !semana && SERVER && !location.hash.startsWith("#semana")) {
         toast(falha === "offline" ? "Sem conexão. A semana aparece quando voltar o sinal." : "Não deu para carregar a semana.", "erro");
       }
       commit();

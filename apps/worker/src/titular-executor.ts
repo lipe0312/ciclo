@@ -2,7 +2,7 @@
 // diário externo, apaga (D1 tudo ou nada; R2 depois), verifica e só então marca `comprovado` e solta a pessoa do registro.
 // O que apagar vem do core (titular.ts). Nada pessoal em log, alerta ou diário: só o id do pedido.
 import {
-  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CARENCIA_MINIMA_CANAL_MS, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
+  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CAMPO_DO_PERFIL, CARENCIA_MINIMA_CANAL_MS, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
   PREFIXO_DIARIO, RESERVA_MS, RETENCAO_DIARIO_MS, RETENCAO_PEDIDO_MS, SEM_TETO, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, chaveDoDiario, chavesDoPerfil,
   condicaoDeSobra, esperaDaTentativa, execucaoFalhou, hojeCadastro, lerChaveDoDiario, modoDoExecutor, type Categoria, type EntradaDiario, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
@@ -193,6 +193,9 @@ function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: nu
   }
   // o `perfilSemCategoria` do core feito no próprio banco: não há leitura antes da escrita para um salvamento passar no meio.
   // Perfil salvo depois da confirmação não é mexido, mas a verificação conta o que houver (não dá para saber se é novo)
+  // #630 campo apagado conta como corrigido na hora da confirmação: a escrita que já esperava na fila de um aparelho não o traz de volta
+  const copiados = Object.values(CAMPO_DO_PERFIL).filter((k) => chavesDoPerfil(categoria).includes(k));
+  if (copiados.length) apagar.push(q(`UPDATE profile SET corrigido = json_set(COALESCE(corrigido, '{}'), ${copiados.map((k) => `'$.${k}', MAX(?2, COALESCE(json_extract(corrigido, '$.${k}'), 0))`).join(", ")}) WHERE user_id = ?1`, uid, corte));
   const chaves = chavesDoPerfil(categoria).map((k) => `'$.${k}'`);
   if (chaves.length) for (const t of ["profile", "profile_history"]) {
     const temChave = `(${chaves.map((k) => `json_type(data, ${k}) IS NOT NULL`).join(" OR ")})`;

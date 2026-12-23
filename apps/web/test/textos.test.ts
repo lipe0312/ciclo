@@ -10,7 +10,8 @@ const WEB = join(import.meta.dirname, "..");
 const PERMITIDOS = new Map([
   ["src/lib/sua-ia/escolha.tsx", "seletor de IA (exemplos de Outras)"],
   ["src/screens/conta/chaves.tsx", "cadastro da chave (provedor da chave de reserva do dono)"],
-  ["src/screens/legal/index.tsx", "privacidade: quem recebe os dados"],
+  ["src/screens/legal/antigos.tsx", "privacidade: quem recebe os dados"],
+  ["src/screens/autorizar/index.tsx", "#625 conectar uma IA: para quem vai o dado e em que país"],
 ]);
 export const MARCA = /\b(Claude|ChatGPT|Gemini|Anthropic|OpenAI|DeepSeek|OpenRouter|Grok|Kimi|Qwen|Mistral|Perplexity|Copilot)\b|claude\.ai|chatgpt\.com/;
 

@@ -3,6 +3,7 @@
 //   2) reconhecimento de voz do navegador (Chrome/Edge/Safari, só em https ou localhost);
 //   3) mensagem clara ("use o microfone do teclado").
 // A escolha é uma função pura do core (`pickVoiceEngine`); aqui só detectamos o ambiente e falamos com o navegador.
+// #625 O áudio sai do aparelho nos dois motores: antes de gravar, a autorização é conferida (e pedida); sem ela, nada é captado.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { pickVoiceEngine, voiceHelp } from "@ciclo/core";
 import { aoFalharTranscricao, memoriaDoServidor } from "./mensagem.ts";
@@ -92,6 +93,29 @@ function ouvirNavegador({ onText, onState }: Cb): Sessao {
   return { stop: () => { try { r.stop(); } catch { /* já parou */ } } };
 }
 
+const SEM_DITADO = {
+  recusado: "Tudo bem, nada foi captado. Use o microfone do teclado ou escreva.",
+  desligado: "O ditado está desligado por enquanto. Use o microfone do teclado ou escreva.",
+  sem_conexao: "Sem conexão para conferir a autorização do ditado. Use o microfone do teclado ou escreva.",
+};
+type Motor = Exclude<VoiceEngine, "nenhum">;
+const PEDIDO = { whisper: "ditado_servidor", navegador: "ditado_navegador" } as const;
+/** #625 Cada motor tem o seu aceite: usa o que já está autorizado; sem nenhum, pede o do motor preferido e, recusado, o do outro. */
+async function motorAutorizado(preferido: Motor): Promise<{ motor: Motor } | { frase: string; falta?: "ditado_servidor" | "ditado_navegador" }> {
+  try {
+    const [{ consultarEnvio }, { garantirEnvio }] = await Promise.all([import("../autorizacao/index.ts"), import("../autorizacao/aviso.tsx")]);
+    const motores: Motor[] = preferido === "whisper" && SR() ? ["whisper", "navegador"] : [preferido];
+    for (const motor of motores) if ((await consultarEnvio(PEDIDO[motor]))?.estado === "ok") return { motor };
+    let fim: keyof typeof SEM_DITADO = "desligado", falta: "ditado_servidor" | "ditado_navegador" | undefined;
+    for (const motor of motores) {
+      const r = await garantirEnvio(PEDIDO[motor]);
+      if (r === "ok") return { motor };
+      if (r === "recusado") { fim = r; falta ??= PEDIDO[motor]; } else if (r === "sem_conexao") fim = r;
+    }
+    return { frase: SEM_DITADO[fim], falta };
+  } catch { return { frase: SEM_DITADO.sem_conexao }; }
+}
+
 /** Botão de microfone: acrescenta o texto ditado ao valor atual via `onChange`.
  *  `grande`: botão de 72 px com estado e motor escritos (tela Comida). `onStatus` recebe a mensagem de estado. */
 export function Mic({ value, onChange, label, onStatus, grande = false }: { value: string; onChange: (v: string) => void; label: string; onStatus?: (s: string) => void; grande?: boolean }) {
@@ -99,6 +123,9 @@ export function Mic({ value, onChange, label, onStatus, grande = false }: { valu
   const [msg, setMsg] = useState("");
   const [motor, setMotor] = useState<VoiceEngine>(() => motorAtual().engine);
   const sessao = useRef<Sessao | null>(null);
+  const [falta, setFalta] = useState<"ditado_servidor" | "ditado_navegador">(); // #625 recusado: o "Autorizar" discreto
+  const [Autorizar, setAutorizar] = useState<typeof import("../autorizacao/aviso.tsx").Autorizar>();
+  useEffect(() => { if (falta && !Autorizar) void import("../autorizacao/aviso.tsx").then((m) => { if (vivo.current) setAutorizar(() => m.Autorizar); }); }, [falta]);
   const vivo = useRef(true);
   useEffect(() => () => { vivo.current = false; sessao.current?.stop(); }, []);
 
@@ -119,13 +146,18 @@ export function Mic({ value, onChange, label, onStatus, grande = false }: { valu
     const base = value ? value + " " : "";
     const cb: Cb = { onText: (t) => onChange(base + t), onState: set };
     sessao.current = { stop() {} }; // trava duplo toque enquanto pede permissão
-    sessao.current = pick.engine === "whisper" ? await gravarWhisper(cb) : ouvirNavegador(cb);
+    const a = await motorAutorizado(pick.engine); // #625
+    if (!vivo.current) return;
+    if ("frase" in a) { sessao.current = null; setFalta(a.falta); return set("erro", a.frase); }
+    setFalta(undefined); setMotor(a.motor);
+    sessao.current = a.motor === "whisper" ? await gravarWhisper(cb) : ouvirNavegador(cb);
   }
-  const rotuloMotor = motorAtual().label;
+  const rotuloMotor = motor === "navegador" && motorAtual().engine === "whisper" ? "reconhecimento do navegador" : motorAtual().label;
   return <span class={grande ? "micwrap lg" : "micwrap"}>
     <button type="button" class={`mic ${grande ? "lg" : ""} ${estado === "ouvindo" ? "rec" : ""} ${estado === "pedindo" || estado === "transcrevendo" ? "busy" : ""}`} onClick={toggle}
       aria-label={label} aria-pressed={ativo} aria-busy={estado === "transcrevendo"} disabled={estado === "transcrevendo"}><Icon id="mic" /></button>
     {(grande || (!onStatus && texto)) && <span class={`tiny ${estado === "erro" ? "voz-erro" : "sub"}`} role="status" aria-live="polite">{texto}</span>}
+    {falta && Autorizar && <Autorizar pedido={falta} onAceito={() => { setFalta(undefined); set("parado"); }} />}
     {grande && <span class="tiny sub">Motor: {motor === "nenhum" ? "nenhum disponível" : rotuloMotor}</span>}
   </span>;
 }

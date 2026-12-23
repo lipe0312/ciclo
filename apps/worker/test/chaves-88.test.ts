@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { EQUIPMENT } from "@ciclo/core";
-import { call, makeEnv, mcp, executarPedidos } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos, autorizarEnvios } from "./fakes.ts";
 import { envConta, treino } from "./conta-helpers.ts";
 import { toolNames } from "../src/mcp.ts";
 import { comChaveDoUsuario } from "../src/chaves.ts";
@@ -165,7 +165,7 @@ test("prompt injection: pedido que pede a chave → a chave vai só no Authoriza
 
 test("prioridade: com a chave da pessoa, o servidor (OPENAI_API_KEY do dono) não é usado; desativada, volta o padrão do servidor", async () => {
   const DONO = "sk-" + "ficticia-do-dono";
-  const env = makeEnv({ KEK_V1: KEK, OPENAI_API_KEY: DONO, OPENAI_MAX_USD: "5" });
+  const env = autorizarEnvios(makeEnv({ KEK_V1: KEK, OPENAI_API_KEY: DONO, OPENAI_MAX_USD: "5" }));
   const c = await conta(env, "ana");
   provedorFalso();
   const k = (await c("POST", "/api/account/chaves", nova())).data.chave;

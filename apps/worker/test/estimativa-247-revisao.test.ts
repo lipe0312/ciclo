@@ -2,7 +2,7 @@
 // estimativa; token pendente não reativa substituída; corrigir v1, item de 0 kcal e bebida no "substituir". Tudo fictício.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { devEmail } from "../src/auth.ts";
 
 const SP = 3 * 3600e3;
@@ -59,7 +59,7 @@ test("B: o relato do jantar pelo recap troca o \"Não lembro\" do jantar (não �
 });
 
 test("C: apagar, mover de refeição ou desfazer o real devolve a estimativa; o recap não regrava por cima", async () => {
-  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  const env = autorizarEnvios(makeEnv()), d = dia(-1), a = await conta(env, "ana");
   const nl = await estimativa(a, d, "jantar");
   // apagar
   const r1 = await a.ok("POST", "/api/food", { date: d, meal: "jantar", text: "sopa", kcal: 300, protein: 10 });

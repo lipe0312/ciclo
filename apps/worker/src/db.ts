@@ -1,11 +1,11 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
-import type { DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
+import type { CampoCopiado, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
@@ -42,15 +42,19 @@ export async function rawProfile(env: Env, uid: string): Promise<Record<string, 
   return perfilDoJson(await lerJsonPerfil(env, uid));
 }
 
-/** Perfil e histórico no mesmo batch. Com uma base esperada, só grava se a conta ainda tem exatamente aquele JSON. */
-function profileStmts(env: Env, uid: string, data: unknown, now = Date.now(), esperado?: string | null) {
+/** Perfil e histórico no mesmo batch. Com uma base esperada, só grava se a conta ainda tem exatamente aquele JSON.
+ *  #630 `ultima`: e se nenhuma versão entrou no histórico desde a leitura (a correção troca por id). `rascunho`: escrita do app; com
+ *  os Primeiros passos pendentes a versão fica marcada. */
+function profileStmts(env: Env, uid: string, data: unknown, now = Date.now(), esperado?: string | null, ultima: number | null = null, rascunho = false) {
   const s = JSON.stringify(data);
   return [
     env.DB.prepare(`INSERT INTO profile (user_id, data, updated_at)
-      SELECT ?1, ?2, ?3 WHERE ?4 OR (SELECT data FROM profile WHERE user_id = ?1) IS ?5
+      SELECT ?1, ?2, ?3 WHERE (?4 OR (SELECT data FROM profile WHERE user_id = ?1) IS ?5)
+        AND (?6 IS NULL OR (SELECT COALESCE(MAX(id), 0) FROM profile_history WHERE user_id = ?1) = ?6)
       ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
-      .bind(uid, s, now, esperado === undefined ? 1 : 0, esperado ?? null),
-    env.DB.prepare("INSERT INTO profile_history (user_id, data, created_at) SELECT ?1, ?2, ?3 WHERE changes() > 0").bind(uid, s, now),
+      .bind(uid, s, now, esperado === undefined ? 1 : 0, esperado ?? null, ultima),
+    env.DB.prepare(`INSERT INTO profile_history (user_id, data, created_at, rascunho)
+      SELECT ?1, ?2, ?3, ?4 AND (SELECT onboarding_done_at IS NULL FROM user WHERE id = ?1) WHERE changes() > 0`).bind(uid, s, now, rascunho ? 1 : 0),
   ];
 }
 
@@ -84,9 +88,42 @@ export function gravarContaStmt(env: Env, uid: string, v: PerfilConta, guarda?: 
   });
 }
 
+const MUDOU = "Seus dados mudaram em outro lugar. Confira e tente de novo.";
+/** #630 `de`: o cadastro que a tela tinha. Se o salvo é outro (e não é o novo), a correção não vale. */
+function conferirCadastro(c: ContaAntes, v: PerfilConta, de: unknown) {
+  const d = typeof de === "object" && de !== null ? de as Record<string, unknown> : {};
+  for (const [k, coluna] of [["pesoKg", "peso_kg"], ["alturaCm", "altura_cm"], ["nascimento", "nascimento"]] as const)
+    if (Object.hasOwn(d, k) && c[coluna] !== d[k] && c[coluna] !== v[k]) throw new HttpError(409, MUDOU, "mudou");
+}
+
+/** #630 Conta → Perfil sem correção: os três campos também só gravam sobre o que a tela tinha (`de`; sem ele, app antigo). */
+export async function salvarCadastro(env: Env, uid: string, v: PerfilConta, de: unknown) {
+  if (de === undefined) return void await gravarContaStmt(env, uid, v).run();
+  const c = (await env.DB.prepare("SELECT nascimento, altura_cm, peso_kg FROM user WHERE id = ?1").bind(uid).first<ContaAntes>())!;
+  conferirCadastro(c, v, de);
+  const r = await gravarContaStmt(env, uid, v, (arg) => `nascimento IS ${arg(c.nascimento)} AND altura_cm IS ${arg(c.altura_cm)} AND peso_kg IS ${arg(c.peso_kg)}`).run();
+  if (!r.meta.changes) throw new HttpError(409, MUDOU, "mudou");
+}
+
+// ---- #630 quando cada campo foi corrigido: a escrita que já esperava na fila antes disso não passa, mesmo com o `de` igual ----
+function marcarCorrigidos(env: Env, uid: string, campos: CampoCopiado[], guarda: (arg: Arg) => string, quando = Date.now()) {
+  if (!campos.length) return [];
+  return [preparar(env, uid, (arg) => {
+    const agora = arg(quando);
+    return `UPDATE profile SET corrigido = json_set(COALESCE(corrigido, '{}'), ${campos.map((c) => `'$.${c}', ${agora}`).join(", ")})
+      WHERE user_id = ?1 AND ${guarda(arg)}`;
+  })];
+}
+/** Campos corrigidos depois de `desde` (sem ele: corrigidos alguma vez). */
+async function corrigidosDepois(env: Env, uid: string, desde = 0): Promise<CampoCopiado[]> {
+  const json = await env.DB.prepare("SELECT corrigido FROM profile WHERE user_id = ?1").bind(uid).first<string>("corrigido");
+  const em = parse<Partial<Record<CampoCopiado, number>>>(json ?? "", {});
+  return Object.values(CAMPO_DO_PERFIL).filter((c) => (em[c] ?? -Infinity) >= desde);
+}
+
 /** Conta → Perfil com correção: lê o que há, calcula o plano e grava tudo num batch, condicionado à leitura (cadastro, perfil e
  *  última versão do histórico). Perdeu a corrida: se o cadastro mudou, 409; se só o perfil, refaz sobre o novo. */
-export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilConta, pedido: PedidoErro, hoje: string) {
+export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilConta, pedido: PedidoErro, hoje: string, de?: unknown) {
   let primeiro: string | undefined;
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const [conta, perfil, historico, ultima] = await env.DB.batch([
@@ -96,6 +133,7 @@ export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilCont
       env.DB.prepare("SELECT MAX(id) AS id FROM profile_history WHERE user_id = ?1").bind(uid),
     ]);
     const c = conta!.results[0] as unknown as ContaAntes;
+    conferirCadastro(c, v, de);
     const lido = JSON.stringify([c.nascimento, c.altura_cm, c.peso_kg]);
     if (primeiro !== undefined && lido !== primeiro) break;
     primeiro = lido;
@@ -113,6 +151,7 @@ export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilCont
       AND (SELECT altura_cm FROM user WHERE id = ?1) IS ${arg(c.altura_cm)} AND (SELECT peso_kg FROM user WHERE id = ?1) IS ${arg(c.peso_kg)}`;
     const antes = (arg: Arg) => `${contaIgual(arg)} AND ${semMudanca(json)(arg)}`;
     const lote = await env.DB.batch([
+      ...marcarCorrigidos(env, uid, [...pedido.erro, ...pedido.apagar].map((e) => CAMPO_DO_PERFIL[e]), antes),
       ...historicoStmts(env, uid, plano, antes),
       ...(plano.atual.length ? [preparar(env, uid, (arg) => `UPDATE profile SET data = ${arg(novoJson)}, updated_at = ${arg(Date.now())} WHERE user_id = ?1 AND ${antes(arg)}`)] : []),
       // por último: o cadastro (a condição dele espera o perfil já como o comando de cima deixou)
@@ -120,7 +159,7 @@ export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilCont
     ]);
     if ((lote.at(-1)!.meta?.changes ?? 0) > 0) return { copiasCorrigidas: plano.copias, perfilTreino: camposDoTreino(novo) };
   }
-  throw new HttpError(409, "Seus dados mudaram em outro lugar. Confira e tente de novo.", "mudou");
+  throw new HttpError(409, MUDOU, "mudou");
 }
 
 /** #622 O cadastro que tem o MESMO valor errado corrigido no perfil de treino (idade não deduz nascimento). */
@@ -176,31 +215,63 @@ export async function previaDaCorrecaoDoPerfil(env: Env, uid: string, input: unk
   return { correcoes, assinatura };
 }
 
+/** #630 Primeiros passos pendentes: nas versões que o app gravou neste cadastro, vale o peso, a altura e a idade de agora. */
+function substituirRascunho(env: Env, uid: string, data: Record<string, unknown>, guarda: (arg: Arg) => string) {
+  return Object.values(CAMPO_DO_PERFIL).map((campo) => preparar(env, uid, (arg) => {
+    const caminho = `'$.${campo}'`, valor = data[campo];
+    const novo = typeof valor === "number" ? `json_set(data, ${caminho}, ${arg(valor)})` : `json_remove(data, ${caminho})`;
+    return `UPDATE profile_history SET data = ${novo} WHERE user_id = ?1 AND rascunho = 1 AND json_type(data, ${caminho}) IS NOT NULL
+      AND (SELECT onboarding_done_at FROM user WHERE id = ?1) IS NULL AND ${guarda(arg)}`;
+  }));
+}
+
 /**
  * Valida e grava. `replace`: o corpo é o perfil inteiro (app); `merge`: parcial, mescla no que já existe (passos do app e Claude).
  * #71: nada de DEFAULT_PROFILE por baixo (rascunho guarda só o que a pessoa respondeu). Erro de validação → 400: com `humano`,
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  * #622 `pedido.erro`: o valor antigo desses campos estava errado; sai do histórico e, se for o mesmo, do cadastro.
+ * #630 peso, altura e idade só gravam se o salvo ainda é o `de` (conferirCampos); o que não gravou volta em `conflitos`, e a
+ * correção daquele campo também não roda. `tela`: rotas do app; aí a escrita sem `de` ou que esperou na fila (`espera`, em ms)
+ * não grava campo corrigido depois dela. `recusar`: aba de um app antigo, que não sabe perguntar: com conflito, nada é salvo.
  */
-export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string) {
+export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string,
+  { de, tela = false, espera, recusar = false }: { de?: unknown; tela?: boolean; espera?: number; recusar?: boolean } = {}) {
   await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
+  const erro = pedido?.erro ?? [];
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
     // #622 confirmação de prévia: o que ela mostrou precisa ser o que está aí agora
     if (assinatura !== undefined && assinatura !== (await estadoParaCorrigir(env, uid, esperado)).assinatura) throw new HttpError(409, "Os dados mudaram desde a prévia: nada foi salvo. Faça uma nova prévia.", "mudou");
-    const { atual, data } = await perfilComPatch(env, uid, esperado, input, mode, extra, humano);
-    const json = JSON.stringify(data);
-    let correcoes: ReturnType<typeof correcoesDoPerfil> = [], plano: PlanoCopias = { linhas: [], atual: [], copias: 0 };
-    if (pedido?.erro.length) {
-      correcoes = correcoesDoPerfil(atual, data as unknown as Record<string, unknown>, pedido);
+    const salvo = perfilDoJson(esperado);
+    // a comparação vale para este `esperado`, e a gravação abaixo só acontece se ele ainda estiver lá. A prévia confirmada já o fixa.
+    const corrigidos = tela && (de === undefined || espera !== undefined) ? await corrigidosDepois(env, uid, de === undefined ? 0 : Date.now() - espera!) : [];
+    const conferido = conferirCampos(input, salvo, assinatura === undefined ? de : salvo ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
+    const { conflitos } = conferido;
+    if (recusar && conflitos.length) throw new HttpError(409, "O perfil mudou em outro lugar. Recarregue a página.", "mudou");
+    const { atual, data } = await perfilComPatch(env, uid, esperado, conferido.patch, mode, extra, humano);
+    const json = JSON.stringify(data), novo = data as unknown as Record<string, unknown>;
+    // #630 pendentes: o que os Primeiros passos gravaram é rascunho também quando quem corrige (e conclui) é o Claude
+    const pendente = !!(await env.DB.prepare("SELECT onboarding_done_at IS NULL AS p FROM user WHERE id = ?1").bind(uid).first<number>("p"));
+    let correcoes: ReturnType<typeof correcoesDoPerfil> = [], plano: PlanoCopias = { linhas: [], atual: [], copias: 0 }, ultima: number | null = null;
+    let corrige: CampoCopiado[] = [];
+    if (erro.length) {
+      const linhas = (await copiasDoHistorico(env, uid).all<LinhaCopia>()).results;
+      ultima = linhas.reduce((n, l) => Math.max(n, l.id), 0);
+      const valem = erro.filter((c) => !conflitos.some((x) => x.campo === CAMPO_DO_PERFIL[c]));
+      corrige = valem.map((c) => CAMPO_DO_PERFIL[c]);
+      correcoes = correcoesDoPerfil(atual, novo, { ...pedido!, erro: valem });
       // o perfil atual é o que este patch grava: aqui o plano é só o histórico
-      plano = planoDeCorrecao((await copiasDoHistorico(env, uid).all<LinhaCopia>()).results, null, correcoes, hojeCadastro(Date.now()));
+      plano = planoDeCorrecao(linhas, null, correcoes, hojeCadastro(Date.now()));
     }
+    const gravado = (arg: Arg) => `(SELECT data FROM profile WHERE user_id = ?1) IS ${arg(json)}`;
     const cadastro = cadastroComMesmoErro(env, uid, correcoes, json);
-    const depois = [...historicoStmts(env, uid, plano, (arg) => `(SELECT data FROM profile WHERE user_id = ?1) IS ${arg(json)}`), ...cadastro];
+    // #630 pendentes não há "era um erro": toda mudança vale como correção, na hora em que foi feita (a da fila, antes de esperar;
+    // assim duas mudanças sem sinal chegam em ordem)
+    if (pendente) corrige.push(...Object.values(CAMPO_DO_PERFIL).filter((k) => ((salvo as Record<string, unknown> | null)?.[k] ?? null) !== (novo[k] ?? null)));
+    const depois = [...marcarCorrigidos(env, uid, corrige, gravado, Date.now() - (espera ?? 0)), ...historicoStmts(env, uid, plano, gravado), ...(pendente ? substituirRascunho(env, uid, novo, gravado) : []), ...cadastro];
     const lote = await env.DB.batch([
-      ...profileStmts(env, uid, data, Date.now(), esperado),
+      ...profileStmts(env, uid, data, Date.now(), esperado, ultima, tela),
       env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
       ...espelharPerfilSalvo(env, uid),
       ...depois,
@@ -208,7 +279,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     const versao = (lote[2].results as { n: number }[])[0]?.n;
     if (versao !== undefined) {
       const noCadastro = cadastro.length ? lote.slice(-cadastro.length).filter((x) => (x.meta?.changes ?? 0) > 0).length : 0;
-      return { data, versao, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(data as unknown as Record<string, unknown>) };
+      return { data, versao, conflitos, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(novo) };
     }
   }
   throw new HttpError(409, "O perfil mudou em outro aparelho. Tente de novo.", "mudou");
@@ -281,7 +352,8 @@ async function currentDayGym(env: Env, uid: string): Promise<{ dayGym: Record<st
 /** Aplica uma mudança de dias no perfil (se a conta já tem) e no espelho. Perfil não é criado só por causa disto. */
 async function applyDaysChange(env: Env, uid: string, ch: { dayGym: Record<string, string>; patch: Record<string, string | null> }, hasProfile: boolean) {
   if (!Object.keys(ch.patch).length) return;
-  if (hasProfile) await saveProfile(env, uid, { dayGym: ch.patch }, "merge"); // também refaz o espelho
+  // também refaz o espelho; #630 é o app (tela de lugares): nos Primeiros passos pendentes a versão é rascunho como as outras
+  if (hasProfile) await saveProfile(env, uid, { dayGym: ch.patch }, "merge", {}, false, undefined, undefined, { tela: true });
   else await syncGymWeekdays(env, uid, ch.dayGym);
 }
 /** O lugar passa a ser o padrão exatamente nos dias dados. */
@@ -297,21 +369,26 @@ export async function gymDays(env: Env, uid: string, gid: string): Promise<strin
 /** Apagar o lugar: dias vão para `to` (ou ficam sem padrão); lugar e mídia vão para a lixeira (30 dias).
  *  Tudo num batch só (perfil + histórico + espelho dos dias + lugar + mídia): ou muda tudo, ou nada. */
 export async function trashGym(env: Env, uid: string, gid: string, to: string | null, now = Date.now()) {
-  const { dayGym, hasProfile } = await currentDayGym(env, uid);
-  const ch = reassignDays(dayGym, gid, to);
-  const trash = [
-    env.DB.prepare("UPDATE gym SET deleted_at = ?3 WHERE user_id = ?1 AND id = ?2 AND deleted_at IS NULL").bind(uid, gid, now),
-    env.DB.prepare("UPDATE media SET deleted_at = ?3 WHERE user_id = ?1 AND gym_id = ?2 AND deleted_at IS NULL").bind(uid, gid, now),
-  ];
-  let days: D1PreparedStatement[] = [];
-  if (Object.keys(ch.patch).length) {
-    if (hasProfile) {
-      const r = applyProfilePatch((await rawProfile(env, uid)) ?? {}, { dayGym: ch.patch }); // #71 sem padrão por baixo
+  // #630 o perfil só é gravado se ainda for o lido; perdeu a corrida, relê (senão voltaria o valor corrigido no meio)
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const esperado = await lerJsonPerfil(env, uid);
+    const { dayGym, hasProfile } = await currentDayGym(env, uid);
+    const ch = reassignDays(dayGym, gid, to);
+    let perfil: unknown;
+    if (Object.keys(ch.patch).length && hasProfile) {
+      const r = applyProfilePatch(perfilDoJson(esperado) ?? {}, { dayGym: ch.patch }); // #71 sem padrão por baixo
       if (!r.ok) throw new HttpError(400, r.errors.join("; "));
-      days = [...profileStmts(env, uid, r.profile, now), ...weekdayStmts(env, uid, (r.profile as { dayGym?: Record<string, string> }).dayGym ?? {})];
-    } else days = weekdayStmts(env, uid, ch.dayGym);
+      perfil = r.profile;
+    }
+    const lixo = (tabela: string, coluna: string) => preparar(env, uid, (arg) => `UPDATE ${tabela} SET deleted_at = ${arg(now)} WHERE user_id = ?1 AND ${coluna} = ${arg(gid)} AND deleted_at IS NULL${
+      perfil ? ` AND (SELECT data FROM profile WHERE user_id = ?1) IS ${arg(JSON.stringify(perfil))}` : ""}`);
+    const trash = [lixo("gym", "id"), lixo("media", "gym_id")];
+    if (perfil) {
+      const lote = await env.DB.batch([...profileStmts(env, uid, perfil, now, esperado, null, true), ...espelharPerfilSalvo(env, uid), ...trash]);
+      if (lote[0]!.meta.changes) return;
+    } else return void await env.DB.batch([...(Object.keys(ch.patch).length ? weekdayStmts(env, uid, ch.dayGym) : []), ...trash]);
   }
-  await env.DB.batch([...days, ...trash]);
+  throw new HttpError(409, "O perfil mudou em outro aparelho. Tente de novo.", "mudou");
 }
 
 export const TRASH_MS = 30 * 864e5;
@@ -642,8 +719,8 @@ export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nas
  *  motivo) ou é segredo. Tabela nova sem decisão não compila; tabela ou coluna nova quebra o teste (direitos-622). A chave no arquivo
  *  é o nome da tabela (docs/export.md). */
 export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABELAS_EXTRA_DO_EXPORT)[number], DecisaoExport> = {
-  profile: { sql: "SELECT data, updated_at FROM profile WHERE user_id = ?1" },
-  profile_history: { sql: "SELECT data, created_at FROM profile_history WHERE user_id = ?1 ORDER BY created_at", fora: { id: INTERNO } },
+  profile: { sql: "SELECT data, updated_at FROM profile WHERE user_id = ?1", fora: { corrigido: INTERNO } },
+  profile_history: { sql: "SELECT data, created_at FROM profile_history WHERE user_id = ?1 ORDER BY created_at", fora: { id: INTERNO, rascunho: INTERNO } },
   gym: { sql: "SELECT id, name, equipment, busy_hours, kind, lat, lng, address, sort, created_at, deleted_at FROM gym WHERE user_id = ?1 ORDER BY sort" },
   day_plan: { sql: "SELECT date, gym_id, input, plan, source, created_at FROM day_plan WHERE user_id = ?1 ORDER BY date" },
   session: { sql: "SELECT id, date, gym_id, plan, started_at, finished_at, closed_by, feedback, summary FROM session WHERE user_id = ?1 ORDER BY started_at" },

@@ -4,7 +4,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 
 const D = "2026-11-12";
 const ALL = EQUIPMENT.map((e) => e.id);
@@ -64,7 +64,7 @@ test("sem a API paga: ajuste de treino fica na fila para o Claude; ao responder 
 });
 
 test("openai-api: liga com chave + teto, só em ajuste de treino; saída válida vira o treino do dia (validada) e o gasto conta no D1", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }));
   const c = await conta(env, "ana");
   const calls = fakeOpenai((body) => { const b = baseDoContexto(body); return { resposta: "Cortei para 30 min mantendo ombro.", itens: b.slice(0, 3).map((i: any) => ({ id: i.id, sets: 2 })) }; });
   const r = await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
@@ -84,7 +84,7 @@ test("openai-api: liga com chave + teto, só em ajuste de treino; saída válida
 });
 
 test("openai-api: saída fora das regras (ID inventado ou formato errado) é descartada; o pedido fica para o Claude", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }));
   const c = await conta(env, "ana");
   fakeOpenai(() => ({ resposta: "Troquei tudo.", itens: [{ id: "Exercicio_Inventado", sets: 3 }] }));
   const r1 = await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
@@ -96,21 +96,21 @@ test("openai-api: saída fora das regras (ID inventado ou formato errado) é des
 });
 
 test("openai-api: teto mensal atingido → não chama; sem teto válido → desligada", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "0.5" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "0.5" }));
   const c = await conta(env, "ana");
   const mes = new Date().toISOString().slice(0, 7);
   env.DB.raw.prepare("INSERT INTO cerebro_gasto (mes, usd_micro, chamadas) VALUES (?1, ?2, 10)").run(mes, 500_000);
   const calls = fakeOpenai(() => ({}));
   assert.equal((await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D })).data.status, "pendente");
   assert.equal(calls.length, 0);
-  const env2 = makeEnv({ OPENAI_API_KEY: "sk-ficticia" });
+  const env2 = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia" }));
   const c2 = await conta(env2, "ana");
   assert.equal((await c2("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D })).data.status, "pendente");
   assert.equal(calls.length, 0);
 });
 
 test("openai-api: a reserva do pior caso é acertada pelo uso real; sem usage, fica a estimativa", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }));
   const c = await conta(env, "ana");
   fakeOpenai(() => "sem json", { prompt_tokens: 0, completion_tokens: 0 });
   await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
@@ -126,7 +126,7 @@ test("openai-api: a reserva do pior caso é acertada pelo uso real; sem usage, f
 });
 
 test("openai-api: no máximo 10 chamadas por conta por dia (outra conta segue)", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "100" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "100" }));
   const c = await conta(env, "ana"), b = await conta(env, "bia");
   const calls = fakeOpenai(() => "sem json", { prompt_tokens: 0, completion_tokens: 0 });
   for (let i = 0; i < 12; i++) await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });

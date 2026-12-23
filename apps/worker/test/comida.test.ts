@@ -1,7 +1,7 @@
 // #28 Comida 2.0 no Worker: registros (editar/apagar), refeições salvas, calorias adaptativas, TACO e transcrição (413/501/502).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv, mcp, executarPedidos } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos, autorizarEnvios } from "./fakes.ts";
 import { searchTaco, tacoHints } from "../src/taco.ts";
 
 const D = "2026-11-22";
@@ -10,34 +10,34 @@ const ok = async (p: Promise<{ status: number; text: string; data: any }>, st = 
 const audio = (n: number) => new Uint8Array(n).fill(7);
 
 test("transcrição: áudio acima de 4 MB → 413 (com ou sem Whisper); no limite passa", async () => {
-  const env = makeEnv();
+  const env = autorizarEnvios(makeEnv());
   const big = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(4 * 1024 * 1024 + 1), ct: "audio/webm" });
   assert.equal(big.status, 413);
   assert.equal(big.data.code, "audio_grande");
-  const semAi = makeEnv({ AI: undefined });
+  const semAi = autorizarEnvios(makeEnv({ AI: undefined }));
   assert.equal((await call(semAi, "POST", "/api/transcribe", { user: "ana", raw: audio(4 * 1024 * 1024 + 1), ct: "audio/webm" })).status, 413);
   const edge = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(4 * 1024 * 1024), ct: "audio/webm;codecs=opus" });
   assert.equal(edge.status, 200);
 });
 
 test("transcrição: erros tipados (501 sem Whisper, 415 tipo, 400 vazio, 502 falha) e texto do Whisper", async () => {
-  const env = makeEnv({ AI: { run: async (_m: string, i: any) => { assert.equal(i.language, "pt"); return { text: "  três ovos, dois pães e um whey " }; } } });
+  const env = autorizarEnvios(makeEnv({ AI: { run: async (_m: string, i: any) => { assert.equal(i.language, "pt"); return { text: "  três ovos, dois pães e um whey " }; } } }));
   const okr = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(2000), ct: "audio/mp4" });
   assert.deepEqual([okr.status, okr.data.text, okr.data.engine], [200, "três ovos, dois pães e um whey", "whisper"]);
-  const sem = await call(makeEnv({ AI: undefined }), "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct: "audio/webm" });
+  const sem = await call(autorizarEnvios(makeEnv({ AI: undefined })), "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct: "audio/webm" });
   assert.deepEqual([sem.status, sem.data.code], [501, "sem_servidor"]);
   const tipo = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct: "image/png" });
   assert.deepEqual([tipo.status, tipo.data.code], [415, "tipo_invalido"]);
   const vazio = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(0), ct: "audio/webm" });
   assert.deepEqual([vazio.status, vazio.data.code], [400, "audio_vazio"]);
-  const quebrado = makeEnv({ AI: { run: async () => { throw new Error("modelo fora do ar com TEXTO_SECRETO"); } } });
+  const quebrado = autorizarEnvios(makeEnv({ AI: { run: async () => { throw new Error("modelo fora do ar com TEXTO_SECRETO"); } } }));
   const falha = await call(quebrado, "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct: "audio/webm" });
   assert.deepEqual([falha.status, falha.data.code], [502, "falha_modelo"]);
   assert.ok(!falha.text.includes("TEXTO_SECRETO"), "não vaza o erro do modelo");
 });
 
 test("transcrição: só áudio da allowlist (415) e usa o limite de upload (20 por 10 min → 429)", async () => {
-  const env = makeEnv();
+  const env = autorizarEnvios(makeEnv());
   for (const ct of ["video/webm", "video/mp4", "image/png", "application/octet-stream", "text/plain"]) {
     const r = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct });
     assert.deepEqual([ct, r.status, r.data.code], [ct, 415, "tipo_invalido"]);

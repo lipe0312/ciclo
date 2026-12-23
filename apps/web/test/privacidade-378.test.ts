@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { CATALOGO, ITENS_CONSENT, consequenciaDeRevogar, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, consequenciaDeRevogar, hashDoItem, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import { fraseAceita, versaoDoTexto } from "@ciclo/core/frases-aceitas";
 import { PUBLICADOS, textosDoTeste } from "./textos-medicao.ts";
 import type { Catalogo, ItemConsent } from "@ciclo/core/consentimento";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
@@ -24,7 +25,9 @@ let antigas: Partial<Record<ItemConsent, string>> = {};
 let falha: "" | "rede" | "500" = "";
 const resposta = () => ({ itens: ITENS_CONSENT.map((i) => {
   const e = estados[i] ?? "nunca";
-  return { item: i, rotulo: cat[i].rotulo, doc: cat[i].doc, vigente: cat[i].vigente, revogavel: cat[i].revogavel, aoLigar: cat[i].aoLigar,
+  // como o servidor: a frase só sai com o hash do registro; versão antiga aqui = registro sem hash
+  const v = antigas[i] ?? cat[i].versao, hash = antigas[i] ? null : hashDoItem(i, cat);
+  return { fraseAceita: e === "aceito" ? fraseAceita(i, v, hash, cat) : null, versaoDoTexto: e === "aceito" ? versaoDoTexto(i, v, cat) : null, item: i, rotulo: cat[i].rotulo, doc: cat[i].doc, vigente: cat[i].vigente, revogavel: cat[i].revogavel, aoLigar: cat[i].aoLigar,
     ...(cat[i].revogavel ? { consequencia: consequenciaDeRevogar(i, cat) } : {}), versaoVigente: cat[i].versao, estado: e, caixa: rotuloDaCaixa(i, cat),
     versaoAceita: e === "nunca" ? null : antigas[i] ?? cat[i].versao, aceitoEm: e === "nunca" ? null : "2026-12-13T12:00:00.000Z", revogadoEm: e === "revogado" ? "2026-12-14T12:00:00.000Z" : null };
 }) });
@@ -154,12 +157,18 @@ test("quem aceitou a detalhada numa versão anterior retira e apaga sem aceitar 
 });
 
 test("a frase aceita aparece (com a de saúde na caixa dos Termos); versão antiga não finge ser o texto aceito", async () => {
-  const atual = texto(await montar("MeusConsentimentos", CATALOGO, HOJE));
-  assert.ok(atual.includes(`Você marcou: “${rotuloDaCaixa("termos")}”`), atual);
+  const hoje = await montar("MeusConsentimentos", CATALOGO, HOJE);
+  const atual = texto(hoje);
+  for (const i of ["termos", "privacidade", "maior18"] as const) assert.ok(atual.includes(`Você marcou: “${rotuloDaCaixa(i)}”`), atual);
   assert.match(atual, /consinto com o uso dos meus dados de saúde/);
+  assert.match(atual, /A caixa remetia ao texto de 14\/11\/2026/);
+  // #633 o link de cada aceite abre o texto daquela versão
+  for (const h of ["#termos?v=2026-11-14", "#privacidade?v=2026-11-14"]) assert.ok(botoes(hoje).some((b) => b.getAttribute("href") === h && texto(b) === "Ler o texto aceito"), h);
   const r = await montar("MeusConsentimentos", CATALOGO, HOJE, {}, { privacidade: "2026-01-01", termos: "2026-01-02" });
   const t = texto(r);
   assert.match(t, /A versão 01\/01\/2026, que você aceitou, não está no app: o link abre a atual/);
+  assert.match(t, /A frase que você marcou na versão 01\/01\/2026 não está disponível/);
+  assert.match(t, /A frase que você marcou na versão 02\/01\/2026 não está disponível/);
   assert.doesNotMatch(t, /Você marcou: “Li e aceito (os|a)|Ler o texto aceito/);
   assert.match(t, /versão 02\/01\/2026/);
 });

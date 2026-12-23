@@ -74,6 +74,8 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `invites.created_by`, `invites.used_by` | Identificador de conta |
 | `media.r2_key` | Caminho interno do arquivo |
 | `profile_history.id`, `set_log.id`, `consent.id`, `porcao_sombra.id`, `chave_ia_evento.id`, `chave_ia_chamada.id`, `admin_log.id`, `espelho_uso.id` | Número interno da linha |
+| `profile_history.rascunho` | Marca interna: versão gravada durante os Primeiros passos |
+| `profile.corrigido` | Marca interna: quando peso, altura e idade foram corrigidos, para uma escrita antiga não trazer o erro de volta |
 
 A medição de uso não tem a coluna da conta: o app acha as linhas por um código calculado (HMAC), que não sai no arquivo. A contagem agregada, sem pessoa, não entra.
 

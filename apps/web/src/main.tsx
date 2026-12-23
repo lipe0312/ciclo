@@ -7,7 +7,7 @@ import "./lib/onda/onda.css"; // #401 apertar, puxar, gráficos com mola e o lug
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, ehContaAdmin, ehContaEmRevisao, souContaAdmin, souContaEmRevisao, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
+import { SERVER, ehContaAdmin, ehContaEmRevisao, souContaAdmin, souContaEmRevisao, paraEntrar, rotaPublica, setHttpErrorHandler } from "./lib/api/index.ts";
 import { toast } from "./lib/aviso/index.tsx";
 import { semSincronizar } from "./lib/faixa/conexao.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
@@ -17,9 +17,11 @@ import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
+import { saidaPendente } from "./lib/saida/marca.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
-setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
+// #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
+setHttpErrorHandler((msg, e) => { if (e?.status === 401 && (e.data as { code?: string } | null)?.code !== "sessao_renovada") return; toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined); });
 aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
 
 async function boot() {
@@ -31,8 +33,19 @@ async function boot() {
   let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
+    // #626 saída por terminar: o logout vem antes de qualquer dado. A tela baixa à parte; sem ela em cache, fica só o aviso.
+    if (saidaPendente() && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
+      document.getElementById("sem-tela")!.hidden = false; // o texto e o "Tentar de novo" vêm no index.html
+      addEventListener("online", () => location.reload());
+    })) return;
+    // #626 saiu noutra aba (toda saída grava `ciclo:v1:saiu`; o evento chega mesmo com a marca já apagada) ou a aba voltou do
+    // cache: a conta some e a página recarrega. Aqui, no pacote inicial: não há o que baixar (/autorizar: lib/saida/vigia.ts).
+    onstorage = onpageshow = (e: any) => { if (e.persisted || /saiu/.test(e.key)) { document.body.hidden = true; location.reload(); } };
     loadLocal();
-    try { await loadServer(); comSessao = true; }
+    // #633 rota pública: nenhuma chamada de dado, com ou sem sessão. Ao sair dela, o app abre do zero e carrega a conta.
+    const publica = rotaPublica();
+    if (publica) for (const ev of ["hashchange", "rota"]) addEventListener(ev, () => { if (!rotaPublica()) location.reload(); });
+    else try { await loadServer(); comSessao = true; }
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
@@ -43,17 +56,8 @@ async function boot() {
       // servidor fora), diz "Não sincronizou" e o toque busca de novo
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
     }
-    if ("serviceWorker" in navigator) {
-      // #62: bundle antigo em cache no PWA. O sw.js muda a cada build (versão no nome do cache); o app procura atualização ao abrir e ao
-      // voltar para a frente, e recarrega UMA vez quando o service worker novo assume (skipWaiting + clients.claim no sw.js).
-      const tinha = !!navigator.serviceWorker.controller;
-      let recarregou = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinha && !recarregou && !running()) { recarregou = true; location.reload(); } });
-      navigator.serviceWorker.register("/sw.js").then((reg) => {
-        reg.update().catch(() => {});
-        document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
-      }).catch(() => {});
-    }
+    // #62 service worker novo: fora do JS inicial (lib/atualizar/sw.ts)
+    if ("serviceWorker" in navigator) void import("./lib/atualizar/sw.ts").then((m) => m.registrarSw(running), () => {});
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
     iniciarAtualizacao(async () => {
@@ -68,7 +72,7 @@ async function boot() {
   }
   S.ui.gymId = S.ui.gymId && S.gyms.some((g) => g.id === S.ui.gymId) ? S.ui.gymId : defaultGymFor(today);
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
-  if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
+  if (!(SERVER && rotaPublica()) && S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
   render(<App />, document.getElementById("app")!);
   // #398/#400/#401 depois de pintar: a preferência da conta (só com sessão), o teste de fps do automático e a Onda, fora do JS inicial (#64)
   void import("./lib/onda/index.ts").then((m) => m.iniciar(comSessao && !rotaDeConvite())); // no convite fica Reishi escuro até a conta nova existir

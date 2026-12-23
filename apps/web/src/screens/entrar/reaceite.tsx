@@ -13,6 +13,8 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { SeusDados } from "../conta/dados.tsx";
 import { Caixa } from "./aceite-passos.tsx";
+import { FaltaControlador, useControladorDoAceite } from "../legal/controlador-do-aceite.tsx";
+import { preencher } from "@ciclo/core/textos-vigentes";
 
 interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown; caixa?: unknown; operadores?: unknown }
 interface OperadorApi { nome: string; pais: string; para: string }
@@ -66,6 +68,8 @@ export function Reaceite({ volta }: { volta: string }) {
   };
   useEffect(() => { void carregar(); }, []);
   useEffect(() => { if (carga === "ok") titulo.current?.focus(); }, [carga]);
+  // #633 texto publicado (ou marcador no "O que mudou"): sem quem responde pelos dados não grava
+  const quem = useControladorDoAceite(st?.pend.map((i) => CATALOGO[i].doc) ?? [], !!st?.itens.some((x) => (st.pend as readonly string[]).includes(x.item) && linhas(x.mudou).some((l) => l.includes("{{"))));
 
   const dados = <><h2 class="cad-sub">Não quero aceitar</h2>
     <p class="small sub">Sem o aceite, o app fica bloqueado nesta conta: dá para baixar os seus dados e apagar a conta.</p>
@@ -96,7 +100,7 @@ export function Reaceite({ volta }: { volta: string }) {
   const corpo = corpoDoReaceite(st.pend, esc, st.versoes);
   const faltam = st.pend.filter((i) => esc[i] !== true).length;
   const aceitar = async () => {
-    if (!corpo || busy) return;
+    if (!corpo || busy || !quem.ok) return;
     setAviso(""); setBusy(true);
     let r: { pendentes?: unknown } | null = null;
     try {
@@ -129,13 +133,14 @@ export function Reaceite({ volta }: { volta: string }) {
           <h2 id={`rea-${i}`}>{TITULO[i] ?? CATALOGO[i].rotulo}</h2>
           <p class="small sub">{porque(it?.estado)}</p>
           {O_QUE[i] && <p class="small">{O_QUE[i]}</p>}
-          {mudou.length > 0 && <><p class="small"><b>O que mudou</b></p><ul class="rea-mudou small">{mudou.map((l, k) => <li key={k}>{l}</li>)}</ul></>}
+          {mudou.length > 0 && <><p class="small"><b>O que mudou</b></p><ul class="rea-mudou small">{mudou.map((l, k) => <li key={k}>{preencher(l, quem.controlador)}</li>)}</ul></>}
           {ops.length > 0 && <ul class="rea-mudou small">{ops.map((o) => <li key={o.nome}><b>{o.nome}</b>: {o.pais}. Para {o.para}.</li>)}</ul>}
           <p class="small"><a class="link44" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
           <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} texto={caixa} />
         </Cartao>;
       })}
-      <Botao v="pri" grande cheio type="submit" disabled={busy || !corpo}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>
+      <FaltaControlador a={quem} />
+      <Botao v="pri" grande cheio type="submit" disabled={busy || !corpo || !quem.ok}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>
       {!corpo && <p class="tiny sub cad-ou" role="status">{`Falta: marcar ${faltam === 1 ? "1 item" : `${faltam} itens`}.`}</p>}
     </form>
     {dados}

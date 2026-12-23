@@ -7,7 +7,7 @@ import { diaUtc } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos } from "../src/api.ts";
 import { DIA_R2_TOTAL, ESCRITAS_TRAVA, R2_BYTES_TRAVA, purgeLimites, usoGlobal } from "../src/limites.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
-import { call } from "./fakes.ts";
+import { autorizarEnvios, call } from "./fakes.ts";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
 const audio = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
@@ -19,7 +19,7 @@ after(() => { Date.now = relogio; });
 const hoje = () => diaUtc(Date.now());
 
 async function cenario(nome = "Rui Fictício") {
-  const env = envConta(), d = await dono(env);
+  const env = autorizarEnvios(envConta()), d = await dono(env);
   const a = await contaPorConvite(env, d.cookie, nome);
   const sql = env.DB.raw;
   const uso = () => sql.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(hoje())?.escritas ?? 0;

@@ -568,7 +568,8 @@ async function boasVindas(c) {
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "o cartão não fechou no 1280");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    ok(await c.esperar("!matchMedia('(min-width:1100px)').matches", 5000), "o 390 não voltou");
+    // #629 o matchMedia muda antes de a tela redesenhar: espera a coluna única; aí o cartão tem de estar lá, sem sumir na troca
+    ok(await c.esperar("!matchMedia('(min-width:1100px)').matches && !document.querySelector('.dash')", 5000), "o 390 não voltou");
     ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Séries da semana') >= 0 && t.indexOf('Séries da semana') < t.indexOf(${JSON.stringify(PASSOS)}); })()`), "o treino de hoje não está acima do cartão");
   }, c);
   await passo("11. #482 escolher a comida na folha tira o item sem recarregar e grava o modo no servidor", async () => {
@@ -589,6 +590,8 @@ async function boasVindas(c) {
     ok(!(await temPassos(c)), "o 'Lembrar depois' não valeu depois de recarregar (7 dias)");
   }, c);
   await passo("11. ✕ Dispensar: o cartão some, o servidor grava e ele não volta ao recarregar", async () => {
+    // #629 espera o ✕ VISÍVEL antes do toque: homePronta confere o título da Hoje, não o cartão
+    ok(await c.esperar("[...document.querySelectorAll('[aria-label=\"Dispensar o cartão de boas-vindas\"]')].some((b) => b.offsetParent)", 10000), `o ✕ do cartão não apareceu (${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)})`);
     await c.clicar("Dispensar o cartão de boas-vindas");
     ok(await c.esperar(`!(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`, 3000), "o cartão continua na tela");
     ok(await c.esperar(`fetch('/api/home?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => j.home.boasVindas === 'oculto')`, 5000), "o servidor não gravou a dispensa");
@@ -602,13 +605,20 @@ async function boasVindas(c) {
   await passo("12. outra conta com o checkup feito: os próximos passos aparecem (sem IA) e o servidor diz 'mostrar'", async () => {
     // perfil e academias da 1ª conta (sem academia o servidor responde "sem_academia" e o Hoje fica no começo vazio, que é o certo)
     const { profile: perfil, gyms } = await c.ev(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => ({ profile: j.profile, gyms: j.gyms }))`);
-    await c.send("Network.setExtraHTTPHeaders", { headers: { "x-dev-user": "cenario-vazio-serie" } });
-    const r = await c.ev(`(async () => { const j = async (m, p, b) => { const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) throw new Error(m + ' ' + p + ' → ' + r.status); return r.json(); };
-      await j('PUT', '/api/profile', { data: ${JSON.stringify(perfil)} });
-      for (const g of ${JSON.stringify(gyms ?? [])}) await j('PUT', '/api/gyms/' + encodeURIComponent(g.id), { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
-      await j('PATCH', '/api/account', { onboarding: 'concluido' }); return (await fetch('/api/account').then((x) => x.json())).account?.email; })()`);
-    ok(String(r).startsWith("cenario-vazio-serie@"), `não trocou de conta (${r})`); ok((gyms ?? []).length > 0, "a 1ª conta não tem academia para copiar");
-    await c.ev("localStorage.clear()"); await c.recarregar(); ok(await homePronta(c), `o Hoje da 2ª conta não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
+    // #629 sai do app ANTES de trocar de usuário: com o app da 1ª conta aberto, a conferência de versão vê outra conta e recarrega a
+    // página (#360, certo no app), destruindo o que o roteiro estivesse avaliando nela. A 2ª conta é montada daqui, pela mesma API.
+    await c.abrir("about:blank");
+    const outra = { "x-dev-user": "cenario-vazio-serie" };
+    await c.send("Network.setExtraHTTPHeaders", { headers: outra });
+    const j = async (m, p, b) => { const r = await fetch(`${BASE}${p}`, { method: m, headers: { ...outra, "Content-Type": "application/json" }, body: b && JSON.stringify(b) }); if (!r.ok) throw new Error(`${m} ${p} → ${r.status}`); return r.json(); };
+    ok((gyms ?? []).length > 0, "a 1ª conta não tem academia para copiar");
+    await j("PUT", "/api/profile", { data: perfil });
+    for (const g of gyms) await j("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
+    await j("PATCH", "/api/account", { onboarding: "concluido" });
+    const email = (await j("GET", "/api/account")).account?.email;
+    ok(String(email).startsWith("cenario-vazio-serie@"), `não trocou de conta (${email})`);
+    await c.send("Storage.clearDataForOrigin", { origin: new URL(BASE).origin, storageTypes: "local_storage" });
+    await c.abrir(`${BASE}/#hoje`); ok(await homePronta(c), `o Hoje da 2ª conta não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     igual(await boasVindasServidor(c), "mostrar", "boasVindas no servidor");
     await responderFaltas(c);
     ok(await temPassos(c), "sem os próximos passos na 2ª conta (perfil copiado, sem IA)");

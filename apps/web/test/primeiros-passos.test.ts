@@ -38,7 +38,7 @@ before(async () => {
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { BotaoMais } from "./src/lib/pilula/index.tsx";
         export { acessoMaisNoTopo } from "./src/nav.ts";
-        export { S, C, rascunhoPP, loadServer } from "./src/lib/store/index.ts";
+        export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
@@ -60,6 +60,7 @@ async function esperarRota(h: string) { for (let i = 0; i < 100 && nav.loc.hash 
 function contaNova() {
   M.S.profile = M.C.perfilVazio(); M.S.pains = []; M.S.gyms = []; M.S.account = { ...CONTA }; M.S.onboarding = "pendente";
   localStorage.clear(); chamadas.length = 0; M.queue.length = 0;
+  M.perfilSync.de = undefined; M.perfilSync.abertos = undefined; // #630 conta nova é página nova: nada do que a anterior enviou
   M.idadePendente.presa = false; M.idadePendente.txt = ""; M.idadePendente.passos?.clear(); // #565 só existe na memória da página
 }
 let raiz: No;

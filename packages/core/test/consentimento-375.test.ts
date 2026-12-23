@@ -23,7 +23,7 @@ const ev = (item: ItemConsent, acao: "aceito" | "revogado", versao = PUBLICADO[i
 const tudoAceito = () => itensExigidosNoCadastro(PUBLICADO).map((i) => ev(i, "aceito"));
 
 test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com versão, obrigatório, revogável e efeito", () => {
-  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"]);
+  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare"]);
   for (const i of ITENS_CONSENT) {
     const d = CATALOGO[i];
     assert.equal(d.item, i);
@@ -56,7 +56,7 @@ test("hoje nada novo é exigido: só o que o app já pede (termos, privacidade, 
   assert.deepEqual(itensExigidosNoCadastro(CATALOGO), ["termos", "privacidade", "maior18"]);
   // #376 o item termos tem a versão da CAIXA exibida (com a frase de saúde, selada); o texto dos Termos segue em CONSENT_VERSAO.termos
   assert.equal(CATALOGO.termos.versao, "2026-12-18"); assert.equal(CONSENT_VERSAO.termos, "2026-11-14"); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
-  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
   // conta que aceitou só o de hoje não fica pendente de nada
   const hoje = [ev("termos", "aceito", CATALOGO.termos.versao), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
   assert.deepEqual(itensPendentes(hoje, CATALOGO), []);
@@ -188,15 +188,15 @@ test("IA e cron: só manda dado de saúde ao provedor com saúde e transferênci
 });
 
 test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operadores + versão); mudou sem versão nova, falha", () => {
-  // #376 os termos entram: a caixa deles tem selo próprio (seloDaCaixa); a privacidade segue sem selo de caixa
-  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc && i !== "privacidade").map((i) => `${i}@${CATALOGO[i].versao}`);
+  // #376 os termos entram: a caixa deles tem selo próprio (seloDaCaixa); #633 a Política e o 18+ também
+  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc || CATALOGO[i].seloDaCaixa).map((i) => `${i}@${CATALOGO[i].versao}`);
   assert.deepEqual(Object.keys(SELOS_CONSENT).sort(), chaves.sort(), "todo item com texto tem selo, e nenhum selo sobra");
   for (const i of ITENS_CONSENT) {
-    if (!CATALOGO[i].doc || i === "privacidade") continue;
+    if (!CATALOGO[i].doc && !CATALOGO[i].seloDaCaixa) continue;
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
-  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-22`);
+  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-23`);
   // mexer no conteúdo muda o selo (o teste acima pegaria)
   const mexido = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, rotulo: CATALOGO.saude_dados.rotulo + "!" } };
   assert.notEqual(createHash("sha256").update(conteudoDoItem("saude_dados", mexido)).digest("hex"), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
@@ -204,19 +204,25 @@ test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operad
 
 test("trava de publicação: os dados reais não têm pendência; texto publicado com {{...}} e operador sem país definido têm", () => {
   assert.deepEqual(pendenciasDePublicacao(CATALOGO, TEXTOS_LEGAIS), [], "rascunho e itens desligados: nada a travar");
-  const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
-  const p = pendenciasDePublicacao(CATALOGO, pub);
-  assert.equal(p.length, 2, "termos e privacidade têm {{CONTATO}} no resumo"); assert.ok(p.every((x) => /marcador/.test(x)));
-  assert.ok(!p.some((x) => /medicao|saude/.test(x)));
+  // #633 o resumo com {{CONTATO}} e {{CONTROLADOR}} é preenchido na tela; marcador que ninguém preenche trava
+  const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20", situacao: "Publicado" }));
+  assert.deepEqual(pendenciasDePublicacao(CATALOGO, pub), []);
+  const outro = pendenciasDePublicacao(CATALOGO, pub.map((x) => (x.doc === "saude" ? { ...x, resumo: ["Fale em {{TELEFONE}}."] } : x)));
+  assert.equal(outro.length, 1); assert.match(outro[0], /saude .*marcador/);
+  // #633 publicado com o texto ainda dizendo rascunho ou não publicado
+  for (const situacao of ["Rascunho v2", "Versão 2, não publicado", "Nao publicado"]) {
+    const p = pendenciasDePublicacao(CATALOGO, pub.map((x) => (x.doc === "saude" ? { ...x, situacao } : x)));
+    assert.equal(p.length, 1, situacao); assert.match(p[0], /saude .*rascunho ou não publicado/);
+  }
   const ligado = (...itens: ItemConsent[]): Catalogo => ({ ...CATALOGO, ...Object.fromEntries(itens.map((i) => [i, { ...CATALOGO[i], vigente: true }])) });
   const osm = pendenciasDePublicacao(ligado("transferencia_osm"), TEXTOS_LEGAIS);
   assert.equal(osm.length, 1); assert.match(osm[0], /OpenStreetMap.*fora do Brasil/);
   const off = pendenciasDePublicacao(ligado("transferencia_off"), TEXTOS_LEGAIS);
-  assert.equal(off.length, 1); assert.match(off[0], /Open Food Facts.*a conferir/);
-  assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google", "transferencia_ia"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
+  assert.equal(off.length, 2); assert.match(off[0], /Open Food Facts.*a conferir/); assert.match(off[1], /sem tela/); // #625
+  assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
 });
 
-test("controles do aceite: cadastro, reaceite, privacidade", () => assert.deepEqual([...CONTROLES_ACEITE], ["cadastro", "reaceite", "privacidade"]));
+test("controles do aceite: cadastro, reaceite, privacidade e, na hora de usar, na_hora (#625)", () => assert.deepEqual([...CONTROLES_ACEITE], ["cadastro", "reaceite", "privacidade", "na_hora"]));
 
 test("transferência internacional nomeia cada operador e país (inclui o Open Food Facts); a lista bate com docs/legal/operadores.md", () => {
   const nomes = OPERADORES_TRANSFERENCIA.map((o) => o.nome);
@@ -238,7 +244,7 @@ test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA
   for (const g of LEGAIS) {
     const t = TEXTOS_LEGAIS.find((x) => x.doc === g.id)!;
     assert.ok(t, g.id);
-    assert.deepEqual([t.versao, t.sha256], [g.versao, g.hash], `${g.id}: rode node docs/legal/gerar.ts e atualize TEXTOS_LEGAIS`);
+    assert.deepEqual([t.versao, t.sha256, t.situacao], [g.versao, g.hash, g.situacao], `${g.id}: rode node docs/legal/gerar.ts e atualize TEXTOS_LEGAIS`);
     assert.deepEqual(t.resumo, g.resumo.map((l: any[]) => l.map(txt).join("")));
     assert.equal(t.publicadoEm, null, "rascunho: sem data de publicação até o dono publicar");
     assert.match(t.sha256, /^[0-9a-f]{64}$/);
@@ -248,7 +254,7 @@ test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA
 test("hash e resumo por item: sem texto publicado não há hash (legado e rascunho); publicado, o do documento da versão", () => {
   assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT["termos@2026-12-18"], "#376 a caixa dos Termos é selada (sem depender de texto publicado)");
   assert.equal(hashDoItem("termos", { ...CATALOGO, termos: { ...CATALOGO.termos, versao: "2026-11-14" } }), null, "a versão antiga (2026-11-14) não tem selo");
-  assert.equal(hashDoItem("maior18", CATALOGO), null);
+  assert.equal(hashDoItem("maior18", CATALOGO), SELOS_CONSENT["maior18@2026-12-10"], "#633 a caixa do 18+ é selada");
   assert.equal(hashDoItem("aviso_saude", PUBLICADO), null, "rascunho ainda não publicado não vira prova");
   const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
   for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"] as const) assert.equal(hashDoItem(i, PUBLICADO, pub), SELOS_CONSENT[`${i}@${PUBLICADO[i].versao}`], "o selo do item, não o do documento");
@@ -268,4 +274,15 @@ test("itens de re-aceite: vigentes, obrigatórios e com re-aceite (hoje termos e
   const { itensDeReaceite } = await import("../src/consentimento.ts");
   assert.deepEqual(itensDeReaceite(CATALOGO), ["termos", "privacidade"]);
   assert.deepEqual(itensDeReaceite(PUBLICADO), ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional"]);
+});
+
+// #633 a caixa dos Termos tem número próprio: o resumo do que mudou é o da versão do TEXTO a que ela remete
+test("resumo do re-aceite pela versão do texto, não da caixa", () => {
+  const antes = CONSENT_VERSAO.termos;
+  (CONSENT_VERSAO as Record<string, string>).termos = "2026-12-22"; // o texto publicado
+  try {
+    const cat: Catalogo = { ...CATALOGO, termos: { ...CATALOGO.termos, versao: "2027-01-05" } }; // a caixa nova
+    const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-30" }));
+    assert.deepEqual(resumoDoQueMudou("termos", cat, pub), [...pub.find((t) => t.doc === "termos")!.resumo]);
+  } finally { (CONSENT_VERSAO as Record<string, string>).termos = antes; }
 });

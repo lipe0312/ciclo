@@ -7,7 +7,7 @@ import { CATALOGO } from "@ciclo/core/consentimento";
 import { eliminarPelaAdministracao, executarPedido, rodarTitular } from "../src/titular-executor.ts";
 import { apagarCopiasDoEspelho, rodarEspelhoSemanal } from "../src/espelho-semanal.ts";
 import { deleteAccount, marcarOrfaos } from "../src/db.ts";
-import { PUBLICADOS, call } from "./fakes.ts";
+import { PUBLICADOS, call, aceitarTodos } from "./fakes.ts";
 import { rodarUso } from "../src/uso.ts";
 import { ORIGEM, contaPorConvite, cookieDe, dono, entrar, envConta, ip, registrar, treino, doDono } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
@@ -583,6 +583,7 @@ test("medição: conta em exclusão ou em revisão não entra nas pessoas ativas
   await confirmar(c);
   marcar(c, "ativa-0");
   run(c.env, "UPDATE user SET last_seen_at = ? WHERE role = 'user'", agora);
+  aceitarTodos(c.env); // #633 só conta quem aceitou os textos em vigor
   await rodarUso(c.env, agora);
   assert.equal(ativas(), 5, "são 7 contas de treino: saem a que está em exclusão e a em revisão");
 });

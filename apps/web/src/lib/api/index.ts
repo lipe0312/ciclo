@@ -3,11 +3,12 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
+import { saidaPendente } from "../saida/marca.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
 /** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
-export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean };
+export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -43,9 +44,11 @@ export class HttpError extends Error {
 }
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
-  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
-    serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
-  return requisitar<T>(method, path, body, raw, conta);
+  const ir = () => requisitar<T>(method, path, body, raw, conta);
+  // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
+  if (saidaPendente()) return import("../saida/concluir.ts").then((m) => m.depoisDaSaida(path, ir, HttpError));
+  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, body, ir));
+  return ir();
 }
 
 /** #348 Releitura silenciosa (faixa viva de Pessoas): um 401/aceite vem como erro para a tela decidir; o app NÃO vai para #entrar sem ação da pessoa. */
@@ -118,6 +121,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   return data as T;
 }
 
+/** #633 Rotas que abrem sem sessão: nelas o app não busca dado nenhum. */
+export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca|pedido)\b/.test(h);
+
 /** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem
  *  sessão (#620: e a consulta do pedido). "revisao" = conta presa: abre a tela do motivo que está valendo. */
 export function paraEntrar(modo?: "faceid" | "aceite" | "revisao" | "carencia") {
@@ -155,9 +161,9 @@ let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem cu
 export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
-export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
+export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual(), em = Date.now()): Promise<T | null> {
   if (!SERVER) return null;
-  const perfil = escritaDePerfil(method, path);
+  const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   let fila: import("./fila.ts").Regra | undefined;
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
@@ -166,18 +172,26 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
     // #619 sem sessão, aceite pendente ou conta parada (lib/api/fila.ts): o registro espera na fila, como sem sinal
-    if (e instanceof HttpError && !fila?.guarda(e)) {
+    if (e instanceof HttpError && (saidaPendente() || !fila?.guarda(e))) { // #626 saindo da conta: nada dela entra na fila
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
       if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
-    enfileirar(method, path, perfil ? { ...(body as object), contaEsperada: conta } : body, conta); return null;
+    enfileirar(method, path, perfil ? { ...(body as object), contaEsperada: conta } : body, conta, em); return null;
   }
 }
 /** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`.
  *  #360 sem a conta da tela (aberto sem sinal), o item fica com a última conta deste aparelho. */
-export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
-  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
+export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual(), em = Date.now()) {
+  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined, em }); changed();
+}
+/** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
+export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
+  for (const q of queue) {
+    const data = (q.body as { data?: Record<string, unknown> } | null)?.data;
+    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data);
+  }
+  changed();
 }
 export function flush(soPerfilDaConta?: string | null): Promise<import("./fila.ts").Regra> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));

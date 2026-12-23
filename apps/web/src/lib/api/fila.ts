@@ -51,7 +51,10 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     const serie = item.path === "/api/preferencias" ? `pref:${conta}` : conta;
     if (esperando.has(serie)) continue;
     // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie)
-    try { await api(item.method, item.path, item.body, undefined, conta); }
+    // #630 há quanto tempo a escrita do perfil espera: se o campo foi corrigido depois, o servidor não a grava
+    const b = item.body as { espera?: number };
+    const corpo = perfil && item.em ? { ...b, espera: (b.espera ?? 0) + Math.max(0, Date.now() - item.em) } : b; // relógio atrasado não perde o item
+    try { await api(item.method, item.path, corpo, undefined, conta); }
     catch (e) {
       if (!(e instanceof HttpError)) throw e;
       const code = (e.data as { code?: string } | null)?.code;

@@ -13,7 +13,7 @@ import { contaPorConvite, dono, entrar, envConta, ip, registrar, doDono } from "
 
 /** As rotas que a conta em carência NÃO usa. Rota nova entra aqui ou em ROTAS_LIVRES_CARENCIA (core), de propósito. */
 const BARRADAS = `
-GET /api/version; GET /api/state; PATCH /api/account; DELETE /api/account; GET /api/account/tokens; POST /api/account/tokens;
+GET /api/version; GET /api/terceiros; GET /api/state; PATCH /api/account; DELETE /api/account; GET /api/account/tokens; POST /api/account/tokens;
 DELETE /api/account/tokens/:id; PUT /api/measurements/:date; PUT /api/profile; PATCH /api/profile; GET /api/gyms; PUT /api/gyms/:id;
 DELETE /api/gyms/:id; GET /api/geocode; PUT /api/checkin/:date; PUT /api/attendance/:date; GET /api/diario; PUT /api/checkout/:date;
 POST /api/checkout/:date/agua; POST /api/diario/abrir; PUT /api/diario/lembrete; POST /api/diario/resumo; POST /api/diario/recap;

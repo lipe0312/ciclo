@@ -5,11 +5,10 @@ import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLES, SUB_MUSCLE_ID
 import { MAX_EQUIPAMENTOS } from "./equipamentos.ts";
 import { EQUIPAMENTOS_CASA } from "./equipamentos-casa.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
-import type { Remembered } from "./loads.ts";
 import { MAX_PRIORITIES, MAX_PRIORITY_SUBS, groupsOfSubs, limitSubs, priorityGroups } from "./prioridades.ts";
 import type { PriorityGroupId } from "./prioridades.ts";
 
-import { DOWS } from "./semana.ts";
+import { DOWS } from "./semana-base.ts";
 import { validarTreinoAtual } from "./treino-atual.ts";
 import type { TreinoAtual } from "./treino-atual.ts";
 import { validarPerfilIa } from "./ia.ts";
@@ -23,44 +22,17 @@ import type { DivisaoEscolha } from "./divisao.ts";
 import { AVISOS_SAUDE } from "./saude-avisos.ts";
 import type { AvisoSaude } from "./saude-avisos.ts";
 export { OPCIONAIS_PERFIL, manterOpcionais } from "./perfil-opcionais.ts";
-export const GOAL_IDS = ["bracos_ombros", "massa_geral", "definir", "recompor", "forca", "constancia", "shape_v", "perder_barriga", "saude", "retorno"] as const;
+// #643 o que o app precisa ao abrir (padrões, "desatualizado", o que falta, perfil para calcular) mora em perfil-base.ts;
+// a validação daqui fica fora do JS inicial.
+export * from "./perfil-base.ts";
+import { DEFAULT_PROFILE, DIET_MODES, GOAL_IDS, IDADE_MINIMA, faltaParaGerar, planFingerprint } from "./perfil-base.ts";
+import type { Falta, PassoPP, PerfilApp, ProfileData } from "./perfil-base.ts";
 export const PLACES = ["academia", "casa"] as const;
 export type PlaceChoice = (typeof PLACES)[number];
 export const BODY_TYPES = ["muito_magro", "magro", "falso_magro", "normal", "atletico", "forte_gordura", "acima", "bem_acima"] as const;
 export const FAT_WHERE = ["barriga", "peito", "costas/flancos", "quadril e coxas", "distribuído", "quase não acumulo"] as const;
 export const HOURS = ["manha", "almoco", "tarde", "noite"] as const;
-export const DIET_MODES = ["zero", "leve", "detalhado"] as const;
 export const TIER_CATS = ["Hoje", "Treino", "Corpo", "Comida", "Plano"] as const;
-
-export const DEFAULT_PROFILE = {
-  sex: "m", age: 24, heightCm: 175, weightKg: 72, bodyType: "magro", fatWhere: ["barriga"] as string[], level: 1 as 0 | 1 | 2 | 3,
-  goal: { id: "bracos_ombros", statement: "Braços e ombros maiores mantendo a cintura", horizonWeeks: 12, metrics: { bracoCm: 1.5, cinturaCm: 0, pesoKg: 1.5, aderenciaPct: 80 } } as {
-    id: string; statement: string; horizonWeeks: number; metrics: { bracoCm: number; cinturaCm: number; pesoKg: number; aderenciaPct: number };
-    /** dia em que o objetivo foi escolhido (AAAA-MM-DD); o "voltar a treinar" reduz o volume nas 2 primeiras semanas a partir dele */
-    since?: string;
-  },
-  priorities: ["ombro", "biceps", "triceps"] as MuscleId[], remembered: [] as Remembered[], calibrate: true,
-  daysUsual: ["seg", "ter", "qui", "sex"] as string[], daysTarget: 4, minutes: 60, weekStart: "seg", flexWeek: true, hour: "noite",
-  prefs: {} as Record<string, any>, pinned: {} as Record<string, string>, avoid: [] as string[], dynamics: "tradicional", crowdedStrategy: "halteres",
-  mobility: { squat: true, overhead: true },
-  dayGym: { seg: "acad1", ter: "acad1", qua: "acad2", qui: "acad1", sex: "acad2", sab: "casa", dom: "casa" } as Record<string, string>,
-  diet: { mode: "leve", typical: "", restrictions: [] as string[], supplements: ["whey"] as string[], kcal: 2650, protein: 139, pace: "moderado" as "lento" | "moderado" | "rapido", waterMl: 2500 },
-  autonomy: "carga_sozinho", tone: "direto", reviewTime: "dom20",
-  tiers: { Hoje: "haiku", Treino: "sonnet", Corpo: "opus", Comida: "haiku", Plano: "opus" } as Record<string, string>,
-  /** prioridades por subdivisão (mapa de músculos), em ordem; `priorities` sai daqui */
-  subPriorities: ["ombro_lat", "biceps", "triceps_longa"] as SubMuscleId[],
-  /** quem preencheu: o app mostra "preenchido pelo Claude — confira" até o usuário confirmar */
-  /** onde treina (multi): só a resposta leve do quiz; os aparelhos ficam em Academias */
-  places: ["academia"] as ("academia" | "casa")[],
-  /** `assistentes`: telas cujo mini-assistente de 1ª vez já foi visto (ou dispensado com "Fazer manual") */
-  meta: { filledBy: "app" as "app" | "claude", confirmed: true } as { filledBy: "app" | "claude"; confirmed: boolean; checkup?: "feito" | "pulado"; assistentes?: Record<string, boolean>; avisos?: { semAcademia?: string } },
-};
-/** `treinoAtual` (#74) é opcional e não tem padrão: sem cadastro, o gerador funciona igual. */
-export type ProfileData = typeof DEFAULT_PROFILE & { treinoAtual?: TreinoAtual; divisaoEscolha?: DivisaoEscolha; /** #133 Sua IA */ ia?: PerfilIa;
-  /** #140 Sua IA → Avançado: modelo e esforço por tipo de pedido (opcional; vazio = o padrão de cada chave) */ iaPedidos?: PrefsPedidoIa;
-  /** #185 Checklist dos guias de configuração */ iaGuia?: GuiasIa;
-  /** #139 o que a pessoa tem sem academia (IDs do catálogo); [] = só peso corporal. Só vale com 0 academias. */ equipamentos?: string[];
-  /** #105 sinais de saúde (opcional): só avisos que encaminham a um profissional; dado de saúde, nunca em log */ saude?: AvisoSaude[] };
 
 // ---------- prioridades ----------
 export interface Check { ok: boolean; errors: string[] }
@@ -189,10 +161,6 @@ const guiasIa = shape(Object.fromEntries(Object.entries(PASSOS_POR_GUIA).map(([i
   return [id, guia];
 })));
 
-/** Idade mínima para usar o Ciclo (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro e do nascimento.
- * Vale também para a `age` do perfil de treino (#316), que pode ser gravada sem nascimento. */
-export const IDADE_MINIMA = 18;
-
 const SCHEMA: Record<string, Rule> = {
   sex: oneOf(["m", "f", "n"]), age: int(IDADE_MINIMA, 90), heightCm: int(120, 230), weightKg: num(30, 250),
   bodyType: oneOf(BODY_TYPES), fatWhere: list(oneOf(FAT_WHERE), 6), level: int(0, 3),
@@ -315,14 +283,6 @@ export function applyProfilePatch(base: Partial<ProfileData> | Record<string, an
 }
 
 // ---------- treino desatualizado ----------
-/** O que, no perfil, muda o treino gerado. Tom do Claude, comida, corpo e metas não entram. */
-const PLAN_FIELDS = ["level", "priorities", "subPriorities", "minutes", "daysTarget", "daysUsual", "flexWeek", "weekStart", "prefs", "pinned", "avoid", "dynamics", "crowdedStrategy", "mobility", "dayGym", "remembered", "treinoAtual"] as const;
-const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stable).join(",")}]`
-  : isObj(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v) ?? "null";
-export function planFingerprint(p: Partial<ProfileData> | Record<string, any>): string {
-  const full: Record<string, any> = { ...DEFAULT_PROFILE, ...(p as object) };
-  return stable(Object.fromEntries(PLAN_FIELDS.map((k) => [k, full[k]])));
-}
 /** O treino foi feito com o perfil `then`; hoje o perfil é `now`. Sem base de comparação, não alarma. */
 export function isPlanStale(then: Partial<ProfileData> | Record<string, any> | null | undefined, now: Partial<ProfileData> | Record<string, any>): boolean {
   return !!then && planFingerprint(then) !== planFingerprint(now);
@@ -342,21 +302,6 @@ export function contextSummary(profile: Partial<ProfileData> | Record<string, an
   const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
   const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.`;
   return { versao, preenchidoPor: p.meta?.filledBy ?? "app", confirmado: p.meta?.confirmed ?? true, texto };
-}
-
-/** O treino foi gerado quando o perfil tinha a impressão `fp` (ver planFingerprint); `now` é o perfil de hoje. */
-export const isFingerprintStale = (fp: string | null | undefined, now: Partial<ProfileData> | Record<string, any>): boolean => !!fp && fp !== planFingerprint(now);
-
-/**
- * O que fazer com o treino do dia quando o perfil muda: congelar (ficou diferente da base, vira "desatualizado"),
- * descongelar (o usuário voltou ao perfil de antes e o congelamento foi só por causa do perfil) ou nada.
- */
-export function planFreezeAction(fp: string | null | undefined, now: Partial<ProfileData> | Record<string, any>, st: { frozen: boolean; frozenByProfile: boolean }): "freeze" | "unfreeze" | "none" {
-  if (!fp) return "none";
-  const differs = fp !== planFingerprint(now);
-  if (differs && !st.frozen) return "freeze";
-  if (!differs && st.frozen && st.frozenByProfile) return "unfreeze";
-  return "none";
 }
 
 // ---------- "seu plano em uma frase" ----------
@@ -436,38 +381,6 @@ export function normalizeProfile(raw: unknown): Record<string, any> {
 }
 
 // ---------- #71 rascunho da conta nova e Primeiros passos ----------
-/** Respostas de pessoa que não têm padrão: `null` até a pessoa responder (nada aparece marcado). */
-export const CAMPOS_PESSOA = ["sex", "age", "heightCm", "weightKg", "bodyType", "level", "minutes", "daysTarget", "hour", "dynamics", "crowdedStrategy"] as const;
-type CampoPessoa = (typeof CAMPOS_PESSOA)[number];
-type Dieta = ProfileData["diet"];
-/** O que o servidor guarda de uma conta que ainda está respondendo: só o que a pessoa respondeu. */
-export type PerfilRascunho = Partial<ProfileData>;
-/** O perfil como o app usa: o formato completo, mas resposta não dada é `null`/`""`/lista vazia (nunca um padrão de outra pessoa). */
-export type PerfilApp = Omit<ProfileData, CampoPessoa | "diet" | "mobility" | "level" | "sex"> & { [K in CampoPessoa]: ProfileData[K] | null } & {
-  sex: "m" | "f" | "n" | string | null; level: 0 | 1 | 2 | 3 | null;
-  diet: Omit<Dieta, "kcal" | "protein" | "pace" | "waterMl"> & { kcal: number | null; protein: number | null; pace: Dieta["pace"] | null; waterMl: number | null };
-  mobility: Partial<ProfileData["mobility"]>;
-};
-
-/** Ponto de partida do app numa conta sem respostas. Só padrões técnicos (semana, Chat); nada de sexo, idade, peso, dieta, gordura, horário ou nível. */
-export function perfilVazio(): PerfilApp {
-  return {
-    sex: null, age: null, heightCm: null, weightKg: null, bodyType: null, fatWhere: [], level: null,
-    goal: { id: "", statement: "", horizonWeeks: 12, metrics: { bracoCm: 0, cinturaCm: 0, pesoKg: 0, aderenciaPct: 80 } },
-    priorities: [], remembered: [], calibrate: true,
-    daysUsual: [], daysTarget: null, minutes: null, weekStart: "seg", flexWeek: true, hour: null,
-    prefs: {}, pinned: {}, avoid: [], dynamics: null, crowdedStrategy: null, mobility: {}, dayGym: {},
-    diet: { mode: "", typical: "", restrictions: [], supplements: [], kcal: null, protein: null, pace: null, waterMl: null },
-    autonomy: DEFAULT_PROFILE.autonomy, tone: DEFAULT_PROFILE.tone, reviewTime: DEFAULT_PROFILE.reviewTime, tiers: { ...DEFAULT_PROFILE.tiers },
-    subPriorities: [], places: [], meta: { filledBy: "app", confirmed: true },
-  };
-}
-
-/** Os passos dos Primeiros passos, na ordem da tela. */
-// #133 + "ia" (Qual IA você usa?) e "iaacesso" (Como você usa?) no fim, antes do resumo
-// #480 + "casa" (O que você tem em casa) no FIM: o número de cada id antigo na rota não muda; a ordem de verdade é a do `caminhoPP` (caminho-pp.ts).
-export const PASSOS_PP = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa"] as const;
-export type PassoPP = (typeof PASSOS_PP)[number];
 const temValor = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
 const so = (p: Record<string, any>, ks: string[]) => Object.fromEntries(ks.filter((k) => temValor(p[k])).map((k) => [k, structuredClone(p[k])]));
 /**
@@ -502,17 +415,6 @@ const PASSO_DO_CAMPO: Record<string, PassoPP> = {
   goal: "objetivo", subPriorities: "musculos", priorities: "musculos", level: "experiencia", daysUsual: "rotina", daysTarget: "rotina", minutes: "rotina",
   places: "onde", sex: "corpo", age: "corpo", heightCm: "corpo", weightKg: "corpo", bodyType: "comovoce", diet: "comida",
 };
-export interface Falta { passo: PassoPP | null; rotulo: string }
-/** O mínimo para gerar a semana: objetivo, experiência, dias, duração e onde treina. Corpo, comida e músculos não travam. */
-export function faltaParaGerar(perfil: Partial<PerfilApp> | Record<string, any>): Falta[] {
-  const p = (perfil ?? {}) as Record<string, any>, out: Falta[] = [];
-  if (!(GOAL_IDS as readonly string[]).includes(p.goal?.id)) out.push({ passo: "objetivo", rotulo: "Objetivo" });
-  if (![0, 1, 2, 3].includes(p.level)) out.push({ passo: "experiencia", rotulo: "Há quanto tempo você treina" });
-  if (!(Array.isArray(p.daysUsual) && p.daysUsual.length)) out.push({ passo: "rotina", rotulo: "Dias em que você treina" });
-  if (!(typeof p.minutes === "number" && p.minutes > 0)) out.push({ passo: "rotina", rotulo: "Duração do treino" });
-  if (!(Array.isArray(p.places) && p.places.length)) out.push({ passo: "onde", rotulo: "Academia, casa ou os dois" });
-  return out;
-}
 /** Validação completa, só ao "Gerar semana": o que falta + o que foi respondido fora da regra, tudo como lista legível. */
 export function validarParaGerar(perfil: Partial<PerfilApp> | Record<string, any>): { ok: boolean; faltando: Falta[] } {
   const faltando = faltaParaGerar(perfil);
@@ -522,18 +424,4 @@ export function validarParaGerar(perfil: Partial<PerfilApp> | Record<string, any
     if (!faltando.some((f) => f.rotulo === rotulo)) faltando.push({ passo: PASSO_DO_CAMPO[c] ?? null, rotulo });
   }
   return { ok: !faltando.length, faltando };
-}
-
-/**
- * Para CALCULAR (metas da comida, volume, cardio): o perfil com o que não foi respondido preenchido por um valor técnico.
- * Nunca para mostrar como resposta marcada nem para salvar; o perfil guardado continua sem esses campos.
- */
-export function perfilCalculo(p: Partial<PerfilApp> | Record<string, any>): ProfileData {
-  const d = DEFAULT_PROFILE, src = (p ?? {}) as Record<string, any>;
-  const out = { ...d, ...src } as Record<string, any>;
-  for (const k of CAMPOS_PESSOA) if (out[k] == null) out[k] = d[k];
-  out.diet = { ...d.diet, ...Object.fromEntries(Object.entries(isObj(src.diet) ? src.diet : {}).filter(([, v]) => v != null && v !== "")) };
-  out.mobility = { ...d.mobility, ...(isObj(src.mobility) ? src.mobility : {}) };
-  for (const k of ["fatWhere", "priorities", "subPriorities", "daysUsual", "places", "remembered", "avoid"]) if (!Array.isArray(out[k])) out[k] = [];
-  return out as ProfileData;
 }

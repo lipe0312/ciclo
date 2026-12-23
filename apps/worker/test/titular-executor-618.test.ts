@@ -364,3 +364,17 @@ test("a dona cujo lote falhou e depois ganhou outras contas: nada foi apagado, e
   assert.equal((await as(c.env, c.bia.cookie, "GET", "/api/account")).status, 200);
   assert.equal(contar(c.env, "session", c.uid), 1);
 });
+
+test("#630 categoria apagada: a escrita que já esperava na fila de um aparelho não traz o peso de volta; a nova grava", async () => {
+  const c = await cenario();
+  const peso = () => JSON.parse(um(c.env, "SELECT data FROM profile WHERE user_id = ?", c.uid).data).weightKg;
+  assert.ok(peso() > 0);
+  const { r } = await confirmar(c, c.ana, { tipo: "eliminar_categoria", categoria: "medidas" });
+  assert.equal(r.data.pedido.estado, "comprovado", r.text);
+  assert.equal(peso(), undefined);
+  const salvar = (extra: object) => as(c.env, c.ana.cookie, "PATCH", "/api/profile", { data: { weightKg: 81 }, de: { weightKg: null }, contaEsperada: c.uid, ...extra });
+  await salvar({ espera: 3_600_000 });
+  assert.equal(peso(), undefined, "a escrita de uma hora atrás é de antes do pedido");
+  assert.equal((await salvar({})).status, 200);
+  assert.equal(peso(), 81, "o que a pessoa informa depois vale");
+});

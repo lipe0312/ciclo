@@ -2,6 +2,7 @@
 // OAUTH_REDIRECT_HOSTS), nunca o nome que o cliente escolheu no registro. Permitir pede o Face ID recente
 // (exigirFaceId da #62), mesmo com sessão, e o aceite dos termos em dia. Depois, o navegador volta para o destino com um código de uso único.
 import { useEffect, useState } from "preact/hooks";
+import { DADOS_SAUDE_IA } from "@ciclo/core/dados-ia";
 import { CONTA_MUDOU_MSG, ErroApi, api, confirmarFaceId, contaDaTela, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
 import { classeBotao, classeCartao } from "../../lib/ui/classes.ts"; // página própria do build: só as classes, sem o JS do app (#504)
 import { Marca } from "../../lib/marca/index.tsx"; // só SVG, sem estado: cabe na página própria
@@ -90,6 +91,8 @@ export function Autorizar({ req }: { req: string }) {
             : <Dica estado="atencao" as="span" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</Dica>}
         </div>
         <ul class="aut-lista">{podeDe(info).map((t) => <li key={t}>{t}</li>)}</ul>
+        {/* #625 para onde o dado vai: só aviso, nada é gravado como aceite (a tela não carrega o catálogo: texto fixo) */}
+        <p class="tiny aut-p">O que essa IA ler sai do Brasil, com dados de saúde: {DADOS_SAUDE_IA}. Anthropic e OpenAI tratam nos Estados Unidos; Google, nos Estados Unidos e outros países; OpenRouter repassa a partir dos Estados Unidos; DeepSeek, na China.</p>
         {!(info.escopos ?? ["escrever"]).includes("escrever") && <p class="tiny sub aut-p">Só leitura: esta conexão não vai registrar nem mudar nada.</p>}
         <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
         {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}
