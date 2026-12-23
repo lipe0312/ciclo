@@ -29,7 +29,7 @@ export function EscolhaIa({ valor: ia, onChange }: EscolhaProps) {
     <div class="opts two" role="group" aria-label="Qual IA você usa (pode marcar mais de uma)">
       {C.IAS_CARD.map((p) => <Opt key={p} on={tem(p)} title={C.PROVEDORES_IA_APP[p].nome} onClick={() => toggle(p)} />)}
       <Opt on={tem("outra")} title="Outra" onClick={() => toggle("outra")} />
-      <Opt on={semIa} title="Não uso IA" onClick={() => onChange({ usa: [], testarGratis: ia?.testarGratis ?? true })} />
+      <Opt on={semIa} title="Não uso IA" onClick={() => onChange({ usa: [], testarGratis: ia?.testarGratis ?? false })} />
     </div>
     {outra && <div class="sia-outra">
       <label class="f" for="sia-outra">Qual?</label>
@@ -38,7 +38,7 @@ export function EscolhaIa({ valor: ia, onChange }: EscolhaProps) {
       <datalist id="sia-outras">{sugerirOutras("", 20).map((n) => <option key={n} value={n} />)}</datalist>
     </div>}
     {semIa && <div class="opts sia-sem" role="group" aria-label="Sem IA">
-      <Opt on={!!ia?.testarGratis} title="Quero testar grátis (recomendado)" desc="O caminho grátis mais simples, em 2 min" onClick={() => onChange({ usa: [], testarGratis: true })} />
+      <Opt on={!!ia?.testarGratis} title="Quero testar grátis" desc="O caminho grátis mais simples, em 2 min" onClick={() => onChange({ usa: [], testarGratis: true })} />
       <Opt on={!ia?.testarGratis} title="Seguir sem IA" desc="O algoritmo do app gera tudo" onClick={() => onChange({ usa: [], testarGratis: false })} />
     </div>}
     {usa.length > 1 && <div class="sia-principal">

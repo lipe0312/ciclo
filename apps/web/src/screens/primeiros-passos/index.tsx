@@ -40,17 +40,17 @@ import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
 import "./pp.css";
 
 const KEY = "ciclo:pp";
-/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). */
+/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). `musculos`: o passo já foi aberto. */
 const pp = (() => {
-  const s = lsGet<{ step?: unknown; semDor?: boolean }>(KEY, {});
+  const s = lsGet<{ step?: unknown; semDor?: boolean; musculos?: boolean }>(KEY, {});
   const step = typeof s.step === "number" ? (s.step > 0 ? C.PASSOS_PP[s.step] ?? "" : "") : typeof s.step === "string" ? s.step : "";
-  return { step: step as string, semDor: !!s.semDor };
+  return { step: step as string, semDor: !!s.semDor, musculos: !!s.musculos };
 })();
 const savePP = () => lsSet(KEY, pp);
 
 /** Conta nova = Primeiros passos pendentes (com servidor). É o `contaNova` do caminho: abre com o acolhimento e cria os lugares. */
 const novaConta = () => SERVER && S.onboarding !== "concluido";
-const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor });
+const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor, viuMusculos: pp.musculos });
 
 // ---------- salvar a cada resposta ----------
 let salvo: "" | "salvando" | "salvo" | "aparelho" = "";
@@ -136,7 +136,7 @@ const Salvo = () => perfilSync.abertos?.length ? <Pendentes /> : <p class="small
 type PropsTela = { tentou: boolean; ir: (id: string) => void };
 
 // ---------- abertura ----------
-const ABERTURA: [string, string][] = [["target", "Seu objetivo e os músculos que mais importam"], ["cal", "Onde e em quais dias você treina"], ["body", "Experiência, dores e dados básicos"]];
+const ABERTURA: [string, string][] = [["target", "Seu objetivo e há quanto tempo você treina"], ["cal", "Onde e em quais dias você treina"], ["spark", "Se você já usa alguma IA"], ["body", "Músculos, dores e dados básicos"]];
 function Abertura() {
   const total = C.caminhoPP(S.profile, ctxPP()).length;
   return <><ul class="pp-dicas">{ABERTURA.map(([i, t]) => <li key={i}><Icon id={i} /><span>{t}</span></li>)}</ul>
@@ -425,7 +425,7 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
       // a casca já carregou a semana no boot (sem perfil → "sem semana"); sem recarregar aqui o Hoje abria vazio até o F5
       await garantirSemana(true);
     }
-    S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
+    S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
 
@@ -436,7 +436,7 @@ async function pular(passo: string, setBusy: (b: boolean) => void) {
     await salvarPasso(passo);
     S.profile.meta = { ...S.profile.meta, checkup: "pulado" };
     if (SERVER) { await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } }); await send("PATCH", "/api/account", { onboarding: "concluido" }); }
-    S.onboarding = "concluido"; pp.step = ""; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
+    S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
 
@@ -465,18 +465,20 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const [tentativa, setTentativa] = useState<{ id: string; n: number } | null>(null);
   const ctx = ctxPP(), parte = route.parts[0];
   const id: C.IdPassoPP = parte ? C.passoDaRota(parte, S.profile, ctx)
-    : pp.step ? C.passoDaRota(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
+    : pp.step ? C.passoDeRetomada(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
   useEffect(() => { if (parte !== id) replace(href("primeiros-passos", [id])); }, [parte, id]);
   useEffect(() => { pp.step = id; savePP(); scrollTo(0, 0); }, [id]);
   const tentou = tentativa?.id === id ? tentativa.n : 0;
   // A escolha do quiz entra na fila de escritas antes de abrir o Perfil e salvar outra configuração.
   useEffect(() => () => { if (pendente === "ia" || pendente === "iaacesso") void salvarPasso(pendente); }, []);
   const P = PASSOS[id], txt = C.TEXTO_PASSOS_PP[id], Tela = P.Tela;
-  const caminho = C.caminhoPP(S.profile, ctx), { n, total } = C.progressoPP(S.profile, ctx, id);
+  // #653 aberto uma vez, Músculos fica no caminho até a pessoa voltar ao objetivo
+  if (id === "musculos") pp.musculos = true; else if (id === "objetivo" || id === "abertura") pp.musculos = false;
+  const caminho = C.caminhoPP(S.profile, ctxPP()), { n, total } = C.progressoPP(S.profile, ctxPP(), id);
   const presa = SERVER && idadePendente.presa;
   const trava = presa ? TRAVA_IDADE : C.travaPasso(id, S.profile), ultimo = id === "resumo";
   const ir = (p: string) => { void salvarPasso(id); go(href("primeiros-passos", [p])); };
-  const anterior = C.passoAnterior(S.profile, ctx, id);
+  const anterior = C.passoAnterior(S.profile, ctxPP(), id);
   /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. */
   const semResposta = () => {
     setTentativa({ id: "corpo", n: tentou + 1 });
@@ -486,7 +488,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     if (presa) return semResposta();
     if (ultimo) return concluir(setBusy, setFalta);
     if (trava) return setTentativa({ id, n: tentou + 1 });
-    const prox = C.passoSeguinte(S.profile, ctx, id);
+    const prox = C.passoSeguinte(S.profile, ctxPP(), id);
     if (prox) ir(prox);
   };
   const feito = S.onboarding === "concluido" || !SERVER;

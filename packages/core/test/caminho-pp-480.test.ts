@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   AVISO_DOR_FORTE_PP, GOAL_IDS, GOAL_INFO, PASSOS_PP, PLACES, TEXTO_PASSOS_PP, caminhoPP, ecoRespostas, faltaParaGerar, goalDefaults, goalPreset,
-  idPassoParaMontarTreino, passoAnterior, passoDaRota, passoParaMontarTreino, passoSeguinte, patchDoPasso, perfilVazio, primeiroQueFaltaPP,
+  idPassoParaMontarTreino, passoAnterior, passoDaRota, passoDeRetomada, passoParaMontarTreino, passoSeguinte, patchDoPasso, perfilVazio, primeiroQueFaltaPP,
   progressoPP, reacaoPP, travaPasso, validateProfilePatch,
 } from "../src/index.ts";
 import { EQUIPAMENTOS_CASA } from "../src/equipamentos-casa.ts";
@@ -283,6 +283,7 @@ test("copy dos Primeiros passos exportada pelo core: sem palavra que promete res
   achar("AVISO_DOR_FORTE_PP", AVISO_DOR_FORTE_PP);
   assert.equal(TEXTO_PASSOS_PP.ia.title, "Você já usa alguma inteligência artificial?");
   assert.doesNotMatch(`${TEXTO_PASSOS_PP.ia.title} ${TEXTO_PASSOS_PP.ia.sub}`, /MCP|chave/i);
+  assert.equal(TEXTO_PASSOS_PP.ia.sub, "Se você usar a sua IA, o Myko Health não cobra por isso, mas o provedor dela pode cobrar. Sem IA, o app monta o treino.");
   assert.match(AVISO_DOR_FORTE_PP, /profissional/);
   assert.match(AVISO_DOR_FORTE_PP, /O app só organiza o treino com base no que você marcou\./, "#481 LGPD: o app organiza, não adapta nem trata");
   assert.doesNotMatch(AVISO_DOR_FORTE_PP, /adapta/);
@@ -299,14 +300,51 @@ test("copy dos Primeiros passos exportada pelo core: sem palavra que promete res
   assert.ok(PLACES.length);
 });
 
+test("#653 desmarcar o último músculo não tira o passo de baixo da pessoa nem pula casa e dores", () => {
+  const p = tudoRespondido(perfil({ goal: "constancia", places: ["casa"], subs: ["ombro_lat"] }));
+  const ctx: CtxPP = { contaNova: true, viuMusculos: true };
+  const antes = progressoPP(p, ctx, "musculos");
+  p.subPriorities = [];
+  assert.equal(passoDaRota("musculos", p, ctx), "musculos");
+  assert.deepEqual(progressoPP(p, ctx, "musculos"), antes);
+  assert.equal(passoSeguinte(p, ctx, "musculos"), "casa");
+  assert.equal(passoSeguinte(p, ctx, "casa"), "dores");
+  assert.equal(passoAnterior(p, ctx, "casa"), "musculos");
+  assert.ok(!caminhoPP(p, NOVA).includes("musculos"), "quem nunca viu o passo segue sem ele");
+});
+
+test("#653 casa só depende de onde: desmarcar todos os equipamentos não muda o caminho", () => {
+  const p = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] })); p.equipamentos = ["halteres"];
+  const c = caminhoPP(p, NOVA);
+  p.equipamentos = [];
+  assert.deepEqual(caminhoPP(p, NOVA), c);
+  assert.equal(passoSeguinte(p, NOVA, "casa"), "dores");
+});
+
+test("#653 retomada: volta ao primeiro obrigatório sem resposta anterior ao passo salvo; link direto não muda", () => {
+  for (const salvo of ["onde", "rotina"]) {
+    const p = tudoRespondido(perfil({ goal: "forca", places: ["academia"] })); p.level = null;
+    assert.equal(passoDeRetomada(salvo, p, NOVA), "experiencia", salvo);
+    assert.equal(passoDaRota(salvo, p, NOVA), salvo, "link direto");
+  }
+  const ok = tudoRespondido(perfil({ goal: "forca", places: ["academia"] }));
+  for (const id of caminhoPP(ok, NOVA)) assert.equal(passoDeRetomada(id, ok, NOVA), id, id);
+  const semExp = perfil({ goal: "forca" });
+  assert.equal(passoDeRetomada("experiencia", semExp, NOVA), "experiencia", "o próprio passo salvo não conta como anterior");
+  assert.equal(passoDeRetomada("objetivo", perfilVazio(), NOVA), "objetivo");
+  assert.equal(passoDeRetomada("abertura", perfilVazio(), NOVA), "abertura");
+  assert.equal(passoDeRetomada("iaacesso", semExp, NOVA), "iaacesso", "fora do caminho abre o próprio");
+  assert.equal(passoDeRetomada("lixo", semExp, NOVA), "experiencia");
+});
+
 // ---------- #653 reação por resposta ----------
 const fala = (passo: string, p: PerfilApp) => { const r = reacaoPP(passo, p); return r ? `${r.retomada} ${r.linha ?? ""}`.trim() : null; };
 
 test("reacaoPP: cada passo retoma a resposta anterior", () => {
   const p = perfil({ goal: "forca", places: ["casa"], level: 1 });
-  assert.match(fala("experiencia", p)!, new RegExp(GOAL_INFO.forca.nm));
-  assert.match(fala("onde", p)!, /menos de 1 ano.*Mais adiante.*casa/);
-  assert.match(fala("onde", perfil({ level: 0 }))!, /começar agora/);
+  assert.equal(reacaoPP("experiencia", p)!.retomada, `Você escolheu: ${GOAL_INFO.forca.nm}.`);
+  assert.equal(fala("onde", p), "Você disse que treina há menos de 1 ano. Mais adiante você conta o que tem em casa.");
+  assert.match(fala("onde", perfil({ level: 0 }))!, /vai começar agora/);
   assert.match(fala("onde", perfil({ level: 2 }))!, /1 a 3 anos/);
   assert.match(fala("onde", perfil({ level: 3 }))!, /mais de 3 anos/);
   assert.equal(reacaoPP("onde", perfil({ level: 1, places: ["academia"] }))!.linha, undefined, "só academia: nada a acrescentar");
@@ -314,9 +352,9 @@ test("reacaoPP: cada passo retoma a resposta anterior", () => {
   assert.match(fala("rotina", perfil({ places: ["academia"] }))!, /na academia/);
   assert.match(fala("rotina", perfil({ places: ["academia", "casa"] }))!, /academia e em casa/);
   p.daysUsual = ["seg", "qui"];
-  assert.equal(reacaoPP("rotina", p)!.linha, "A semana se organiza nesses 2 dias.");
+  assert.equal(reacaoPP("rotina", p)!.linha, "Com 2 dias, a sua semana se organiza neles.");
   p.daysUsual = ["seg"];
-  assert.equal(reacaoPP("rotina", p)!.linha, "A semana se organiza nesse 1 dia.");
+  assert.equal(reacaoPP("rotina", p)!.linha, "Com 1 dia, a sua semana se organiza nele.");
   assert.match(fala("musculos", p)!, new RegExp(`${GOAL_INFO.forca.nm}.*prioridade`));
 });
 
@@ -324,15 +362,13 @@ test("reacaoPP ia: sem resposta, não uso, quero testar e já uso", () => {
   const p = perfil({ places: ["academia"] });
   assert.equal(reacaoPP("ia", p), null);
   p.daysUsual = ["seg", "qua"];
-  assert.equal(reacaoPP("ia", p)!.linha, undefined);
+  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você marcou 2 dias de treino." });
   p.ia = { usa: [] };
-  assert.equal(reacaoPP("ia", p)!.linha, "Sem cobrança: o app monta o treino sem IA.");
+  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que não usa IA.", linha: "Tudo bem, o app monta o treino do mesmo jeito." });
   p.ia = { usa: [], testarGratis: true };
-  assert.match(reacaoPP("ia", p)!.linha!, /testar.*Perfil → Sua IA/);
+  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." });
   p.ia = { usa: [{ provedor: "claude", acesso: [] }] };
-  assert.match(reacaoPP("ia", p)!.linha!, /depois, em Perfil → Sua IA/);
-  p.daysUsual = [];
-  assert.match(reacaoPP("ia", p)!.retomada, /Sua IA/);
+  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA." });
 });
 
 test("reacaoPP casa, dores e corpo", () => {
@@ -345,8 +381,8 @@ test("reacaoPP casa, dores e corpo", () => {
   assert.match(reacaoPP("casa", p)!.retomada, /na academia e em casa/);
   p.places = ["academia"];
   assert.equal(reacaoPP("casa", p), null, "sem Casa marcada");
-  assert.match(fala("dores", p)!, /aquecimento/);
-  assert.match(fala("corpo", p)!, /opcionais.*proteína/);
+  assert.match(fala("dores", p)!, /incomoda.*aquecimento/);
+  assert.match(fala("corpo", p)!, /só o que quiser.*proteína/);
 });
 
 test("reacaoPP: perfil vazio, passos sem reação e lixo não lançam", () => {

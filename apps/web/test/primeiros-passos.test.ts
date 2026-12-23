@@ -268,6 +268,33 @@ test("#481 rota por id: o número antigo abre o passo certo, a conta nova abre n
   await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
 });
 
+test("#653 desmarcar o último músculo não sai do passo; rascunho retomado em rotina sem experiência volta a perguntar", async () => {
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); M.S.profile.subPriorities = ["ombro_lat"]; M.S.profile.priorities = M.C.prioritiesFromSubs(["ombro_lat"]);
+  abrir("musculos"); await tick();
+  const n = /\d+ de \d+/.exec(texto(raiz))![0];
+  await clicar(corpo().todos().map((e) => e.getAttribute("aria-label")).find((a) => a?.startsWith("Tirar "))!, corpo());
+  assert.deepEqual(M.S.profile.subPriorities, []);
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.musculos.title);
+  assert.ok(texto(raiz).includes(n), "o total não muda");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("forca")); abrir("rotina"); await tick();
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.rotina.title, "link direto abre o pedido");
+  // retomada: a rota sem passo (Mais → Perfil de treino) usa o passo salvo no aparelho, que é rotina
+  M.render(null, raiz); nav.loc.hash = "#primeiros-passos"; raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [], query: {} } }), raiz);
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.experiencia.title);
+});
+
+test("#653 'Não uso IA' não liga o teste grátis sozinho; quem já tinha salvo mantém", async () => {
+  contaNova(); abrir("ia"); await tick();
+  await clicar("Não uso IA", corpo());
+  assert.deepEqual(M.S.profile.ia, { usa: [], principal: null, testarGratis: false });
+  M.S.profile.ia = { usa: [], principal: null, testarGratis: true }; abrir("ia"); await tick();
+  await clicar("Não uso IA", corpo());
+  assert.equal(M.S.profile.ia.testarGratis, true);
+});
+
 test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {
   contaNova(); abrir("objetivo");
   assert.notEqual((botao("Continuar") as unknown as { disabled?: boolean }).disabled, true, "Continuar nunca desabilitado");
