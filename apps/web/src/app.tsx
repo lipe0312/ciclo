@@ -47,13 +47,13 @@ const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
 const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
-const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504 só na demonstração e em localhost (fora do preload)
+const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504/#662 ferramenta de desenvolvimento: só em localhost, nunca em endereço publicado, nem com ?demo
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
   perfil: Perfil, conta: Conta, vida: Vida, semana: Semana, "primeiros-passos": PrimeirosPassos, mais: Mais, evolucao: Evolucao,
-  ...(!SERVER || ehLocalhost(location.hostname) ? { catalogo: Catalogo } : {}),
+  ...(ehLocalhost(location.hostname) ? { catalogo: Catalogo } : {}),
 };
 /** Telas da pílula (e o Chat, que agora fica em Mais): na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
