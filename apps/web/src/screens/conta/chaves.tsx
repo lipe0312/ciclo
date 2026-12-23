@@ -24,7 +24,7 @@ type Provedor = C.ProvedorIa;
 type Esforco = "baixo" | "medio" | "alto";
 interface ChaveIa {
   id: string; provedor: Provedor; nomeProvedor: string; apelido: string; mascara: string; impressao: string;
-  modelos: { id: string; familia: string }[]; modelo: string | null; esforco: Esforco;
+  modelos: { id: string; familia: string }[]; modelo: string | null; modeloSaiu?: { id: string; em: string } | null; esforco: Esforco;
   tetoDia: number; tetoMes: number; gastoDia: number; gastoMes: number; criadoEm: number; usadoEm: number | null; ativo: boolean;
   pendente: { tetoDia: number; tetoMes: number; valeEm: number } | null; pausada: { em: number; motivo: string | null; texto: string } | null;
   alerta: C.AlertaConsumo | null; historico: { tipo: string; codigo: string | null; em: number }[];
@@ -105,6 +105,9 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
     {k.pendente && <div class="note chv-pend" role="status"><Icon id="info" />
       <span class="num chv-pend-txt">Subida pendente: {usd(k.pendente.tetoDia)}/dia e {usd(k.pendente.tetoMes)}/mês, vale a partir de {quando(k.pendente.valeEm)}.</span>
       <Botao disabled={!!busy} onClick={cancelarSubida}>Cancelar subida</Botao></div>}
+    {k.modeloSaiu && k.modelo && <div class="note chv-pend" role="status"><Icon id="info" />
+      <span class="chv-pend-txt">{C.textoModeloSaiu(k.modeloSaiu, k.modelo)}</span>
+      <Botao disabled={!!busy} onClick={() => patch({ modelo: k.modelo }, "Modelo salvo")}>Manter este</Botao></div>}
     <div class="chv-grade">
       <div><label class="f" for={`m-${k.id}`}>Modelo</label>
         <select id={`m-${k.id}`} class="input" value={k.modelo ?? ""} disabled={!!busy} onChange={(e) => patch({ modelo: (e.currentTarget as HTMLSelectElement).value }, "Modelo salvo")}>
@@ -113,6 +116,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
       <div><span class="f">Esforço</span>
         <Seg<Esforco> opts={ESFORCOS} value={k.esforco} label={`Esforço de ${k.apelido}`} onPick={(v) => { if (v !== k.esforco && !busy) patch({ esforco: v }, "Esforço salvo"); }} /></div>
     </div>
+    {k.provedor === "openai" && <p class="tiny sub">O esforço vale para montar e ajustar treino. No Chat, a OpenAI responde sem ele.</p>}
     {trocando && <form class="conta-form" onSubmit={(e) => { e.preventDefault(); trocar(); }} noValidate>
       <CampoChave id={`nova-${k.id}`} rotulo={`Chave nova da ${k.nomeProvedor}`} refEl={novaRef} />
       <div class="conta-duas">

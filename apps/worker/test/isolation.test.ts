@@ -91,7 +91,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   // #88 chave de API (só metadados e um envelope fictício: o cofre tem teste próprio em chaves-88.test.ts)
   const chave = `chv_${tag.slice(-1).toLowerCase()}_${SID.slice(0, 8)}`;
   env.DB.raw.prepare(`INSERT INTO chave_ia (id, user_id, provedor, apelido, ultimos4, impressao, ciphertext, iv, dek_cifrada, kek_versao, modelos_json, teto_dia, teto_mes, criado_em)
-    VALUES (?1, ?2, 'openai', ?3, 'ABCD', 'abcdef012345', 'Y3Q=', 'aXY=', 'ZGVr', 1, '["gpt-4.1-mini"]', 100, 500, 1)`).run(chave, exp.user.id, `${tag} chave`);
+    VALUES (?1, ?2, 'openai', ?3, 'ABCD', 'abcdef012345', 'Y3Q=', 'aXY=', 'ZGVr', 1, '["gpt-6-luna"]', 100, 500, 1)`).run(chave, exp.user.id, `${tag} chave`);
   // #89 uma proposta pendente da IA do Chat (com a marca na prévia) e uma rotina ligada
   const prop = `prop_${tag.slice(-1).toLowerCase()}_${SID.slice(0, 8)}`;
   env.DB.raw.prepare(`INSERT INTO chat_proposta (user_id, id, conversa_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, 'ciclo_comida_registrar', ?4, ?5, 'pendente', 1)`)

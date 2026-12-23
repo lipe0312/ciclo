@@ -35,12 +35,12 @@ test("openai-api só liga com OPENAI_API_KEY e OPENAI_MAX_USD válidos (falha fe
 });
 
 test("custo e teto mensal: modelo desconhecido usa preço alto (erra para o lado seguro)", () => {
-  const conhecido = custoUsd("gpt-4.1-mini", { prompt_tokens: 1_000_000, completion_tokens: 0 });
+  const conhecido = custoUsd("gpt-6-luna", { prompt_tokens: 1_000_000, completion_tokens: 0 });
   const desconhecido = custoUsd("modelo-que-nao-existe", { prompt_tokens: 1_000_000, completion_tokens: 0 });
   assert.ok(conhecido > 0 && desconhecido > conhecido);
-  assert.equal(custoUsd("gpt-4.1-mini", { prompt_tokens: 0, completion_tokens: 0 }), 0);
-  assert.equal(custoUsd("gpt-4.1-mini", {} as never), 0);
-  const pior = estimativaPiorUsd("gpt-4.1-mini", 4000, 800);
+  assert.equal(custoUsd("gpt-6-luna", { prompt_tokens: 0, completion_tokens: 0 }), 0);
+  assert.equal(custoUsd("gpt-6-luna", {} as never), 0);
+  const pior = estimativaPiorUsd("gpt-6-luna", 4000, 800);
   assert.ok(pior > 0);
   assert.equal(cabeNoTeto(0, 1, pior), true);
   assert.equal(cabeNoTeto(1 - pior / 2, 1, pior), false, "não começa uma chamada que pode estourar");

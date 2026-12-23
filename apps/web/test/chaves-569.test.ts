@@ -132,3 +132,15 @@ test("#582 chave pausada oferece Reativar e Desativar; Desativar usa o mesmo PAT
     assert.deepEqual(corpos.map((b) => JSON.parse(b)), [{ ativo: false }], "mesmo corpo da chave ativa");
   } finally { resposta = null; }
 });
+
+test("#580 modelo que sai de linha: a folha avisa o que mudou e \"Manter este\" grava o modelo novo", async () => {
+  chamadas.length = 0; corpos.length = 0; resposta = null;
+  const r = document.createElement("div") as unknown as No;
+  const act = (_id: string, f: () => Promise<void>) => { void f().catch(() => {}); };
+  const k = { ...chave, modelos: [{ id: "gpt-6-luna", familia: "GPT-6" }], modelo: "gpt-6-luna", modeloSaiu: { id: "gpt-4.1-mini", em: "2027-01-14" } };
+  M.render(M.h(M.Item, { k, busy: "", act, onMudou: async () => {} }), r);
+  assert.match(texto(r), /gpt-4\.1-mini na OpenAI: 14\/01\/2027\. Esta chave já usa o gpt-6-luna/);
+  r.todos().find((e) => e.localName === "button" && texto(e).includes("Manter este"))!.click();
+  await ate(() => corpos.length > 0);
+  assert.deepEqual([chamadas[0], JSON.parse(corpos[0])], ["PATCH /api/account/chaves/k1", { modelo: "gpt-6-luna" }]);
+});

@@ -143,7 +143,7 @@ function conteudosGemini(turnos: readonly Turno[]) {
 /** Corpo da chamada de cada provedor. A chave vai SÓ no cabeçalho (nunca no corpo nem na URL). Modelo fora da allowlist → lança. */
 export function montarPedido(p: ProvedorIa, e: EntradaPedido): PedidoProvedor {
   const max = e.maxSaida ?? CHAT_IA.maxSaida;
-  const params = parametrosModelo(p, e.modelo, e.esforco, max);
+  const params = parametrosModelo(p, e.modelo, e.esforco, max, e.ferramentas.length > 0);
   if (p === "anthropic") return {
     url: "https://api.anthropic.com/v1/messages",
     headers: { "x-api-key": e.chave, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },

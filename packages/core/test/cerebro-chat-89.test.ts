@@ -15,7 +15,7 @@ const FERR: FerramentaChat[] = [
   { name: "ciclo_contexto", description: "contexto", inputSchema: { type: "object", additionalProperties: false, properties: { pedido: { type: "string", enum: ["tempo"] }, date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } }, required: [] } },
   { name: "ciclo_estado", description: "estado", inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false } },
 ];
-const MODELO: Record<string, string> = { anthropic: "claude-sonnet-4-6", openai: "gpt-5-mini", gemini: "gemini-2.5-flash", openrouter: "meta-llama/llama-3.3-70b-instruct:free", deepseek: "deepseek-chat" };
+const MODELO: Record<string, string> = { anthropic: "claude-sonnet-4-6", openai: "gpt-6-sol", gemini: "gemini-2.5-flash", openrouter: "meta-llama/llama-3.3-70b-instruct:free", deepseek: "deepseek-chat" };
 const turnos: Turno[] = [{ papel: "usuario", texto: "o que treino hoje?" }];
 
 test("montarPedido: cada provedor vai ao host fixo, com as ferramentas, o modelo e o esforço da chave; a chave só no cabeçalho", () => {
@@ -29,8 +29,8 @@ test("montarPedido: cada provedor vai ao host fixo, com as ferramentas, o modelo
   }
   const ant = montarPedido("anthropic", { chave: CHAVE, modelo: "claude-sonnet-4-6", esforco: "alto", sistema: "S", turnos, ferramentas: FERR }).body as any;
   assert.equal(ant.model, "claude-sonnet-4-6"); assert.deepEqual(ant.output_config, { effort: "high" }); assert.equal(ant.tools[0].input_schema.type, "object");
-  const oai = montarPedido("openai", { chave: CHAVE, modelo: "gpt-5-mini", esforco: "baixo", sistema: "S", turnos, ferramentas: FERR }).body as any;
-  assert.equal(oai.reasoning_effort, "low"); assert.equal(oai.tools[0].type, "function"); assert.equal(oai.messages[0].role, "system");
+  const oai = montarPedido("openai", { chave: CHAVE, modelo: "gpt-6-sol", esforco: "baixo", sistema: "S", turnos, ferramentas: FERR }).body as any;
+  assert.equal(oai.reasoning_effort, "none", "#580 com ferramentas, só sem raciocínio"); assert.equal(oai.tools[0].type, "function"); assert.equal(oai.messages[0].role, "system");
   const gem = montarPedido("gemini", { chave: CHAVE, modelo: "gemini-2.5-flash", esforco: "medio", sistema: "S", turnos, ferramentas: FERR });
   assert.match(gem.url, /models\/gemini-2\.5-flash:generateContent$/);
   assert.equal((gem.body as any).generationConfig.thinkingConfig.thinkingBudget, 4096);
@@ -70,7 +70,7 @@ test("turnos com resultado de ferramenta: cada provedor recebe o formato dele (e
   const ant = montarPedido("anthropic", { chave: CHAVE, modelo: "claude-sonnet-4-6", esforco: "medio", sistema: "S", turnos: t, ferramentas: FERR }).body as any;
   assert.deepEqual(ant.messages[1], { role: "assistant", content: brutoAnt });
   assert.equal(ant.messages[2].content[0].type, "tool_result"); assert.equal(ant.messages[2].content[0].tool_use_id, "tu1");
-  const oai = montarPedido("openai", { chave: CHAVE, modelo: "gpt-5-mini", esforco: "medio", sistema: "S", turnos: t.map((x) => (x.papel === "ia" ? { ...x, bruto: undefined } : x)), ferramentas: FERR }).body as any;
+  const oai = montarPedido("openai", { chave: CHAVE, modelo: "gpt-6-sol", esforco: "medio", sistema: "S", turnos: t.map((x) => (x.papel === "ia" ? { ...x, bruto: undefined } : x)), ferramentas: FERR }).body as any;
   assert.equal(oai.messages[2].tool_calls[0].function.name, "ciclo_estado"); assert.equal(oai.messages[3].role, "tool"); assert.equal(oai.messages[3].tool_call_id, "tu1");
   const gem = montarPedido("gemini", { chave: CHAVE, modelo: "gemini-2.5-flash", esforco: "medio", sistema: "S", turnos: t.map((x) => (x.papel === "ia" ? { ...x, bruto: undefined } : x)), ferramentas: FERR }).body as any;
   assert.equal(gem.contents[1].role, "model"); assert.equal(gem.contents[1].parts[0].functionCall.name, "ciclo_estado");

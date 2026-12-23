@@ -14,9 +14,9 @@
 // - Todo SQL com bind e filtrado por user_id. Nada de segredo ou dado pessoal em log.
 import {
   CHAVE_LIMITE_USO, CHAVE_LIMITE_VALIDAR, CHAVE_REAUTH_LIMITE_MS, CHAVE_TETO_CONTA_CENT, CHAVE_TIMEOUT_MS, DISJUNTOR, ESFORCOS, MAX_CHAVES_POR_CONTA, MOTIVO_PAUSA,
-  NOME_PROVEDOR, PROVEDORES_IA, aadChave, alertaConsumo, aplicarPendente, cabeNoTetoConta, chaveGratis, cifrarChave, classificarModelo, configOpenai, decifrarChave,
+  NOME_PROVEDOR, PROVEDORES_IA, aadChave, alertaConsumo, aplicarPendente, cabeNoTetoConta, chaveGratis, cifrarChave, configOpenai, decifrarChave,
   diaUtc, conectorDesde, disjuntor, estadoConector, filtrarModelos, hostPermitido, impressaoChave, importarKek, kekAtual, lerKeks, lerListaModelos, mensagemErroProvedor,
-  modeloPadrao, pedidosValidar, planejarTetos, provaExigida, textoAlertaConsumo, ultimos4, validarApelido, validarChaveFormato, validarTetos,
+  modeloEmUso, modeloPadrao, modelosDaChave, pedidosValidar, planejarTetos, provaExigida, textoAlertaConsumo, ultimos4, validarApelido, validarChaveFormato, validarTetos,
 } from "@ciclo/core";
 import type { Esforco, MotivoPausa, ProvaChave, ProvedorIa, SubidaPendente } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -45,10 +45,10 @@ const pendDe = (r: Row): SubidaPendente | null =>
 const codTetos = (t: { dia: number; mes: number }) => `d${t.dia}m${t.mes}`;
 /** O que o app vê: metadados, gasto, pendência, pausa e a trilha. Nunca ciphertext, iv, DEK nem a chave. */
 function meta(r: Row, g?: { dia: number; mes: number }, historico: Evento[] = []) {
-  const pend = pendDe(r);
+  const pend = pendDe(r), uso = modeloEmUso(r.provedor, r.modelo, modelosDe(r));
   return {
     id: r.id, provedor: r.provedor, nomeProvedor: NOME_PROVEDOR[r.provedor], apelido: r.apelido, mascara: `••••${r.ultimos4}`, impressao: r.impressao,
-    modelos: filtrarModelos(r.provedor, modelosDe(r)).map((m) => ({ id: m.id, familia: m.familia })), modelo: r.modelo, esforco: r.esforco,
+    modelos: modelosDaChave(r.provedor, modelosDe(r)).map((m) => ({ id: m.id, familia: m.familia })), modelo: uso.modelo, modeloSaiu: uso.saiu, esforco: r.esforco,
     tetoDia: r.teto_dia / 100, tetoMes: r.teto_mes / 100, gastoDia: (g?.dia ?? 0) / 1e6, gastoMes: (g?.mes ?? 0) / 1e6,
     criadoEm: r.criado_em, usadoEm: r.usado_em, ativo: !!r.ativo,
     pendente: pend ? { tetoDia: pend.dia / 100, tetoMes: pend.mes / 100, valeEm: pend.valeEm } : null,
@@ -274,8 +274,8 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     let apelido = r.apelido, modelo = r.modelo, esforco = r.esforco, ativo = r.ativo;
     if (has("apelido")) { const a = validarApelido(b.apelido); if (!a.ok) throw new HttpError(400, a.erro); apelido = a.valor; }
     if (has("modelo")) {
-      if (typeof b.modelo !== "string" || !classificarModelo(r.provedor, b.modelo) || !modelosDe(r).includes(b.modelo)) throw new HttpError(400, "modelo fora da lista desta chave");
-      modelo = b.modelo;
+      if (!modelosDaChave(r.provedor, modelosDe(r)).some((m) => m.id === b.modelo)) throw new HttpError(400, "modelo fora da lista desta chave");
+      modelo = b.modelo as string;
     }
     if (has("esforco")) esforco = oneOf(b.esforco, "esforco", ESFORCOS);
     let plano: ReturnType<typeof planejarTetos> | null = null;
@@ -368,7 +368,7 @@ export async function comChaveDoUsuario<T>(
     ORDER BY (pausada_em IS NOT NULL), COALESCE(usado_em, criado_em) DESC LIMIT 1`).bind(uid, provedor).first<Row & Segredo>();
   if (!r) return { ok: false, motivo: "sem_chave" };
   if (r.pausada_em != null) return { ok: false, motivo: "pausada" };
-  const modelo = r.modelo && classificarModelo(provedor, r.modelo) ? r.modelo : modeloPadrao(provedor, modelosDe(r));
+  const { modelo } = modeloEmUso(provedor, r.modelo, modelosDe(r)); // #580 modelo que sai de linha → o padrão
   if (!modelo) return { ok: false, motivo: "sem_chave" };
   if (await limiteConta(env, uid, "uso", now)) return { ok: false, motivo: "limite" };
   const k = await kekDe(env, r.kek_versao); // sem a KEK desta versão: nem reserva o teto

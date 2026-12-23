@@ -26,7 +26,7 @@ function provedorFalso(o: { content?: unknown } = {}) {
     const u = String(url); n++;
     if (u.includes("generativelanguage")) return Response.json({ models: [{ name: "models/gemini-2.5-flash" }] });
     if (u.includes("anthropic") && u.includes("/models")) return Response.json({ data: [{ id: "claude-haiku-4-5" }, { id: "claude-sonnet-5-5" }] });
-    if (u.includes("/models")) return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: "gpt-5-mini" }] });
+    if (u.includes("/models")) return Response.json({ data: [{ id: "gpt-6-luna" }, { id: "gpt-6-sol" }] });
     void init;
     return Response.json({ choices: [{ message: { content: JSON.stringify(o.content ?? { resposta: "ok", itens: [] }) } }], usage: { prompt_tokens: 100, completion_tokens: 10 } });
   }) as typeof fetch;

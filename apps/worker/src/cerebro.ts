@@ -6,7 +6,7 @@
 // fora das regras, é descartada e o pedido segue para o Claude. Todo SQL com bind e por user_id; nada de dado em log.
 import {
   OPENAI_COTA_DIA, OPENAI_MAX_SAIDA, ORCAMENTO_RACIOCINIO, configOpenai, custoIaUsd, custoUsd, escolherCerebro, estimarTokens, estimativaPiorUsd, fonteOpenai,
-  intencaoRegra, lerSaidaOpenai, mensagensOpenai, mesUtc, parametrosModelo, parsePlanoSalvo, planDay, respostaTreinoHoje,
+  intencaoRegra, lerSaidaOpenai, mensagensOpenai, mesUtc, parametrosModelo, parametrosOpenaiServidor, parsePlanoSalvo, planDay, respostaTreinoHoje,
 } from "@ciclo/core";
 import type { Action, ProvedorId } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -108,7 +108,7 @@ export const openaiApi: Cerebro = {
         const r = await buscarTerceiro(env, uid, destino, OPENAI_URL, {
           method: "POST", signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
           headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: cfg.modelo, messages, response_format: { type: "json_object" }, max_completion_tokens: OPENAI_MAX_SAIDA, temperature: 0.3 }),
+          body: JSON.stringify({ ...parametrosOpenaiServidor(cfg.modelo, OPENAI_MAX_SAIDA), messages, response_format: { type: "json_object" } }),
         });
         const j = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
         // acerta a reserva pelo uso real; sem `usage` (ou com erro/timeout) fica cobrada a estimativa de pior caso

@@ -10,7 +10,7 @@ import {
 } from "@ciclo/core/porcao-ia";
 import type { Candidato, ProvedorPorcao } from "@ciclo/core/porcao-ia";
 import { aprenderPorcoes, compararSombra, parsePorcao } from "@ciclo/core/porcao-parser";
-import { ALIMENTO_BY_KEY, MAX_DUVIDAS, configOpenai, custoUsd, estimarTokens, estimativaPiorUsd, mesUtc, normTexto } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, MAX_DUVIDAS, configOpenai, custoUsd, estimarTokens, estimativaPiorUsd, parametrosOpenaiServidor, mesUtc, normTexto } from "@ciclo/core";
 import type { InterpretarEntrada } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { id } from "./http.ts";
@@ -156,7 +156,7 @@ export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao
     const r = await buscarTerceiro(env, uid, destinoDe(prov), OPENAI_URL, {
       method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
       headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: cfg.modelo, messages: msgs, response_format: { type: "json_object" }, max_completion_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
+      body: JSON.stringify({ ...parametrosOpenaiServidor(cfg.modelo, PORCAO_MAX_SAIDA), messages: msgs, response_format: { type: "json_object" } }),
     });
     const j = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
     if (j?.usage) await acertar(env, res.mes, res.est, Math.ceil(custoUsd(cfg.modelo, j.usage) * 1e6));

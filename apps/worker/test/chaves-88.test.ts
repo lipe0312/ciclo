@@ -31,7 +31,7 @@ function provedorFalso(o: { status?: number; eco?: boolean; content?: (body: any
       o.aoValidar?.();
       if (u.includes("anthropic")) return Response.json({ data: [{ id: "claude-haiku-4-5" }, { id: "claude-sonnet-5-5" }, { id: "claude-opus-5-5" }] });
       if (u.includes("generativelanguage")) return Response.json({ models: [{ name: "models/gemini-2.5-flash" }, { name: "models/embedding-001" }] });
-      return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: "gpt-5-mini" }, { id: "dall-e-3" }] });
+      return Response.json({ data: [{ id: "gpt-6-luna" }, { id: "gpt-6-sol" }, { id: "dall-e-3" }] });
     }
     const body = JSON.parse(String(init?.body));
     return Response.json({ choices: [{ message: { content: JSON.stringify(o.content ? o.content(body) : "sem json") } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
@@ -67,9 +67,9 @@ test("canário: a chave cadastrada nunca aparece em resposta, console, D1, expor
     assert.equal(r.status, 201, r.text);
     const k = r.data.chave;
     assert.equal(k.mascara, "••••KLMN"); assert.match(k.impressao, /^[0-9a-f]{12}$/);
-    assert.deepEqual(k.modelos.map((m: any) => m.id), ["gpt-4.1-mini", "gpt-5-mini"], "só os da allowlist que a própria chave acessa");
+    assert.deepEqual(k.modelos.map((m: any) => m.id), ["gpt-6-luna", "gpt-6-sol"], "só os da allowlist que a própria chave acessa");
     assert.equal(calls[0].url, "https://api.openai.com/v1/models"); assert.equal(calls[0].headers.Authorization, `Bearer ${CANARIO}`);
-    for (const [m, p, b] of [["GET", "/api/account/chaves"], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-5-mini", esforco: "alto", tetoDia: 2, tetoMes: 10 }],
+    for (const [m, p, b] of [["GET", "/api/account/chaves"], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-sol", esforco: "alto", tetoDia: 2, tetoMes: 10 }],
       ["PUT", `/api/account/chaves/${k.id}/segredo`, { chave: CANARIO }], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "dall-e-3" }],
       ["POST", "/api/account/chaves", nova(CANARIO + "<")], ["GET", "/api/account/export"], ["GET", `/api/state?date=${D}`], ["GET", "/api/account"]] as const) {
       const x = await c(m, p, b); respostas.push(x.text, JSON.stringify([...x.headers]));
@@ -173,11 +173,11 @@ test("prioridade: com a chave da pessoa, o servidor (OPENAI_API_KEY do dono) nã
   let calls = provedorFalso();
   await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
   assert.equal(calls[0].headers.Authorization, `Bearer ${CANARIO}`);
-  assert.equal(JSON.parse(calls[0].body).model, "gpt-4.1-mini", "padrão: o do meio da lista da chave");
-  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-5-mini", esforco: "alto" })).status, 200);
+  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-luna", "padrão do app quando a chave o acessa");
+  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-sol", esforco: "alto" })).status, 200);
   calls = provedorFalso();
   await c("POST", "/api/inbox", { text: "academia lotada", date: D });
-  assert.equal(JSON.parse(calls[0].body).model, "gpt-5-mini"); assert.equal(JSON.parse(calls[0].body).reasoning_effort, "high", "esforço escolhido vira reasoning_effort");
+  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-sol"); assert.equal(JSON.parse(calls[0].body).reasoning_effort, "high", "esforço escolhido vira reasoning_effort");
   assert.ok(!("temperature" in JSON.parse(calls[0].body)), "modelo de raciocínio sem temperatura");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM cerebro_gasto").get().n, 0, "o teto do dono não é tocado");
   assert.ok(env.DB.raw.prepare("SELECT usd_micro FROM chave_ia_uso").get().usd_micro > 0, "gasto conta na chave da pessoa");
@@ -362,4 +362,22 @@ test("migration: gasto e contadores nunca negativos (CHECK)", () => {
   const env = makeEnv();
   env.DB.raw.prepare("INSERT INTO user (id, email, role, created_at) VALUES ('u-check', 'check@exemplo.com', 'user', 1)").run();
   assert.throws(() => env.DB.raw.prepare("INSERT INTO chave_ia_uso (user_id, chave_id, dia, usd_micro) VALUES ('u-check', 'k', '2026-11-12', -1)").run(), /CHECK/);
+});
+
+test("#580 chave salva com modelo que sai: a leitura mostra o novo e o aviso, a chamada usa o novo, e manter grava a escolha", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  provedorFalso();
+  const k = (await c("POST", "/api/account/chaves", nova())).data.chave;
+  assert.equal(k.modeloSaiu, null);
+  env.DB.raw.prepare("UPDATE chave_ia SET modelo = 'gpt-4.1-mini', modelos_json = '[\"gpt-4.1-mini\",\"gpt-5-mini\"]' WHERE id = ?1").run(k.id);
+  const lida = (await c("GET", "/api/account/chaves")).data.chaves[0];
+  assert.equal(lida.modelo, "gpt-6-luna"); assert.deepEqual(lida.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14" });
+  assert.deepEqual(lida.modelos.map((m: any) => m.id), ["gpt-6-luna"]);
+  const calls = provedorFalso();
+  await c("POST", "/api/inbox", { text: "academia lotada", date: D });
+  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-luna");
+  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-4.1-mini" })).status, 400, "o que sai não pode ser escolhido");
+  const r = await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-luna" });
+  assert.equal(r.status, 200, r.text); assert.equal(r.data.chave.modeloSaiu, null);
 });

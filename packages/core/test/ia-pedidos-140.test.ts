@@ -38,7 +38,7 @@ test("com a lista da chave (#88): só vale modelo que a chave acessa", () => {
   const lista = { gemini: ["gemini-2.5-flash", "gemini-2.5-pro"] };
   assert.equal(validarPrefPedidoIa({ provedor: "gemini", modelo: "gemini-2.5-pro" }, lista).ok, true);
   assert.equal(validarPrefPedidoIa({ provedor: "gemini", modelo: "gemini-3-flash-preview" }, lista).ok, false, "permitido pelo app, mas a chave não acessa");
-  assert.equal(validarPrefPedidoIa({ provedor: "openai", modelo: "gpt-5-mini" }, lista).ok, false, "sem chave desse provedor");
+  assert.equal(validarPrefPedidoIa({ provedor: "openai", modelo: "gpt-6-sol" }, lista).ok, false, "sem chave desse provedor");
 });
 
 test("mapa por tipo: tipo desconhecido e valor ruim recusam tudo; erro nunca devolve o texto cru inteiro", () => {

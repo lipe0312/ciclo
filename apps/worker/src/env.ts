@@ -35,7 +35,7 @@ export interface Env {
   OAUTH_REDIRECT_HOSTS?: string; // #66: allowlist de redirect_uri do OAuth (https, vírgula; "/" no fim = prefixo). Vazia = callback oficial do Claude.
   OPENAI_API_KEY?: string;     // #66: OPCIONAL. Chave do dono (`wrangler secret put`) para o cérebro openai-api (só gerar/ajustar treino). Sem ela, desligado.
   OPENAI_MAX_USD?: string;     // #66: teto de gasto mensal em US$ (0 < teto ≤ 100), contado no D1 (cerebro_gasto). Sem ele, desligado.
-  OPENAI_MODEL?: string;       // #66: opcional (padrão gpt-4.1-mini).
+  OPENAI_MODEL?: string;       // #66: opcional (padrão gpt-6-luna).
   ANTHROPIC_API_KEY?: string;  // #80: OPCIONAL. Chave do dono para estimar porções com o Haiku (2º provedor, depois do Workers AI). Sem ela, desligado.
   ANTHROPIC_MAX_USD?: string;  // #80: teto de gasto mensal em US$ (0 < teto ≤ 100), contado no D1 (cerebro_gasto). Sem ele, desligado.
   GOOGLE_CLIENT_ID?: string;   // #170 (ADR-0017): client id do OAuth do Google (`wrangler secret put`). Sem ele OU sem o secret, o Google fica desligado (nenhum botão, rotas 404).
