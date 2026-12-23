@@ -101,6 +101,16 @@ test("− com o campo aberto e texto inválido parte do valor salvo", async () =
   assert.equal(c.um("campo-n-in").value, "45");
 });
 
+test("aviso de limite compara com o ponto de partida: salvo 2, digitado 1,75, + volta a 2 sem aviso", async () => {
+  let avisos = 0;
+  const c = montar({ tipo: "comidaAgua", rotulo: "Água", valor: 2, onLimite: () => avisos++ });
+  await c.abrir(); await c.digitar("1,75"); await c.tocar("Aumentar água");
+  assert.deepEqual([c.mudou, avisos, c.um("campo-n-in").value], [[], 0, "2,00"]);
+  await c.digitar("8"); await c.tocar("Aumentar água"); // no limite de verdade: avisa e grava o digitado
+  assert.deepEqual([c.mudou, avisos], [[8], 1]);
+  c.sair();
+});
+
 test("sumir da tela com o campo aberto grava o válido e descarta o inválido", async () => {
   const c = montar({ valor: 60 });
   await c.abrir(); await c.digitar("50"); c.sair(); await tick();

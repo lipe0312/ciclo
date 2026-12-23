@@ -22,7 +22,7 @@ export function Passo({ rotulo, detalhe, tipo, valor, muda, somar }: {
 }) {
   return <div class="cm-meta-linha">
     <div><p>{rotulo}</p><p class="small sub num">{detalhe}</p></div>
-    <CampoNumero tipo={tipo} rotulo={rotulo} valor={valor} somar={somar} onLimite={noLimite} onMuda={(v, botao) => { muda(v); if (botao) pulsa(botao); }} />
+    <CampoNumero naHora tipo={tipo} rotulo={rotulo} valor={valor} somar={somar} onLimite={noLimite} onMuda={(v, botao) => { muda(v); if (botao) pulsa(botao); }} />
   </div>;
 }
 

@@ -58,3 +58,12 @@ test("mostrar no resumo lê dados anteriores e grava mudanças parciais sem toca
     assert.equal(lerRegrasMedias({ mostrar }, inicial).ok, false);
   }
 });
+
+test("proteína: mesma conta de antes do campo único, em toda a tabela de pesos (85 kg × 2,3 = 196)", () => {
+  assert.equal(proteinaDaMeta(2.3, 85), 196);
+  assert.equal(proteinaDaMeta(2.5, 64.6), 161);
+  for (let dk = 300; dk <= 2500; dk++) for (let decimos = 10; decimos <= 30; decimos++) {
+    const kg = dk / 10, antiga = Math.max(20, Math.min(500, Math.round(kg * decimos / 10)));
+    assert.equal(proteinaDaMeta(decimos / 10, kg), antiga, `${kg} kg × ${decimos / 10}`);
+  }
+});

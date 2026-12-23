@@ -35,6 +35,8 @@ export function CampoNumero(props: {
   somar?: (de: number, dir: 1 | -1) => number;
   /** − ou + sem para onde ir */
   onLimite?: () => void;
+  /** o valor vale na hora (não é rascunho de folha): descartar o inválido ao fechar a folha avisa */
+  naHora?: boolean;
   /** pílula na largura toda */
   largo?: boolean;
 }) {
@@ -78,7 +80,7 @@ export function CampoNumero(props: {
       fechado.current = true;
       const p = agora.current, r = decidirCampo(p.tipo, digitado.current, ini.current);
       if (r.acao === "grava" && r.n !== atual.current) p.onMuda(r.n);
-      else if (r.acao === "invalido" && !folha) toast(`${p.rotulo} não mudou: ${noMeio(p.tipo)}`, "erro");
+      else if (r.acao === "invalido" && (p.naHora || !folha)) toast(`${p.rotulo} não mudou: ${noMeio(p.tipo)}`, "erro");
     };
   }, []);
 
@@ -100,7 +102,8 @@ export function CampoNumero(props: {
     const de = doCampo ?? atual.current, { somar, passo, base, onLimite } = agora.current;
     const n = somar && de != null ? somar(de, dir) : somarPasso(tipo, de, dir, { passo, base });
     if (aberto) { ini.current = formatarCampo(tipo, n); setErro(false); setTxt(ini.current); }
-    if (n === atual.current) onLimite?.(); else gravar(n, botao);
+    if (de != null && n === de) onLimite?.(); // limite é não sair do ponto de partida; voltar ao valor salvo não é
+    gravar(n, botao);
   }
   const passo = (dir: 1 | -1, verbo: string, icone: "minus" | "plus") =>
     <BotaoIcone rotulo={`${verbo} ${nome}`} onMouseDown={(e: Event) => { if (!fechado.current) e.preventDefault(); }} onClick={(e: Event) => mexer(dir, e.currentTarget as Element)}><Lucide nome={icone} /></BotaoIcone>;

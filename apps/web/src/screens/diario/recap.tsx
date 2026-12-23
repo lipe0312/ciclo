@@ -109,7 +109,10 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   const [txt, setTxt] = useState(r0?.txt ?? "");
   useEffect(() => { rascunho = { k: chave, i, dias, refs, txt }; }, [chave, i, dias, refs, txt]);
   const diasAgora = useRef(dias); diasAgora.current = dias; // o "Concluir" lê o que o campo acabou de gravar
-  const up = (d: string, v: Partial<RecapDia>) => { diasAgora.current = { ...diasAgora.current, [d]: { ...(diasAgora.current[d] ?? { date: d }), ...v } }; setDias(diasAgora.current); };
+  const up = (d: string, v: Partial<RecapDia>) => {
+    diasAgora.current = { ...diasAgora.current, [d]: { ...(diasAgora.current[d] ?? { date: d }), ...v } }; setDias(diasAgora.current);
+    if (rascunho?.k === chave) rascunho.dias = diasAgora.current; // o campo aberto grava ao sair da tela, quando o efeito já não roda
+  };
   const passo = passos[i], ultimo = i === passos.length - 1;
   const conferido = () => { const ruim = conferirCampos(); if (ruim) toast(ruim, "erro"); return !ruim; };
   const fim = () => conferido() && concluir({
