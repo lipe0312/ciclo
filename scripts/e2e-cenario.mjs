@@ -6,6 +6,7 @@ import { CENARIOS, ROOT, comandos, urlAbertura } from "./cenarios/index.mjs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
@@ -2369,14 +2370,15 @@ async function conta(c) {
     ok(await c.esperar("/Ver pedido \\/ Desfazer|Desfazer a exclusão/.test(document.body.innerText)", 12000), `Seus dados: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
     ok(!(await c.ev("[...document.querySelectorAll('#app button')].some((b) => b.textContent.trim() === 'Apagar minha conta')")), "apagar se oferece de novo");
     if ((await c.texto()).includes("Ver pedido / Desfazer")) await c.clicar("Ver pedido / Desfazer");
-    // nesta tela ou, com a #620 junta, no aviso da conta parada: o botão começa por "Desfazer"
+    // #620 qualquer rota cai no aviso da conta parada
     ok(await c.esperar("[...document.querySelectorAll('#app button')].some((b) => /^\\s*Desfazer/.test(b.textContent))", 12000), `pedidos: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
     await c.clicar("Desfazer");
     ok(await c.esperar("/Pedido desfeito|Exclusão desfeita/.test(document.body.innerText)", 10000), `desfazer: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
     ok(!(await c.ev("fetch('/api/account').then((r) => r.json()).then((j) => !!j.carenciaAte)")), "a conta segue em exclusão");
     sem423();
-    await c.clicar((await c.texto()).includes("Voltar ao app") ? "Voltar ao app" : "Continuar");
-    ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.avatar-btn')", 10000), "não voltou ao app");
+    // a conta parada devolve a pessoa à tela em que ela estava (Seus dados), com a conta em uso de novo
+    await c.clicar("Continuar");
+    ok(await c.esperar("location.hash === '#conta/dados' && [...document.querySelectorAll('#app button')].some((b) => b.textContent.trim() === 'Apagar minha conta')", 10000), `não voltou a Seus dados: ${await c.hash()} ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)}`);
     sem423();
   }, c);
   await passo("#378 Privacidade lista os consentimentos; com os textos em rascunho, Medição diz que não está ligada e nada é enviado", async () => {
@@ -2398,6 +2400,98 @@ async function conta(c) {
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+  }, c);
+  await carenciaNaConta(c); // #620 #621
+}
+
+// ---------- #620/#621 conta parada: o app cai no aviso, desfazer devolve; o contato abre e a pessoa desfaz; #pedido sem login ----------
+async function carenciaNaConta(c) {
+  const como = async (slug) => { await c.send("Network.setExtraHTTPHeaders", { headers: { "x-dev-user": slug } }); await c.ev("localStorage.clear()"); };
+  const pedir = (m, p, b) => c.ev(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(m)}, headers: { 'Content-Type': 'application/json' }${b ? `, body: ${JSON.stringify(JSON.stringify(b))}` : ""} }).then(async (r) => ({ status: r.status, ...(await r.json()) }))`);
+  const corpo = async () => (await c.texto()).replace(/\s+/g, " ").slice(0, 200);
+  // a conta nasce num pedido só, antes de a página usar o cabeçalho: dois pedidos juntos disputariam a criação
+  const nova = async (slug) => { await fetch(`${BASE}/api/account`, { headers: { "x-dev-user": slug } }); await como(slug); const r = await pedir("PATCH", "/api/account", { onboarding: "concluido" }); igual(r.status, 200, `conta ${slug}`); return (await pedir("GET", "/api/account")).account.id; };
+  const abrirHoje = async () => { await c.abrir(`${BASE}/#hoje`); await c.recarregar(); };
+  // o 423 da conta parada (o 401 sem sessão e o 403 do treino na conta de administração) é esperado, e o 400 do e-mail trocado de propósito também: o navegador registra a resposta como erro de rede, e só ela sai da lista
+  const semEsperados = () => { for (let i = c.consola.length; i--;) if (/^4(01|03|23) \/|status of 4(01|03|23)|^400 \/api\/account\/people\/[^/]+\/pedido\/conferir$/.test(c.consola[i].texto)) c.consola.splice(i, 1); };
+  let codigo = "", ana = "";
+  await passo("#620 em carência: qualquer rota cai no aviso com a data, exportar e sair; desfazer devolve o app", async () => {
+    ana = await nova("cenario-vazio-ana");
+    const p = (await pedir("POST", "/api/titular/pedidos", { tipo: "eliminar_conta" })).pedido;
+    const conf = await pedir("POST", `/api/titular/pedidos/${p.id}/confirmar`, { palavra: "apagar" });
+    igual(conf.status, 200, "confirmar"); codigo = conf.pedido.codigo; ok(/^[0-9a-f]{32}$/.test(codigo), "sem o código do pedido");
+    await abrirHoje();
+    ok(await c.esperar("document.body.innerText.includes('Sua conta será apagada em')", 10000), `sem o aviso: ${await corpo()}`);
+    ok(/^#entrar\?modo=carencia/.test(await c.hash()), await c.hash());
+    ok(await c.ev("!!document.querySelector('a[download][href^=\"/api/account/export\"]')"), "sem o exportar");
+    // a consulta abre por cima da carência (a tela muda, não só a URL) e voltar volta para o aviso
+    await c.clicar("Consultar um pedido");
+    ok(await c.esperar("location.hash === '#pedido' && !!document.querySelector('#pd-cod')", 5000), `a consulta não abriu: ${await corpo()}`);
+    ok(!(await corpo()).includes("Sua conta será apagada"), "o aviso ficou por baixo da consulta");
+    await c.ev("history.back()");
+    ok(await c.esperar("document.body.innerText.includes('Sua conta será apagada em')", 8000), `voltar não devolveu o aviso: ${await corpo()}`);
+    await c.clicar("Desfazer a exclusão");
+    ok(await c.esperar("document.body.innerText.includes('Exclusão desfeita')", 8000), `não desfez: ${await corpo()}`);
+    await c.clicar("Continuar");
+    ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.avatar-btn')", 10000), `o app não voltou: ${await corpo()}`);
+    semEsperados();
+  }, c);
+  await passo("#620 #pedido: consulta pelo código sem entrar; o código não fica na URL nem no aparelho", async () => {
+    // sem conta nenhuma: um usuário de dev inválido é "sem sessão" (401)
+    await c.abrir("about:blank"); await c.send("Network.setExtraHTTPHeaders", { headers: { "x-dev-user": "SEM SESSAO" } });
+    await c.abrir(`${BASE}/#pedido/${codigo}`);
+    ok(await c.esperar("location.hash === '#pedido' && !!document.querySelector('#pd-cod')", 10000), `não abriu: ${await corpo()}`);
+    igual(await c.ev("document.querySelector('#pd-cod').value"), "", "o código da URL não é usado");
+    const consultar = async (v) => { await escrever(c, "#pd-cod", v); ok(await c.esperar("!document.querySelector('form [type=submit]').disabled", 3000), "Consultar parado"); await c.clicar("Consultar"); };
+    await consultar(codigo);
+    ok(await c.ev("(() => { const i = document.querySelector('#pd-cod'); return i.scrollWidth <= i.clientWidth; })()"), "o código não cabe inteiro no campo");
+    ok(await c.esperar("/Cancelado em \\d{2}\\/\\d{2}\\/\\d{4}/.test(document.body.innerText)", 8000), `sem o estado: ${await corpo()}`);
+    ok(!(await c.ev(`(location.href + document.title + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)).includes(${JSON.stringify(codigo)})`)), "o código ficou no aparelho");
+    await consultar("0".repeat(32));
+    ok(await c.esperar("document.body.innerText.includes('Não achamos este pedido')", 8000), "inexistente sem a frase");
+    semEsperados();
+  }, c);
+  await passo("#621 a administração abre o pedido do contato vendo a consequência antes; a pessoa vê e desfaz", async () => {
+    await nova("cenario-vazio-adm");
+    const arq = join(tmpdir(), `ciclo-e2e-620-${process.pid}.sql`);
+    writeFileSync(arq, "UPDATE user SET role = 'owner', name = 'Administração' WHERE email = 'cenario-vazio-adm@dev.localhost';\nUPDATE user SET name = 'Ana Fictícia' WHERE email = 'cenario-vazio-ana@dev.localhost';\n", { mode: 0o600 });
+    try { execFileSync("npx", comandos(CENARIO, { porta: PORTA, ctrl: CTRL }).sql(arq), { cwd: join(ROOT, "apps/worker"), stdio: ["ignore", "ignore", "inherit"] }); } finally { rmSync(arq, { force: true }); }
+    await c.abrir(`${BASE}/#conta/pessoas`); await c.recarregar();
+    ok(await c.esperar("document.body.innerText.includes('Pedido pelo contato')", 10000), `Pessoas não abriu: ${await corpo()}`);
+    await c.clicar("Abrir um pedido"); ok(await c.esperar("!!document.querySelector('#pc-conta')", 5000), "o formulário não abriu");
+    const escolher = (id, v) => c.ev(`(() => { const s = document.querySelector('${id}'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    ok(await c.esperar("document.activeElement?.id === 'pc-conta'", 3000), "o foco não foi ao primeiro campo");
+    await escolher("#pc-conta", ana); ok(await c.esperar("!!document.querySelector('#pc-email')", 5000), `sem o e-mail: ${await corpo()}`);
+    ok(await c.ev("!document.querySelector('#pc-acao')"), "o pedido apareceu antes de conferir a conta");
+    await escrever(c, "#pc-email", "outra@dev.localhost"); await sleep(100); await c.clicar("Conferir a conta");
+    ok(await c.esperar("document.body.innerText.includes('não confere com o cadastro')", 8000), `e-mail trocado passou: ${await corpo()}`);
+    ok(await c.ev("!document.querySelector('#pc-acao')"), "o e-mail trocado mostrou o que há na conta");
+    await escrever(c, "#pc-email", "cenario-vazio-ana@dev.localhost"); await sleep(100); await c.clicar("Conferir a conta");
+    ok(await c.esperar("document.activeElement?.id === 'pc-acao'", 5000), `a conta não foi conferida: ${await corpo()}`);
+    await escolher("#pc-acao", "eliminar_conta"); await sleep(100);
+    await c.clicar("Ver o que vai acontecer");
+    ok(await c.esperar("document.body.innerText.includes('só o e-mail não basta')", 3000), "andou sem a prova");
+    await escolher("#pc-prova", "segundo_canal"); await sleep(100); await c.clicar("Ver o que vai acontecer");
+    ok(await c.esperar("document.body.innerText.includes('Os aparelhos de Ana Fictícia saem agora')", 3000), `sem a consequência: ${await corpo()}`);
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    ok(await c.esperar("!document.querySelector('.pc-confirma') && document.activeElement?.id === 'pc-ver'", 3000), "Esc não fechou só a confirmação");
+    ok(/^#conta\/pessoas/.test(await c.hash()), "Esc saiu da tela");
+    await c.clicar("Ver o que vai acontecer"); ok(await c.esperar("!!document.querySelector('.pc-confirma')", 3000), "sem a confirmação");
+    await c.clicar("Marcar para apagar");
+    ok(await c.esperar("/Código do pedido: [0-9a-f]{32}/.test(document.querySelector('.pc-texto')?.innerText ?? '')", 8000), `sem a resposta pronta: ${await corpo()}`);
+    await c.recarregar(); ok(await c.esperar("document.body.innerText.includes('Falta responder 1 pedido do contato')", 10000), `sem o destaque: ${await corpo()}`);
+    // sem a resposta marcada a pessoa vê o pedido, sem data
+    await como("cenario-vazio-ana"); await abrirHoje();
+    ok(await c.esperar("document.body.innerText.includes('Ainda não há data')", 10000), `a pessoa viu data antes da resposta: ${await corpo()}`);
+    await como("cenario-vazio-adm"); await c.abrir("about:blank"); await c.abrir(`${BASE}/#conta/pessoas`);
+    ok(await c.esperar("document.body.innerText.includes('Falta responder 1 pedido do contato')", 10000), `sem o destaque: ${await corpo()}`);
+    await c.clicar("Ver a resposta pronta"); ok(await c.esperar("!!document.querySelector('.pc-responder')", 5000), "a resposta não abriu");
+    await c.clicar("Já respondi"); ok(await c.esperar("!document.body.innerText.includes('Falta responder')", 8000), "marcar não tirou o destaque");
+    await como("cenario-vazio-ana"); await abrirHoje();
+    ok(await c.esperar("document.body.innerText.includes('chegou pelo nosso contato') && document.body.innerText.includes('Sua conta será apagada em')", 10000), `a pessoa não viu: ${await corpo()}`);
+    await c.clicar("Desfazer a exclusão");
+    ok(await c.esperar("document.body.innerText.includes('Exclusão desfeita')", 8000), `não desfez: ${await corpo()}`);
+    semEsperados();
   }, c);
 }
 

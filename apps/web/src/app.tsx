@@ -104,7 +104,9 @@ export function App() {
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
   // #565 conta em revisão: trocar de rota pela barra ou pelo endereço volta para o aviso (entrar, termos e privacidade seguem abertos)
-  const presa = souContaEmRevisao() && !["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
+  const Texto = ({ termos: Legal, privacidade: Legal, seguranca: Seguranca } as Record<string, typeof Legal | undefined>)[route.screen];
+  const semSessao = Texto || /^(convite|entrar|pedido)$/.test(route.screen); // #620 `pedido` = consulta pública da exclusão
+  const presa = souContaEmRevisao() && !semSessao;
   useEffect(() => { if (presa) paraEntrar("revisao"); }, [route.screen]);
   useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
@@ -116,7 +118,8 @@ export function App() {
   const adm = SERVER && souContaAdmin();
   // #536 a faixa do lembrete saiu da casca (#524), mas o Diário continua abrindo uma vez por sessão daqui (o mesmo pedaço de JS que baixava
   // a faixa): sem isso, o Diário aberto antes de a Hoje montar o lembrete ficava no esqueleto para sempre.
-  useEffect(() => { if (souContaEmRevisao()) return; if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm]);
+  // #620 nas telas sem sessão não: quem só consulta o pedido via "Não deu para carregar a semana"
+  useEffect(() => { if (semSessao || souContaEmRevisao()) return; if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm, semSessao]);
   const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).
@@ -127,7 +130,7 @@ export function App() {
     else hideFaixa("treino-desatualizado");
   }, [stale]);
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje" && !(adm && route.parts.length === 0);
-  const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
+  const telaCheia = semSessao || route.screen === "personalizar";
   const troca = useDirecaoDaTroca(screen, route2Of(route, screen).parts);
   // #378 medição de uso: a tela que de fato está na frente (o coletor baixa à parte e só mede o que o core aceita)
   const medida = telaCheia ? null : screen, partes = route2Of(route, screen).parts;
@@ -136,8 +139,7 @@ export function App() {
   if (presa) return null; // #565 sem um quadro sequer do treino salvo antes do aviso
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
   if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
-  if (route.screen === "entrar" || route.screen === "convite") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Entrar route={route} /></div></main><Toast /></div>;
-  if (route.screen === "termos" || route.screen === "privacidade" || route.screen === "seguranca") return <div class="app focus entrar-app"><main class="main"><div class="wrap">{route.screen === "seguranca" ? <Seguranca route={route} /> : <Legal route={route} />}</div></main><Toast /></div>;
+  if (semSessao) return <div class="app focus entrar-app"><main class="main"><div class="wrap">{Texto ? <Texto route={route} /> : <><Faixa /><Entrar route={route} /></>}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
   void S;

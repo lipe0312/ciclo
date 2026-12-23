@@ -29,7 +29,11 @@ const carregarRevisao = () => import("./revisao.tsx").then((m) => m.Revisao);
 /** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
 const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
-type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao";
+/** #620 a conta em exclusão (ou bloqueada a pedido) e a consulta pública do pedido: cada tela só baixa para quem precisa dela. */
+const carregarCarencia = () => import("./carencia.tsx").then((m) => m.Carencia);
+const carregarPedido = () => import("./pedido.tsx").then((m) => m.Pedido);
+
+type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "carencia";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
 /** Só rotas internas do app (#tela…), nunca #entrar/#convite de novo. */
@@ -43,10 +47,10 @@ export default function Entrar({ route }: { route: Route }) {
   // /#convite/<código> (e o formato antigo #entrar?convite=) abrem o cadastro; o código sai da URL assim que é lido
   const codigoUrl = route.screen === "convite" ? route.parts[0] ?? "" : q.convite ?? "";
   const [codigoConvite, setCodigoConvite] = useState(codigoUrl);
-  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : "inicio";
+  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" || q.modo === "carencia" ? q.modo : "inicio";
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
-  useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
+  useEffect(() => { if (q.modo === "revisao" || q.modo === "carencia") setModo(q.modo); }, [q.modo]); // #565 marcada com o #entrar já aberto
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
@@ -112,10 +116,11 @@ export default function Entrar({ route }: { route: Route }) {
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setErroCampo(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
+  if (route.screen === "pedido") return <Casca lado={false}><Tarde key="pedido" carregar={carregarPedido} /></Casca>;
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const rodape = <p class="entrar-rodape small sub"><a class="link44 tx" href="#termos">Termos</a> · <a class="link44 tx" href="#privacidade">Privacidade</a></p>;
+  const rodape = <p class="entrar-rodape small sub"><a class="link44 tx" href="#termos">Termos</a> · <a class="link44 tx" href="#privacidade">Privacidade</a> · <a class="link44 tx" href="#pedido">Consultar exclusão</a></p>;
   const marca = !largo && <Marca cls="en-marca" />;
   const errou = (tipo: "padrao" | "google") => erro && onde === tipo && <ErroEn id={`er-${tipo}`}>{erro}</ErroEn>;
   const ir = (m: Modo) => () => { setErro(""); setErroCampo(""); setModo(m); };
@@ -140,8 +145,9 @@ export default function Entrar({ route }: { route: Route }) {
     setCodigoConvite(c); setAbrirCadastro(true);
   };
 
-  if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
-  if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
+  // a `key` troca a tela: sem ela, ir da carência para a consulta (ou da revisão para a carência) mudava só a URL
+  const tela = { revisao: carregarRevisao, carencia: carregarCarencia, aceite: carregarReaceite }[modo as string];
+  if (tela) return <Casca lado={false}><Tarde key={modo} carregar={tela} volta={volta} /></Casca>;
 
   if (modo === "convite") return <Casca>
     <TopoEn voltar={inicio} rotulo="Convite" />

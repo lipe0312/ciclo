@@ -2,7 +2,7 @@
 // diário externo, apaga (D1 tudo ou nada; R2 depois), verifica e só então marca `comprovado` e solta a pessoa do registro.
 // O que apagar vem do core (titular.ts). Nada pessoal em log, alerta ou diário: só o id do pedido.
 import {
-  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
+  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CARENCIA_MINIMA_CANAL_MS, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
   PREFIXO_DIARIO, RESERVA_MS, RETENCAO_DIARIO_MS, RETENCAO_PEDIDO_MS, SEM_TETO, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, chaveDoDiario, chavesDoPerfil,
   condicaoDeSobra, esperaDaTentativa, execucaoFalhou, hojeCadastro, lerChaveDoDiario, modoDoExecutor, type Categoria, type EntradaDiario, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
@@ -50,6 +50,8 @@ export async function purgarRegistros(env: Env, now = Date.now()) {
       SELECT strftime('%Y-%m', encerrado_em / 1000, 'unixepoch'), tipo, COUNT(*) FROM pedido_titular WHERE estado = 'comprovado' AND encerrado_em <= ?1 GROUP BY 1, 2
       ON CONFLICT(mes, tipo) DO UPDATE SET total = total + excluded.total`).bind(ate),
     env.DB.prepare("DELETE FROM pedido_titular WHERE estado IN ('comprovado', 'cancelado', 'expirado') AND encerrado_em <= ?1").bind(ate),
+    // #621 o registro do contato que já não aponta para conta nenhuma
+    env.DB.prepare("DELETE FROM admin_log WHERE pedido IS NOT NULL AND alvo IS NULL AND created_at <= ?1").bind(ate),
     env.DB.prepare("DELETE FROM espelho_token_apagado WHERE apagado_em <= ?1").bind(now - MARCA_ESPELHO_MS),
   ]);
 }
@@ -79,8 +81,7 @@ export async function cuidarDoDiario(env: Env, now: number, modo: "ligado" | "de
   if (semPedido) console.error("titular_diario_sem_pedido", semPedido); // pedido feito depois do ponto restaurado: avisar pelo canal
   if (modo !== "desligado") for (const e of entradas) {
     if (cancelados.has(e.id)) {
-      if (e.estado === "cancelado") await env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, ${datas()}, encerrado_em = ${diaSql("?2")}
-        WHERE id = ?1 AND contagens IS NULL AND estado IN ('aguardando_confirmacao', 'em_carencia', 'executando', 'falhou')`).bind(e.id, now).run();
+      if (e.estado === "cancelado") await concluirCancelamento(env, e.id, now);
       continue;
     }
     // o ponto restaurado é anterior à execução: o pedido ainda tem a pessoa. `verificacao = 'sobrou'` = há o que apagar (não expira)
@@ -95,6 +96,19 @@ export async function cuidarDoDiario(env: Env, now: number, modo: "ligado" | "de
   const { results } = await env.DB.prepare("SELECT id, tipo, categoria, encerrado_em FROM pedido_titular WHERE estado = 'cancelado' AND encerrado_em > ?1")
     .bind(now - RETENCAO_DIARIO_MS).all<{ id: string; tipo: TipoPedido; categoria: Categoria | null; encerrado_em: number }>();
   for (const p of results) if (!cancelados.has(p.id)) await anotarNoDiario(env, p, "cancelado", p.encerrado_em);
+}
+
+/** O desfazer parou depois do diário (ou o banco voltou a um ponto anterior): a rotina termina. #621 A data que valia fica na conta e o
+ *  pedido do contato deixa registro, para a espera valer do mesmo jeito; os dois vão antes de o pedido soltar a pessoa. */
+async function concluirCancelamento(env: Env, id: string, now: number) {
+  const vivo = "p.id = ?1 AND p.contagens IS NULL AND p.estado IN ('aguardando_confirmacao', 'em_carencia', 'executando', 'falhou')";
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE user SET exclusao_nao_antes = MAX(COALESCE(exclusao_nao_antes, 0), (SELECT p.executar_em FROM pedido_titular p WHERE ${vivo}))
+      WHERE id = (SELECT p.user_id FROM pedido_titular p WHERE ${vivo} AND p.tipo = 'eliminar_conta' AND p.executar_em > ?2)`).bind(id, now),
+    env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at, pedido)
+      SELECT o.id, CASE WHEN p.desfazendo = 'administracao' THEN 'canal_cancelado' ELSE 'canal_encerrado' END, p.user_id, ?2, 'exclusao' FROM pedido_titular p JOIN user o ON o.role = 'owner' WHERE ${vivo} AND p.origem = 'canal' AND p.user_id IS NOT NULL LIMIT 1`).bind(id, now),
+    env.DB.prepare(`UPDATE pedido_titular AS p SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, desfazendo = NULL, ${datas()}, encerrado_em = ${diaSql("?2")} WHERE ${vivo}`).bind(id, now),
+  ]);
 }
 
 /** §6.2 Modo `restauracao`: quem estava em carência no ponto restaurado ganha a carência inteira de novo, UMA vez, contada da
@@ -270,6 +284,9 @@ async function registrarFalha(env: Env, p: Pedido, now: number, sobrou: boolean,
   if (falhou && p.estado !== "falhou") console.error("titular_falhou", p.id); // alerta ao dono: só o id do pedido
 }
 
+/** #621 O pedido do contato só sai 48 h depois de a administração responder à pessoa (o do app não depende disto). `ate` = placeholder. */
+const respondido = (ate: string) => `(origem = 'app' OR respondido_em <= ${ate})`;
+
 /** Executa UM pedido, se for a vez dele e ninguém o estiver fazendo. Devolve false se não reivindicou. */
 export async function executarPedido(env: Env, id: string, now = Date.now(), primeiroLote = false): Promise<boolean> {
   if (modoExecutor(env) !== "ligado") return false;
@@ -279,9 +296,9 @@ export async function executarPedido(env: Env, id: string, now = Date.now(), pri
       estado = CASE WHEN estado = 'em_carencia' THEN 'executando' ELSE estado END
     WHERE id = ?1 AND user_id IS NOT NULL AND (reservado_ate IS NULL OR reservado_ate <= ?2)
       AND NOT (tipo = 'eliminar_categoria' AND contagens IS NULL AND verificacao IS NULL AND executar_em < ?4)
-      AND (estado IN ('executando', 'executado', 'falhou') OR (estado = 'em_carencia' AND executar_em <= ?2 AND NOT ${donaComOutras("pedido_titular.user_id")}))
+      AND (estado IN ('executando', 'executado', 'falhou') OR (estado = 'em_carencia' AND executar_em <= ?2 AND ${respondido("?7")} AND NOT ${donaComOutras("pedido_titular.user_id")}))
     RETURNING id, user_id, tipo, categoria, estado, executar_em, tentativas, contagens, verificacao`)
-    .bind(id, now, now + RESERVA_MS, now - PRAZO_CATEGORIA_MS, TENTATIVAS_MAX, now + NOVA_TENTATIVA_FALHA_MS).first<Pedido>();
+    .bind(id, now, now + RESERVA_MS, now - PRAZO_CATEGORIA_MS, TENTATIVAS_MAX, now + NOVA_TENTATIVA_FALHA_MS, now - CARENCIA_MINIMA_CANAL_MS).first<Pedido>();
   if (!p) return false;
   try {
     await anotarNoDiario(env, p, "executando", now); // antes de apagar: sem diário, não apaga
@@ -336,6 +353,7 @@ export async function eliminarPelaAdministracao(env: Env, uid: string, now = Dat
  *  quantos pedidos rodaram. */
 export async function rodarTitular(env: Env, now = Date.now()): Promise<number> {
   await purgarRegistros(env, now);
+  await env.DB.prepare("UPDATE user SET exclusao_nao_antes = NULL WHERE exclusao_nao_antes <= ?1").bind(now).run(); // #621 já passou
   const modo = modoExecutor(env);
   if (!env.MEDIA && modoConfigurado(env, true) !== "desligado") console.error("titular_sem_media");
   if (modo !== "restauracao" && env.MEDIA) {
@@ -353,7 +371,7 @@ export async function rodarTitular(env: Env, now = Date.now()): Promise<number> 
   await expirarCategoriasAtrasadas(env, now);
   await cancelarDonaComContas(env, now);
   const { results } = await env.DB.prepare(`SELECT id FROM pedido_titular WHERE user_id IS NOT NULL AND (reservado_ate IS NULL OR reservado_ate <= ?1)
-    AND (estado IN ('executando', 'executado', 'falhou') OR (estado = 'em_carencia' AND executar_em <= ?1)) ORDER BY reservado_ate, executar_em LIMIT ?2`).bind(now, POR_VEZ).all<{ id: string }>();
+    AND (estado IN ('executando', 'executado', 'falhou') OR (estado = 'em_carencia' AND executar_em <= ?1 AND ${respondido("?3")})) ORDER BY reservado_ate, executar_em LIMIT ?2`).bind(now, POR_VEZ, now - CARENCIA_MINIMA_CANAL_MS).all<{ id: string }>();
   let n = 0;
   for (const r of results) if (await tentarPedido(env, r.id, now)) n++; // um pedido com problema não segura os outros
   return n;

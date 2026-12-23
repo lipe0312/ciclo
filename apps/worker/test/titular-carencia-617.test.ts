@@ -35,7 +35,9 @@ GET /api/claude; POST /api/claude/memoria; PUT /api/claude/memoria/:id; DELETE /
 DELETE /api/account/google; DELETE /api/account/sessions/:id; POST /api/account/sessions/:id/ok; DELETE /api/account/passkeys/:id;
 POST /api/account/recovery-codes; GET /api/account/people; POST /api/account/invites; POST /api/account/invites/admin; DELETE /api/account/invites/:id;
 GET /api/account/fases; POST /api/account/fases; PATCH /api/account/fases/:id; POST /api/account/people/:id/reset; PUT /api/account/people/:id/espelho;
-PUT /api/account/people/:id/revisao; DELETE /api/account/people/:id/revisao;
+PUT /api/account/people/:id/revisao; DELETE /api/account/people/:id/revisao; POST /api/account/people/:id/pedido/conferir; POST /api/account/people/:id/pedido;
+POST /api/account/people/:id/pedido/respondido;
+POST /api/account/people/:id/pedido/desfazer; POST /api/titular/bloqueio/liberar;
 POST /api/account/email/opcoes; POST /api/account/email; PATCH /api/account/perfil; POST /api/account/consent;
 POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/titular/dados; GET /api/account/chaves;
 GET /api/account/ia; POST /api/account/chaves; PUT /api/account/chaves/:id/segredo; PATCH /api/account/chaves/:id; DELETE /api/account/chaves/:id/subida;

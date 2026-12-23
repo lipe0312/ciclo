@@ -181,6 +181,11 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
     ["PUT /api/account/people/:id/revisao", () => a("PUT", `/api/account/people/${B.uid}/revisao`, { decisao: "liberar" }), 403], // #565
     ["DELETE /api/account/people/:id/revisao", () => a("DELETE", `/api/account/people/${B.uid}/revisao`, { confirm: "APAGAR" }), 403], // #565
+    ["POST /api/account/people/:id/pedido/conferir", () => a("POST", `/api/account/people/${B.uid}/pedido/conferir`, { email: "b@exemplo.com" }), 403], // #621
+    ["POST /api/account/people/:id/pedido/respondido", () => a("POST", `/api/account/people/${B.uid}/pedido/respondido`, { assunto: "exclusao" }), 403],
+    ["POST /api/account/people/:id/pedido", () => a("POST", `/api/account/people/${B.uid}/pedido`, { tipo: "eliminar_conta", prova: "segundo_canal", email: "b@exemplo.com", recebidoEm: "2026-12-01" }), 403], // #621
+    ["POST /api/account/people/:id/pedido/desfazer", () => a("POST", `/api/account/people/${B.uid}/pedido/desfazer`, { tipo: "eliminar_conta", prova: "segundo_canal", email: "b@exemplo.com" }), 403],
+    ["POST /api/titular/bloqueio/liberar", () => a("POST", "/api/titular/bloqueio/liberar", {}), 200], // só a própria conta (sem :id)
     // #288 troca do e-mail da administração: só ela → 403 (o e-mail da B não muda, a sessão dela não cai)
     ["POST /api/account/email/opcoes", () => a("POST", "/api/account/email/opcoes", {}), 403],
     ["POST /api/account/email", () => a("POST", "/api/account/email", { challengeId: "0".repeat(32), credential: {}, email: "invasora@exemplo.com", confirmacao: "invasora@exemplo.com" }), 403],

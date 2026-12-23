@@ -39,7 +39,8 @@ export const JANELA_APAGAR_MS = 60_000;
 export const RETENCAO_PEDIDO_MS = 90 * DIA_MS;
 
 export const confirmacaoExpirada = (expiraEm: number, now: number) => now >= expiraEm;
-/** PROVISÓRIO (a confirmar pelo dono): o mínimo de carência depois da confirmação, para o pedido do canal não nascer vencido. */
+/** Decisão do dono (22/12): o pedido do canal nunca executa antes de 48 h, contadas da resposta à pessoa (`executarRespondido`), para
+ *  ela ver o aviso e desfazer. Ao abrir, 48 h de agora é o mínimo. */
 export const CARENCIA_MINIMA_CANAL_MS = 2 * DIA_MS;
 /** `recebidoEm`: pedido pelo canal do titular, a carência conta do recebimento do e-mail. */
 export const executarEm = (confirmadoEm: number, recebidoEm?: number) =>
@@ -74,10 +75,12 @@ export const ROTAS_LIVRES_CARENCIA: readonly string[] = ["GET /api/account", "GE
 const LIVRES_RE = ROTAS_LIVRES_CARENCIA.map((r) => new RegExp(`^${r.replace(/:\w+/g, "[^/]+")}$`));
 export const livreEmCarencia = (metodo: string, caminho: string) => LIVRES_RE.some((re) => re.test(`${metodo} ${caminho}`));
 const CONTATO = "o contato que está em Privacidade";
-/** Texto do 423 (app e MCP), verdadeiro em cada situação: só a data, sem nada da conta. */
-export function mensagemCarencia(executarEm: number, estado: EstadoPedido = "em_carencia", now = Date.now()) {
+/** Texto do 423 (app e MCP), verdadeiro em cada situação: só a data, sem nada da conta. `executarEm` null = ainda não há data: o
+ *  pedido veio pelo contato e a pessoa não foi respondida. */
+export function mensagemCarencia(executarEm: number | null, estado: EstadoPedido = "em_carencia", now = Date.now()) {
   if (estado === "falhou") return `A exclusão desta conta não terminou. Ela continua bloqueada: fale por ${CONTATO.replace("o contato", "meio do contato")}.`;
   if (estado !== "em_carencia") return "A exclusão desta conta já começou e não tem volta.";
+  if (executarEm == null) return "Um pedido pelo contato marcou esta conta para ser apagada, ainda sem data. Até lá o uso fica pausado: abra o app para ver o aviso, exportar os dados, desfazer ou sair.";
   if (now >= executarEm) return "O prazo da carência acabou e a exclusão ainda não começou: dá para desfazer enquanto ela não começar. Até lá o uso fica pausado.";
   const dia = hojeCadastro(executarEm).slice(5).split("-").reverse().join("/");
   return `Conta marcada para ser apagada em ${dia}: até lá o uso fica pausado. Abra o app para ver o aviso, exportar os dados, desfazer ou sair.`;

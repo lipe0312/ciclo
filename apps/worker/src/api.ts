@@ -28,6 +28,7 @@ import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registe
 import { registerChaves } from "./chaves.ts";
 import { corpo, eliminarConta, registerTitular } from "./titular.ts";
 import { registerTitularDados } from "./titular-dados.ts";
+import { registerCanal } from "./titular-canal.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -47,7 +48,8 @@ type TokenRow = { id: string; label: string; kind?: "manual" | "oauth"; createdA
 // #62: + sobrenome, sexo, nascimento, altura e peso (Conta → Perfil, avatar e o perfil de treino vazio da conta nova)
 const account = async (env: Env, u: AuthUser) => {
   const p = await perfilConta(env, u.id);
-  return { id: u.id, email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg,
+  return { id: u.id, email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg, ...(p.bloqueioFim ? { bloqueioFim: p.bloqueioFim } : {}), // #621 o bloqueio a pedido acabou e a pessoa ainda não foi avisada
+   
     role: u.role, via: u.via ?? null, createdAt: u.createdAt, onboardingDoneAt: u.onboardingDoneAt };
 };
 const onboarding = (u: AuthUser) => (u.onboardingDoneAt ? "concluido" : "pendente");
@@ -97,7 +99,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente, emRevisao: !!u.emRevisao,
-  ...(u.carencia ? { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado } : {}), // #617 o aviso da conta em exclusão
+  ...(!u.carencia ? {} : u.carencia.estado === "bloqueada" ? { bloqueadoAte: u.carencia.ate } : { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado, ...(u.carencia.semData ? { carenciaSemData: true } : {}) }), // #617 em exclusão; #621 bloqueada a pedido
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
@@ -657,6 +659,7 @@ registerConta(on);
 // #616 direitos do titular: o pedido que apaga (pedir, confirmar, desfazer): ver titular.ts
 registerTitular(on);
 registerTitularDados(on); // #619
+registerCanal(on); // #621
 // #88 chaves de API próprias (cofre cifrado, step-up, teto e rate limit): ver chaves.ts
 registerChaves(on);
 // #134 histórico do Chat (conversas por conta): ver conversas.ts
