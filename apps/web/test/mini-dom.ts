@@ -77,6 +77,8 @@ export function instalarNavegador(hash = "#hoje") {
     createTextNode: (d: string) => Object.assign(new No(3, "#text"), { data: String(d) }),
     body: new No(1, "body"), documentElement: Object.assign(new No(1, "html"), { dataset: {}, classList: classesDe(new Set<string>()) }),
     activeElement: null, addEventListener() {}, removeEventListener() {}, hidden: false,
+    // #629 a Folha fecha procurando ".sheet" quando o movimento já baixou; os testes montam fora do documento: não há o que achar
+    querySelector: () => null,
   };
   const mem = new Map<string, string>();
   const loc = { protocol: "http:", search: "", hash, pathname: "/", href: `http://localhost:8791/${hash}`, origin: "http://localhost:8791", reload() { /* #360 o 409 conta_mudou recarrega o app: no teste, nada */ } };
