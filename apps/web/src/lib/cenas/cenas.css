@@ -14,7 +14,7 @@
 .cn-cab .kicker{margin:0}
 
 /* linha do tempo: --d é o atraso da peça */
-.cn-a{animation-duration:var(--t-press);animation-timing-function:var(--mola-press);animation-delay:calc(var(--d,0ms) * var(--cn-ritmo));animation-fill-mode:backwards}
+.cn-a{animation-duration:calc(var(--t-press) * var(--cn-peca,1));animation-timing-function:var(--mola-press);animation-delay:calc(var(--d,0ms) * var(--cn-ritmo));animation-fill-mode:backwards}
 .cn-surge{animation-name:cn-surge}
 .cn-sobe{animation-name:cn-sobe}
 .cn-estala{display:inline-block;animation-name:cn-estala}
@@ -62,7 +62,7 @@
 .cn-pilha{display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:var(--sp-0);height:120px}
 .cn-pilha i{flex:none;height:8px;border-radius:var(--r-3);background:var(--acc)}
 .cn-pilha .cn-vago{height:2px;background:var(--borda-ctrl)}
-.cn-empilha{animation-name:cn-empilha;animation-duration:var(--t-slide);animation-timing-function:var(--mola-slide)}
+.cn-empilha{animation-name:cn-empilha;animation-duration:calc(var(--t-slide) * var(--cn-peca,1));animation-timing-function:var(--mola-slide)}
 /* cada bloco sobe no próprio dia, de baixo para cima */
 @keyframes cn-empilha{from{opacity:0;transform:translateY(8px)}}
 .cn-dia{display:grid;justify-items:center;gap:var(--sp-1);font-size:12px;color:var(--sub);text-align:center}

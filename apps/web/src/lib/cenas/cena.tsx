@@ -10,7 +10,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Botao } from "../ui/botao.tsx";
-import { CENA_MS } from "./dados.ts";
+import { CENA_MS, RITMO_PECA } from "./dados.ts";
 import "./cenas.css";
 
 export type CenaId = "sua-ia" | "sua-semana" | "em-casa" | "seu-foco";
@@ -47,7 +47,7 @@ export function Cena({ id, nome, frase, onFim, children }: PropsCena & { id: Cen
   const pular = () => setFim(true);
   const rever = () => { setVez(vez + 1); setFim(false); };
   const botao = fim ? "Ver de novo" : "Pular";
-  return <figure class="cena" data-cena={id} data-estado={fim ? "final" : "tocando"}>
+  return <figure class="cena" style={{ "--cn-peca": RITMO_PECA }} data-cena={id} data-estado={fim ? "final" : "tocando"}>
     <div class="cena-palco" role="img" aria-label={frase} onClick={pular}>
       <div class="cena-tela" key={vez} aria-hidden="true">{children}</div>
     </div>

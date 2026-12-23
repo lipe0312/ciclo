@@ -105,6 +105,15 @@
   .pp-cam small{font-size:12px}
   .pp-fora{margin:0;max-width:52ch}
 }
+/* a lateral não pode deixar a página mais alta que a tela (rolaria a cada toque e a reação iria para trás do rodapé) */
+@media (min-width:1024px){
+  .pp-lado{max-height:calc(100dvh - 110px);overflow-y:auto;align-content:safe end;padding-inline:var(--sp-1b);margin-inline:calc(-1*var(--sp-1b))}
+}
+@media (min-width:1024px) and (max-height:900px){
+  .pp-lado{gap:var(--sp-2);padding-bottom:var(--sp-1b)}
+  .pp-lado-t{font-size:28px}
+  .pp-cam{gap:var(--sp-0) var(--sp-3)}
+}
 @media (min-width:1440px){.pp-cam{grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}}
 
 /* #481 músculos: a lista de grupos vem antes do desenho (em 390 aparece sem rolar, como no preview D-06); o desenho fica menor */
@@ -114,13 +123,15 @@
 .pp-adapt .mc-topo{margin-bottom:var(--sp-2)}
 
 /* ---- #655 retomada, reação e cena ---- */
-.pp-quadro{display:flex;flex-direction:column;min-width:0}
+/* o quadro enche a coluna: com sobra, a reação desce para junto do botão; sem sobra, vem logo depois das opções (nada fica por cima).
+   O respiro de baixo é o do esmaecer do rodapé, que assim só cobre vazio */
+.pp-quadro{display:flex;flex:1 0 auto;flex-direction:column;min-width:0;padding-bottom:var(--sp-4)}
 .pp-adapt .pp-abre{margin:var(--sp-4b) 0 0;font-size:15px;font-weight:650;line-height:1.35;color:var(--sub)}
 .pp-adapt .pp-abre+.pp-q{margin-top:var(--sp-1b)}
 .pp-adapt .pp-q[tabindex]:focus{outline:none}
 .pp-vaga:empty{display:none}
-.pp-vaga-fim{margin-top:var(--sp-4)}
-.pp-adapt .pp-reacao{display:grid;gap:var(--sp-1);padding:var(--sp-2b) var(--sp-3);text-align:left}
+.pp-quadro>.pp-vaga{margin-top:auto;padding-top:var(--sp-4)}
+.pp-adapt .pp-reacao{display:grid;align-content:start;gap:var(--sp-0);padding:var(--sp-2) var(--sp-3);text-align:left}
 .pp-reacao p{margin:0}
 .pp-r-a{font:700 16px/1.25 var(--f-tit);letter-spacing:-.01em}
 .pp-r-l{font-size:14px;line-height:1.35}
@@ -131,16 +142,33 @@
 .pp-cena .cena-pe{display:none}
 .pp-peso a{display:inline-flex;align-items:center;min-height:var(--alvo)}
 
+/* lista enxuta (alvo sempre ≥ 44 px): a resposta do app precisa caber junto das opções, sem cobrir nenhuma */
+.pp-adapt .escolhas{gap:var(--sp-1b)}
+.pp-adapt .escolha{min-height:56px;padding-block:var(--sp-2)}
+.pp-adapt .pp-sub{margin-bottom:var(--sp-3)}
+/* tela baixa (375 × 667): título e linhas menores; a lista inteira fica acima do botão antes do toque */
+@media (max-height:700px){
+  .pp-adapt .pp-q{margin-top:var(--sp-2);font-size:24px}
+  .pp-adapt .pp-abre{margin-top:var(--sp-2);font-size:14px}
+  .pp-adapt .pp-abre+.pp-q{margin-top:var(--sp-0)}
+  .pp-adapt .pp-sub{margin:var(--sp-1) 0 var(--sp-2);font-size:14px;line-height:1.3}
+  .pp-adapt .escolha{min-height:var(--alvo);padding-block:var(--sp-1)}
+  .pp-adapt .esc-t>b{font-size:16px}
+  .pp-adapt .esc-t>.sub{font-size:13px;line-height:1.2}
+  .pp-adapt .pp-cta{padding-block:var(--sp-2)}
+  .pp-adapt .pp-cta .pp-salvo{display:none}
+}
+
 /* ---- #656 ritmo: ida entra da direita, volta da esquerda; só o quadro se move (só transform e opacity) ---- */
 /* molas do kit, sem quique: a ida chega a ~90% em 250 ms; a volta, mais curta, em ~150 ms */
-.pp-quadro[data-dir="ida"]{--pp-dx:calc(var(--nav-desloca)*2);--pp-dur:var(--t-slide);--pp-mola:var(--mola-slide);--pp-passo:40ms}
-.pp-quadro[data-dir="volta"]{--pp-dx:calc(var(--nav-desloca)*-2);--pp-dur:var(--t-sai);--pp-mola:var(--mola-sai);--pp-passo:20ms}
+.pp-quadro[data-dir="ida"]{--pp-dx:calc(var(--nav-desloca)*2);--pp-dur:calc(var(--t-slide)*var(--pp-ritmo,1));--pp-mola:var(--mola-slide);--pp-passo:calc(40ms*var(--pp-ritmo,1))}
+.pp-quadro[data-dir="volta"]{--pp-dx:calc(var(--nav-desloca)*-2);--pp-dur:calc(var(--t-sai)*var(--pp-ritmo,1));--pp-mola:var(--mola-sai);--pp-passo:calc(20ms*var(--pp-ritmo,1))}
 .pp-adapt .tp-segs i.on{background:var(--sup-2)}
 .pp-adapt .tp-segs i::before{content:"";position:absolute;inset:0;width:100%;background:var(--acc);transform:scaleX(0);transform-origin:left}
 .pp-adapt .tp-segs i.on::before{transform:scaleX(1)}
 .pp-adapt .tp-segs i.agora::before{width:100%;transform:scaleX(.5)}
 @media (prefers-reduced-motion:no-preference){
-  .pp-adapt .tp-segs i::before{transition:transform var(--t-slide) var(--mola-slide)}
+  .pp-adapt .tp-segs i::before{transition:transform calc(var(--t-slide)*var(--pp-ritmo,1)) var(--mola-slide)}
   .pp-quadro:not([data-dir="nenhuma"]){animation:pp-entra var(--pp-dur) var(--pp-mola) backwards}
   /* opções em sequência curta: até 40 ms entre elas, 200 ms no total */
   .pp-quadro:not([data-dir="nenhuma"]) .pp-body :is(.escolhas,.pp-chips,.pp-dicas,.opts,.chips)>*{animation:pp-entra var(--pp-dur) var(--pp-mola) calc(var(--pp-i,0)*var(--pp-passo)) backwards}
@@ -150,23 +178,23 @@
   .pp-body :is(.escolhas,.pp-chips,.pp-dicas,.opts,.chips)>:nth-child(5){--pp-i:4}
   .pp-body :is(.escolhas,.pp-chips,.pp-dicas,.opts,.chips)>:nth-child(n+6){--pp-i:5}
   /* o pulso das primeiras visitas espera a entrada acabar */
-  :root:not([data-graf="eco"]) .pp-quadro:not([data-dir="nenhuma"]) .pp-body.pulsa .escolha[aria-checked="false"]{animation:pp-entra var(--pp-dur) var(--pp-mola) calc(var(--pp-i,0)*var(--pp-passo)) backwards,pulso var(--dur-pulso) var(--ease) 800ms infinite}
+  :root:not([data-graf="eco"]) .pp-quadro:not([data-dir="nenhuma"]) .pp-body.pulsa .escolha[aria-checked="false"]{animation:pp-entra var(--pp-dur) var(--pp-mola) calc(var(--pp-i,0)*var(--pp-passo)) backwards,pulso var(--dur-pulso) var(--ease) calc(800ms*var(--pp-ritmo,1)) infinite}
   /* resumo: as linhas entram uma a uma, como o fim do que foi construído junto */
-  .pp-eco .linhas>*{animation:pp-sobe var(--t-press) var(--mola-press) backwards}
-  .pp-eco .linhas>:nth-child(1){animation-delay:160ms}
-  .pp-eco .linhas>:nth-child(2){animation-delay:300ms}
-  .pp-eco .linhas>:nth-child(3){animation-delay:440ms}
-  .pp-eco .linhas>:nth-child(4){animation-delay:580ms}
-  .pp-adapt .pp-previa{animation:pp-sobe var(--t-press) var(--mola-press) 720ms backwards}
+  .pp-eco .linhas>*{animation:pp-sobe calc(var(--t-press)*var(--pp-ritmo,1)) var(--mola-press) backwards}
+  .pp-eco .linhas>:nth-child(1){animation-delay:calc(160ms*var(--pp-ritmo,1))}
+  .pp-eco .linhas>:nth-child(2){animation-delay:calc(300ms*var(--pp-ritmo,1))}
+  .pp-eco .linhas>:nth-child(3){animation-delay:calc(440ms*var(--pp-ritmo,1))}
+  .pp-eco .linhas>:nth-child(4){animation-delay:calc(580ms*var(--pp-ritmo,1))}
+  .pp-adapt .pp-previa{animation:pp-sobe calc(var(--t-press)*var(--pp-ritmo,1)) var(--mola-press) calc(720ms*var(--pp-ritmo,1)) backwards}
   /* a resposta do app: acolhe, depois explica */
-  .pp-adapt .pp-reacao,.pp-reacao>*{animation:pp-sobe var(--t-press) var(--mola-press) backwards}
-  .pp-reacao>:nth-child(2){animation-delay:120ms}
-  .pp-reacao>:nth-child(3){animation-delay:240ms}
+  .pp-adapt .pp-reacao:not(.parada),.pp-reacao:not(.parada)>*{animation:pp-sobe calc(var(--t-press)*var(--pp-ritmo,1)) var(--mola-press) backwards}
+  .pp-reacao>:nth-child(2){animation-delay:calc(120ms*var(--pp-ritmo,1))}
+  .pp-reacao>:nth-child(3){animation-delay:calc(240ms*var(--pp-ritmo,1))}
   /* resposta desmarcada: a reação sai e o "Rascunho salvo" volta esmaecendo, sem salto nem frase antiga */
   .pp-adapt .pp-cta .pp-salvo{animation:pp-some var(--dur-3) ease-out backwards}
   /* Econômico: só opacidade, curto, sem sequência */
   :root[data-graf="eco"] .pp-adapt .tp-segs i::before{transition:none}
-  :root[data-graf="eco"] :is(.pp-quadro:not([data-dir="nenhuma"]),.pp-adapt .pp-reacao,.pp-adapt .pp-previa,.pp-eco .linhas>*){animation:pp-some var(--dur-1) ease-out backwards}
+  :root[data-graf="eco"] :is(.pp-quadro:not([data-dir="nenhuma"]),.pp-adapt .pp-reacao:not(.parada),.pp-adapt .pp-previa,.pp-eco .linhas>*){animation:pp-some calc(var(--dur-1)*var(--pp-ritmo,1)) ease-out backwards}
   :root[data-graf="eco"] .pp-adapt :is(.pp-body :is(.escolhas,.pp-chips,.pp-dicas,.opts,.chips)>*,.pp-reacao>*){animation:none}
 }
 @keyframes pp-entra{from{opacity:0;transform:translateX(var(--pp-dx,0))}}

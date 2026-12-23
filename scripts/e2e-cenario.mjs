@@ -61,6 +61,13 @@ async function pularCenas(c, ids) {
   }
   ok(await c.esperar("!document.querySelector('.pp-cena') && !!document.querySelector('.pp-q')", 4000), "a pergunta não entrou depois da cena");
 }
+/** #655 "Gerar a minha semana": passa pela tela de carregamento (esperada pelo estado, sem tempo fixo) e só então chega no Hoje. */
+async function gerarSemanaPelaTela(c) {
+  await c.clicar("Gerar a minha semana");
+  ok(await c.esperar("document.querySelector('.sheet.open .gd-folha #sheetTitle, .sheet.open #sheetTitle')?.textContent === 'Gerando sua semana'", 8000), "sem a tela de carregamento");
+  ok(await c.esperar("document.querySelectorAll('.gd-et').length === 6 && !!document.querySelector('.gd-a')", 15000), "as etapas não mostraram o que saiu das respostas");
+  ok(await c.esperar("location.hash === '#hoje' && !document.querySelector('.sheet.open')", 30000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
+}
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
   const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
@@ -459,16 +466,16 @@ async function primeiroAcesso(c) {
     ok((await c.texto()).includes("3 dias por semana"), "sem a contagem dos dias");
     await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "seguiu sem a duração");
     await c.clicar("mais", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-semana", "sua-ia"]);
-  }, c);
-  await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
-    ok((await titulo(c)).includes("inteligência artificial"), "sem a pergunta de IA");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "acompanhar", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "acompanhar", "passo"); await pularCenas(c, ["sua-semana"]);
   }, c);
   await passo("7. Além do treino: marca várias; 'Só o treino' limpa", async () => {
     igual(await marcados(c), [], "pré-marcado");
     await c.clicar("Só o treino por enquanto", ".pp-body"); igual(await marcados(c), ["Só o treino por enquanto"], "só o treino");
     await c.clicar("Comida", ".pp-body"); await c.clicar("Sono", ".pp-body"); igual(await marcados(c), ["Comida", "Sono"], "várias");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-ia"]);
+  }, c);
+  await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
+    ok((await titulo(c)).includes("inteligência artificial"), "sem a pergunta de IA");
     await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo");
   }, c);
   await passo("7. Músculos: nada pré-marcado (a sugestão é só sugestão); marca 2 e a ordem fica", async () => {
@@ -497,8 +504,7 @@ async function primeiroAcesso(c) {
     ok(/primeiro treino/i.test(t), "sem a prévia do primeiro treino");
   }, c);
   await passo("11. Gerar semana termina sem erro e o Hoje mostra o treino", async () => {
-    await c.clicar("Gerar a minha semana");
-    ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
+    await gerarSemanaPelaTela(c);
     const st = await c.ev("fetch('/api/state?date=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())).then((r) => r.json())");
     ok(st.onboarding === "concluido", "Primeiros passos não foi concluído");
     // #139 o roteiro marca seg, qua e sex (passo Rotina). Em dia de descanso não há treino de hoje, e isso é certo.
@@ -742,7 +748,7 @@ async function semAcademia(c) {
     igual(await c.ev("fetch('/api/gyms').then((r) => r.json()).then((j) => j.gyms.length)"), 0, "academias");
   }, c);
   await passo("responde o básico (objetivo, casa, 7 dias, 60 min, experiência) e marca halteres em 'O que você tem em casa'", async () => {
-    // #653 caminho: objetivo → atrapalha → experiência → onde → rotina → IA → cuidar → músculos → dores → corpo → resumo
+    // #653 caminho: objetivo → atrapalha → experiência → onde → rotina → cuidar → IA → músculos → dores → corpo → resumo
     await c.esperar("location.hash === '#primeiros-passos/objetivo'", 8000);
     await c.clicar(OBJETIVO, ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Continuar"); // o que atrapalha (opcional)
@@ -751,8 +757,8 @@ async function semAcademia(c) {
     igual(await passoAtual(c), "rotina", "passo"); await pularCenas(c, ["em-casa"]);
     for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
     await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
-    igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-semana", "sua-ia"]); await c.clicar("Continuar"); // IA (opcional)
-    igual(await passoAtual(c), "acompanhar", "passo"); await c.clicar("Continuar"); // além do treino (opcional)
+    igual(await passoAtual(c), "acompanhar", "passo"); await pularCenas(c, ["sua-semana"]); await c.clicar("Continuar"); // além do treino (opcional)
+    igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-ia"]); await c.clicar("Continuar"); // IA (opcional)
     igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
     igual(await passoAtual(c), "dores", "passo (a pergunta de casa saiu do caminho)");
     await c.abrir(`${BASE}/#primeiros-passos/casa`); // a tela segue no link próprio
@@ -764,8 +770,7 @@ async function semAcademia(c) {
     igual(await passoAtual(c), "resumo", "passo (Resumo)");
   }, c);
   await passo("Gerar semana funciona sem academia e o perfil guardou os equipamentos", async () => {
-    await c.clicar("Gerar a minha semana");
-    ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (${(await c.texto()).replace(/\s+/g, " ").slice(-140)})`);
+    await gerarSemanaPelaTela(c);
     const st = await c.ev(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json())`);
     igual(st.profile.equipamentos, ["halteres"], "equipamentos no perfil");
     ok((await semanaApi(c)).week, "a semana não foi gerada");

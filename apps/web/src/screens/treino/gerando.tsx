@@ -42,12 +42,17 @@ export function Central({ e, variacao = VARIACAO_CENTRAL }: { e: EstadoGeracao; 
   </div>;
 }
 
+export interface TextosGerando { kicker: string; titulo: string }
+const DO_TREINO: TextosGerando = { kicker: "Gerar treino", titulo: "Gerando seu treino" };
+/** #655 A mesma tela ao gerar a semana no fim dos Primeiros passos (lá não há app para onde sair: sem o rodapé de saída). */
+const DA_SEMANA: TextosGerando = { kicker: "Perfil de treino", titulo: "Gerando sua semana" };
+
 /** O desenho puro da folha (recebe o estado): testável sem folha, sem relógio e sem servidor. */
-export function VistaGerando({ e, simples = semMovimento(), variacao = VARIACAO_CENTRAL, onContinuar, onTentar }: { e: EstadoGeracao; simples?: boolean; variacao?: VariacaoCentral; onContinuar: () => void; onTentar: () => void }) {
+export function VistaGerando({ e, simples = semMovimento(), variacao = VARIACAO_CENTRAL, textos = DO_TREINO, semSair = false, onContinuar, onTentar }: { e: EstadoGeracao; simples?: boolean; variacao?: VariacaoCentral; textos?: TextosGerando; semSair?: boolean; onContinuar: () => void; onTentar: () => void }) {
   const agora = e.etapas[Math.min(e.atual, e.etapas.length - 1)];
   const erro = e.fase === "erro";
   return <div class={`gd-folha${simples ? " gd-simples" : ""}`} data-fase={e.fase}>
-    <SheetHead kicker="Gerar treino" title={erro ? "Não deu para gerar" : "Gerando seu treino"} />
+    <SheetHead kicker={textos.kicker} title={erro ? "Não deu para gerar" : textos.titulo} />
     <Central e={e} variacao={variacao} />
     <ol class="gd-etapas" aria-label="Etapas">{e.etapas.map((et, i) => {
       const st = estadoDe(e, i), mostra = st !== "espera" && e.achados && !!et.achado;
@@ -62,15 +67,15 @@ export function VistaGerando({ e, simples = semMovimento(), variacao = VARIACAO_
     <div class="gd-pe">
       {erro
         ? <Botao v="pri" cheio cls="gd-go" onClick={onTentar}><Icon id="cycle" />Tentar de novo</Botao>
-        : <><Dica estado="info" texto cls="gd-nota">Pode sair: o treino continua sendo montado e avisamos quando estiver pronto.</Dica>
+        : !semSair && <><Dica estado="info" texto cls="gd-nota">Pode sair: o treino continua sendo montado e avisamos quando estiver pronto.</Dica>
           <Botao cheio cls="gd-go" onClick={onContinuar}>Continuar usando o app</Botao></>}
     </div>
   </div>;
 }
 
 // ---- ligação com a folha, a semana e as telas ----
-let g: Geracao | null = null;
-const abrirFolha = () => { const meu = g; openSheet(() => meu ? <VistaGerando e={meu.estado} onContinuar={closeSheet} onTentar={() => void meu.tentarDeNovo()} /> : null, () => { meu?.fecharFolha(); }); };
+let g: Geracao | null = null, daSemana = false;
+const abrirFolha = () => { const meu = g, extra = daSemana ? { textos: DA_SEMANA, semSair: true } : {}; openSheet(() => meu ? <VistaGerando e={meu.estado} {...extra} onContinuar={closeSheet} onTentar={() => void meu.tentarDeNovo()} /> : null, () => { meu?.fecharFolha(); }); };
 
 /** Marca o dia que acabou de ganhar treino: as telas do dia o mostram em cascata (CSS em gerando.css) por um instante. */
 function cascata() { const h = document.documentElement; h.setAttribute("data-gerou", "1"); setTimeout(() => h.removeAttribute("data-gerou"), 1400); }
@@ -89,6 +94,7 @@ export const gerarOutroTreino = (date: string, opts: C.DayOpts, depois?: () => v
 /** Abre o modal e dispara a geração (uma por vez: tocar de novo enquanto roda só traz a folha de volta). */
 export function gerarTreinoComModal(date: string, deps: Pick<Deps, "pedir" | "adotar" | "pendente">): Promise<boolean> {
   if (g && g.estado.fase === "gerando") { g.reabrir(); return Promise.resolve(false); }
+  daSemana = false;
   g = criarGeracao({ ...deps, cascata }, {
     abrir: () => abrirFolha(), fechar: () => closeSheet(), mudou: () => commit(), toast: (t, o) => toast(t, o),
     ver: () => { location.hash = date === today ? "#hoje" : href("semana", ["dia", date]); },
@@ -97,3 +103,15 @@ export function gerarTreinoComModal(date: string, deps: Pick<Deps, "pedir" | "ad
   return Promise.resolve(false);
 }
 export const gerandoAgora = () => g?.estado.fase === "gerando";
+
+/** #655 "Gerar a minha semana" (resumo dos Primeiros passos): uma geração por vez. `adotar` leva a pessoa à semana e avisa;
+ *  por isso o aviso de "pronto" de quem fechou a folha não se repete (o de erro fica, com "Tentar de novo"). */
+export function gerarSemanaComModal(deps: Pick<Deps, "pedir" | "adotar" | "pendente">): void {
+  if (g && g.estado.fase === "gerando") { g.reabrir(); return; }
+  daSemana = true;
+  g = criarGeracao({ ...deps, cascata }, {
+    abrir: () => abrirFolha(), fechar: () => closeSheet(), mudou: () => commit(), toast: (t, o) => { if (o?.tom === "erro") toast(t, o); },
+    ver: () => { location.hash = "#hoje"; },
+  });
+  abrirFolha(); g.iniciar();
+}

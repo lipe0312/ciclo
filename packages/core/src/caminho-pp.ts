@@ -6,9 +6,11 @@
 import { GOAL_INFO } from "./objetivos.ts";
 import { ACOMPANHAR, BARREIRAS, PASSOS_PP, faltaParaGerar, goalPreset } from "./perfil.ts";
 import type { Acompanhar, Barreira, PassoPP, PerfilApp } from "./perfil.ts";
-import { REGION_BY_ID } from "./catalog.ts";
+import { REGION_BY_ID, SUB_MUSCLES } from "./catalog.ts";
 import { groupsOfSubs, priorityGroups } from "./prioridades.ts";
-import type { SubMuscleId } from "./catalog.ts";
+import type { MuscleId, SubMuscleId } from "./catalog.ts";
+import { ETAPAS_PROFUNDAS } from "./treino-profundo.ts";
+import type { EtapaProfunda, IdEtapaProfunda } from "./treino-profundo.ts";
 import type { GoalId } from "./contexto-metodo.ts";
 
 type Perfil = Partial<PerfilApp> | Record<string, any>;
@@ -33,7 +35,7 @@ export function caminhoPP(perfil: Perfil, ctx: CtxPP): IdPassoPP[] {
   const comMusculos = goalPreset(String(p.goal?.id ?? "")).length > 0 || marcouMusculo || !!ctx?.viuMusculos;
   return [
     ...(ctx?.contaNova ? ["abertura" as const] : []),
-    "objetivo", "barreira", "experiencia", "onde", "rotina", "ia", "acompanhar",
+    "objetivo", "barreira", "experiencia", "onde", "rotina", "acompanhar", "ia",
     ...(comMusculos ? ["musculos" as const] : []),
     "dores", "corpo", "resumo",
   ];
@@ -234,6 +236,8 @@ const APOIO_CUIDAR: Record<Acompanhar, string> = {
   medidas: "Aqui você consegue anotar braço e cintura na tela Corpo.",
 };
 
+/** "comida e sono"; com 3 ou mais, só a contagem (a frase não vira parágrafo nem muda de tamanho a cada toque). */
+const listaCurta = (c: Acompanhar[]) => (c.length > 2 ? `${c.length} cuidados` : juntar(c.map((x) => minuscula(ACOMPANHAR[x]))));
 /** A frase que abre a pergunta, retomando o que já foi respondido (null = nada a retomar). Não muda enquanto a pessoa responde nela. */
 export function retomadaPP(passo: string, perfil: Perfil): string | null {
   const p = (perfil ?? {}) as Record<string, any>;
@@ -242,7 +246,13 @@ export function retomadaPP(passo: string, perfil: Perfil): string | null {
     case "experiencia": return g ? `Você escolheu: ${g.nm}.` : null;
     case "onde": { const n = nivelDe(p); return n === undefined ? null : `Você disse que ${TEMPO_DE_TREINO[n]}.`; }
     case "rotina": { const l = lugarDe(p); return l ? `Você disse que treina ${l === "dois" ? "na academia e em casa" : l === "casa" ? "em casa" : "na academia"}.` : null; }
-    case "ia": return dias ? `Você marcou ${dias} ${dias === 1 ? "dia" : "dias"} de treino.` : null;
+    case "acompanhar": return dias ? `Você marcou ${dias} ${dias === 1 ? "dia" : "dias"} de treino.` : null;
+    case "ia": {
+      // o que cuidar, se marcou; senão a duração, que é do que a cena de antes fala
+      const c = cuidarDe(p);
+      if (c?.length) return `Além do treino, você marcou ${listaCurta(c)}.`;
+      return typeof p.minutes === "number" && p.minutes > 0 ? `Você reservou ${Math.round(p.minutes)} min por treino.` : null;
+    }
     case "musculos": return g ? `Voltando ao seu objetivo: ${g.nm}.` : null;
     case "dores": return "Se algo incomoda, é aqui que você marca.";
     case "corpo": return "Falta pouco, e aqui você responde só o que quiser.";
@@ -283,15 +293,16 @@ export function reacaoPP(passo: string, perfil: Perfil, marcas?: MarcasPP): Reac
     case "acompanhar": {
       const c = cuidarDe(p);
       if (!c) return null;
-      if (!c.length) return { acolhe: "Por enquanto, só o treino.", linha: "Tudo bem, o resto fica para quando você quiser." };
+      if (!c.length) return { acolhe: "Por enquanto, só o treino.", linha: "Tudo bem, começar só pelo treino funciona e o resto espera você.",
+        apoio: "Comida, sono, água e medidas continuam no app para quando você quiser." };
       const apoio = c.length === 1 ? APOIO_CUIDAR[c[0]] : c.includes("medidas")
         ? "Aqui você consegue registrar tudo isso: o dia a dia aparece no Hoje, e as medidas ficam em Corpo."
         : "Aqui você consegue registrar tudo isso, e o que marcar no dia aparece no Hoje.";
-      return { acolhe: `Você quer cuidar também de ${juntar(c.map((x) => minuscula(ACOMPANHAR[x])))}.`, linha: "Cada coisa tem o seu lugar, e você começa quando quiser.", apoio };
+      return { acolhe: c.length > 2 ? `Anotado: ${c.length} cuidados além do treino.` : `Anotado: ${listaCurta(c)}.`, linha: "Cada coisa tem o seu lugar, e você começa quando quiser.", apoio };
     }
     case "musculos": {
       const grupos = groupsOfSubs(ids(p.subPriorities) as SubMuscleId[]).map((x) => minuscula(priorityGroups[x].nm));
-      return grupos.length ? { acolhe: `Foco em ${juntar(grupos)}.`, linha: "O que você marcou ganha prioridade no treino." } : null;
+      return grupos.length ? { acolhe: grupos.length > 2 ? `Foco em ${grupos.length} grupos, na sua ordem.` : `Foco em ${juntar(grupos)}.`, linha: "O que você marcou ganha prioridade no treino." } : null;
     }
     case "dores": {
       const d = marcas?.dores ?? [];
@@ -332,3 +343,44 @@ export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> 
   iaacesso: { title: "Como você usa?", sub: "Para cada IA, pode marcar mais de um jeito." },
   resumo: { title: "Tudo pronto", sub: "Confira e gere a sua semana." },
 };
+
+/** O que a tela de carregamento precisa da semana gerada. */
+export interface SemanaDasEtapas { days: readonly { plan: { items: readonly { exerciseId: string; muscle: MuscleId; sets: number }[] } | null }[] }
+/**
+ * #655 As etapas da tela de carregamento ao gerar a semana no resumo: os títulos fixos do treino e achados tirados só do que a
+ * pessoa respondeu e da semana gerada (nada de porcentagem). Sem dado real, o achado vem vazio e a tela mostra só o título.
+ * A dor é só contada, nunca nomeada.
+ */
+export function etapasDaSemanaPP(perfil: Perfil, semana: SemanaDasEtapas | null | undefined,
+  ctx: { contaNova: boolean; dores?: readonly unknown[] | null; semDor?: boolean }): EtapaProfunda[] {
+  const p = (perfil ?? {}) as Record<string, any>;
+  const dias = ids(p.daysUsual).length, lugar = lugarDe(p), nivel = nivelDe(p), nd = ctx.dores?.length ?? 0;
+  const rotina = [
+    dias ? `${dias} ${dias === 1 ? "dia" : "dias"} por semana` : "",
+    typeof p.minutes === "number" && p.minutes > 0 ? `${Math.round(p.minutes)} min por treino` : "",
+    lugar ? (lugar === "dois" ? "academia e casa" : lugar === "casa" ? "em casa" : "na academia") : "",
+  ].filter(Boolean).join(" · ");
+
+  const treinos = (semana?.days ?? []).map((d) => d.plan?.items ?? []).filter((x) => x.length);
+  const itens = treinos.flat();
+  const series = (xs: readonly { sets: number }[]) => xs.reduce((a, i) => a + i.sets, 0);
+  // a 1ª prioridade que a semana treina; sem nenhuma, o total
+  let volume = itens.length ? `${series(itens)} séries nesta semana` : "";
+  for (const g of groupsOfSubs(ids(p.subPriorities) as SubMuscleId[])) {
+    const musculos = priorityGroups[g].subs.map((s) => SUB_MUSCLES[s].muscle);
+    const n = series(itens.filter((i) => musculos.includes(i.muscle)));
+    if (n) { volume = `${priorityGroups[g].nm}: ${n} séries nesta semana`; break; }
+  }
+  const exercicios = new Set(itens.map((i) => i.exerciseId)).size;
+
+  const achado: Record<IdEtapaProfunda, string> = {
+    rotina,
+    // conta que já existe pode ter treino registrado, que esta tela não conhece: não afirma nada
+    historico: ctx.contaNova && nivel !== undefined ? `Sem histórico ainda · você disse que ${TEMPO_DE_TREINO[nivel]}` : "",
+    volume,
+    cuidados: nd ? `${nd} ${nd === 1 ? "cuidado aplicado" : "cuidados aplicados"}` : ctx.semDor ? "Nenhuma dor marcada" : "",
+    escolha: exercicios ? `${exercicios} ${exercicios === 1 ? "exercício" : "exercícios diferentes"} nesta semana` : "",
+    pronto: treinos.length ? `${treinos.length} ${treinos.length === 1 ? "treino" : "treinos"} nesta semana` : "",
+  };
+  return ETAPAS_PROFUNDAS.map((e) => ({ id: e.id, titulo: e.titulo, achado: achado[e.id].slice(0, 90) }));
+}

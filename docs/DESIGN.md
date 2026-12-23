@@ -84,7 +84,7 @@ Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) con
 Animações curtas de reação à resposta (`lib/cenas`, catálogo em `?demo#catalogo`): o app responde e só então vem a próxima pergunta.
 
 - Palco de altura fixa; uma ideia por cena; o cartão que reage é o único vidro. Um toque na cena ou em "Pular" leva ao quadro final; `onFim` dispara uma vez.
-- Até 2,4 s (Econômico 1,3 s, sem quique); conta como vista quando termina ou é pulada, e já vista abre no quadro final sem `onFim` (`cenaVista(id)`); "reduzir movimento" mostra o quadro final, sem botão nem rodapé.
+- Até 3,6 s (Econômico 1,95 s, sem quique; os tempos ficam em `lib/ritmo-pp.ts`); conta como vista quando termina ou é pulada, e já vista abre no quadro final sem `onFim` (`cenaVista(id)`); "reduzir movimento" mostra o quadro final, sem botão nem rodapé.
 - Sem resposta da pessoa, o título diz que é exemplo. A cena só diz que adaptou quando algo mudou.
 - O CSS desenha o quadro final e a animação parte do começo até ele, só com `transform` e `opacity` e as molas de `molas.css`.
 - A cena é uma imagem com uma frase (`role="img"`); o miolo fica fora do leitor de tela. Só mostra o que o app já faz; dor e corpo não têm cena.

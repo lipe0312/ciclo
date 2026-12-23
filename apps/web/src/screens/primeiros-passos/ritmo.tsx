@@ -1,22 +1,41 @@
 // #655 O ritmo dos Primeiros passos: a pessoa responde, o app reage (frase ou cena curta) e a próxima pergunta entra.
 // Regras no core (retomadaPP, reacaoPP, cenasPP, direcaoPP); aqui só o desenho. O movimento é CSS (pp.css).
 // As cenas (lib/cenas) baixam sob demanda, fora do JS inicial: sem o pacote pronto, a pergunta vem direto.
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S } from "../../lib/store/index.ts";
+import { LEITURA_MS } from "../../lib/ritmo-pp.ts";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 
 export const reduzido = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- reação ----------
-/** Acolhe primeiro, dica depois. Entra ao marcar e troca quando a resposta muda (o número da semana só se atualiza).
- *  `curta`: só o acolhimento, numa linha (tela cheia de controles, como Músculos). */
-export const Reacao = ({ r, curta }: { r: C.ReacaoPP; curta?: boolean }) => curta ? <p key={r.acolhe} class="pp-reacao pp-r-curta">{r.acolhe}</p> : <Cartao key={`${r.acolhe}|${(r.linha ?? "").replace(/\d.*/, "")}`} cls="pp-reacao">
-  <p class="pp-r-a">{r.acolhe}</p>
-  {r.linha && <p class="pp-r-l">{r.linha}</p>}
-  {r.apoio && <Dica estado="info" cls="pp-r-apoio">{r.apoio}</Dica>}
-</Cartao>;
+/** Perguntas de várias escolhas: a reação muda a cada toque, então o cartão é o mesmo (só o texto troca) e a altura não encolhe. */
+export const VARIAS: ReadonlySet<string> = new Set(["onde", "rotina", "acompanhar", "ia", "dores"]);
+/** Muda quando a resposta pede uma entrada nova: numa escolha só, outra resposta; em várias, nunca. */
+export const chaveDaReacao = (passo: string, r: C.ReacaoPP) => (VARIAS.has(passo) ? passo : r.acolhe);
+
+/** Acolhe primeiro, dica depois. `parada`: a pergunta já abriu respondida, então aparece sem animar de novo. */
+export function Reacao({ r, fixa, parada }: { r: C.ReacaoPP; fixa: boolean; parada: boolean }) {
+  const [quieta] = useState(parada);
+  const el = useRef<HTMLElement>(null), alta = useRef(0);
+  // em várias escolhas a altura só cresce: desmarcar ou marcar não faz o cartão pular
+  useLayoutEffect(() => {
+    const h = fixa ? el.current?.offsetHeight ?? 0 : 0;
+    if (h > alta.current) { alta.current = h; el.current!.style.minHeight = `${h}px`; }
+  });
+  return <Cartao refEl={el} cls={`pp-reacao${quieta ? " parada" : ""}`}>
+    <p class="pp-r-a">{r.acolhe}</p>
+    {r.linha && <p class="pp-r-l">{r.linha}</p>}
+    {r.apoio && <Dica estado="info" cls="pp-r-apoio">{r.apoio}</Dica>}
+  </Cartao>;
+}
+/** Músculos, tela cheia de controles: só o acolhimento, numa linha, no lugar do "Rascunho salvo". */
+export const ReacaoCurta = ({ r, parada }: { r: C.ReacaoPP; parada: boolean }) => {
+  const [quieta] = useState(parada);
+  return <p class={`pp-reacao pp-r-curta${quieta ? " parada" : ""}`}>{r.acolhe}</p>;
+};
 
 // ---------- cenas ----------
 type Cenas = typeof import("../../lib/cenas/index.ts");
@@ -32,8 +51,8 @@ export function cenasDaIda(de: string, para: string): C.CenaPP[] {
 /** Os testes esquecem a visita entre um caso e outro. */
 export const esquecerCenas = () => { mostradas.clear(); cenas?.esquecerVisita(); };
 
-/** Quanto o quadro final fica para ser lido antes de a pergunta entrar (sem movimento, é a cena inteira que fica parada). */
-const pausa = () => (reduzido() ? 2600 : document.documentElement.getAttribute("data-graf") === "eco" ? 600 : 800);
+/** Quanto o quadro final fica para ser lido antes de a pergunta entrar. */
+const pausa = () => LEITURA_MS[reduzido() ? "semMovimento" : document.documentElement.getAttribute("data-graf") === "eco" ? "eco" : "alto"];
 
 /** A cena no lugar da pergunta: termina e segue sozinha; um toque segue na hora. Sempre com as respostas reais. */
 export function CenaDaVez({ qual, seguir }: { qual: C.CenaPP; seguir: () => void }) {
@@ -55,18 +74,18 @@ export function CenaDaVez({ qual, seguir }: { qual: C.CenaPP; seguir: () => void
   </div>;
 }
 
-/** Depois de um toque numa opção: se a reação subir por cima dela, ou se o toque abriu algo embaixo (o lado da dor, o "sem IA"),
- *  rola só o que faltar, sem tirar a opção tocada do alto da tela. */
+/** Depois de um toque numa opção: se a reação (ou o que o toque abriu) ficou abaixo do rodapé, rola só o que faltar, sem tirar a
+ *  opção tocada do alto da tela. */
 export function manterAVista(e: { target: EventTarget | null; currentTarget: EventTarget | null }, pe: HTMLElement | null) {
   const el = (e.target as HTMLElement | null)?.closest?.("button"), corpo = e.currentTarget as HTMLElement;
   if (!el || !pe) return;
-  // em Dores a reação vem logo depois das opções (não no rodapé): quando algo abre, ela entra junto na conta
-  const ultimo = () => (corpo.nextElementSibling?.classList.contains("pp-vaga") ? corpo.nextElementSibling : corpo) as HTMLElement;
   const antes = corpo.scrollHeight;
   setTimeout(() => {
     if (!el.isConnected) return;
-    const botao = el.getBoundingClientRect(), fim = corpo.scrollHeight > antes ? ultimo().getBoundingClientRect().bottom : botao.bottom;
-    const falta = Math.min(fim + 8 - pe.getBoundingClientRect().top, botao.top - 72);
+    // a reação vem depois das opções; o que o toque abriu (lado da dor, "sem IA") cresce o corpo
+    const botao = el.getBoundingClientRect(), vaga = corpo.nextElementSibling?.firstElementChild;
+    const fim = Math.max(botao.bottom, vaga?.getBoundingClientRect().bottom ?? 0, corpo.scrollHeight > antes ? corpo.getBoundingClientRect().bottom : 0);
+    const falta = Math.min(fim + 16 - pe.getBoundingClientRect().top, botao.top - 72);
     if (falta > 0) scrollBy({ top: falta, behavior: reduzido() ? "auto" : "smooth" });
   }, 80);
 }

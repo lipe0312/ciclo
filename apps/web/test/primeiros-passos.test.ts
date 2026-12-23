@@ -47,7 +47,7 @@ before(async () => {
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
         export { limparNavegador } from "./src/screens/conta/comum.tsx";
         export { h, render } from "preact";
-        export { CENA_MS } from "./src/lib/cenas/dados.ts";`,
+        export { CENA_MS, LEITURA_MS } from "./src/lib/cenas/dados.ts";`,
       resolveDir: WEB, loader: "ts",
     },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
@@ -59,7 +59,7 @@ before(async () => {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 /** Espera a navegação assíncrona (salvar e depois ir). */
-async function esperarRota(h: string) { for (let i = 0; i < 100 && nav.loc.hash !== h; i++) await tick(); return nav.loc.hash; }
+async function esperarRota(h: string, ms = 500) { for (const fim = Date.now() + ms; Date.now() < fim && nav.loc.hash !== h;) await tick(); return nav.loc.hash; }
 /** Conta nova, sem nada respondido. */
 function contaNova() {
   M.S.profile = M.C.perfilVazio(); M.S.pains = []; M.S.gyms = []; M.S.account = { ...CONTA }; M.S.onboarding = "pendente";
@@ -396,8 +396,14 @@ test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera se
   abrir("resumo");
   assert.match(texto(raiz), /Você disse, o app faz/);
   assert.match(texto(raiz), /Braços e ombros maiores.*3 dias, 60 min/);
-  await clicar("Gerar a minha semana");
-  assert.equal(await esperarRota("#hoje"), "#hoje");
+  // #655 dois toques seguidos: uma geração só; a tela de carregamento segura até as 6 etapas passarem
+  const primeiro = clicar("Gerar a minha semana"), segundo = clicar("Gerar a minha semana"); // antes de a tela redesenhar
+  await primeiro; await segundo;
+  for (let i = 0; i < 100 && !chamadas.some((c) => c.path.startsWith("/api/week")); i++) await tick();
+  await tick(); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/resumo", "a semana não aparece de vez"); assert.equal(M.S.onboarding, "pendente");
+  assert.equal(await esperarRota("#hoje", 15000), "#hoje");
+  assert.equal(M.S.onboarding, "concluido");
   const ordem = chamadas.map((c) => `${c.method} ${c.path.replace(/\d{4}-\d{2}-\d{2}/, "D")}`);
   assert.deepEqual(ordem, ["PATCH /api/profile", "PUT /api/gyms/acad1", "PUT /api/day-plan/D", "PATCH /api/account", "GET /api/week?date=D"]);
   assert.equal(M.getVazio(), null, "o Hoje não pode abrir vazio depois de gerar a semana (ficava com o 'sem semana' do boot)");
@@ -609,18 +615,19 @@ test("#655 a reação aparece ao marcar, na própria pergunta; antes não há na
   await clicar("Falta de tempo", corpo());
   const r = M.C.reacaoPP("barreira", M.S.profile);
   for (const t of [r.acolhe, r.linha, r.apoio]) assert.ok(reacaoNaTela().includes(t), t);
-  assert.ok(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, "fica junto do botão, sem empurrar as opções");
+  assert.equal(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, 0, "no conteúdo, depois das opções: o rodapé fixo nunca cobre uma opção");
+  assert.equal(quadro().porClasse("pp-reacao").length, 1);
   await andar("Continuar");
   assert.equal(reacaoNaTela(), "", "pergunta nova sem resposta: sem reação");
   assert.equal(texto(raiz.porClasse("pp-abre")[0]), M.C.retomadaPP("experiencia", M.S.profile));
   assert.ok(!texto(raiz).includes(r.acolhe));
 });
 
-test("#655 resposta desmarcada: a reação sai na hora, sem vaga preenchida nem frase antiga, e o aviso de rascunho volta", async () => {
+test("#655 resposta desmarcada: a reação sai na hora, sem vaga preenchida nem frase antiga", async () => {
   for (const [passo, campo, valor] of [["barreira", "barreira", "tempo"], ["acompanhar", "acompanhar", ["sono"]]] as const) {
     contaNova(); M.esquecerCenas(); (M.S.profile as any)[campo] = valor; abrir(passo); await tick();
     const antes = reacaoNaTela(); assert.ok(antes, passo);
-    assert.equal(raiz.porClasse("pp-salvo").length, 0, "a reação ocupa o lugar do aviso de rascunho");
+    assert.equal(raiz.porClasse("pp-salvo").length, 0, "a reação ocupa o lugar do aviso de rascunho; o botão não se move");
     (M.S.profile as any)[campo] = undefined; redesenhar(); await tick();
     assert.equal(reacaoNaTela(), "", passo);
     assert.equal(raiz.porClasse("pp-vaga")[0].childNodes.length, 0, "vaga vazia (o CSS a tira da grade)");
@@ -629,12 +636,39 @@ test("#655 resposta desmarcada: a reação sai na hora, sem vaga preenchida nem 
   }
 });
 
+const cartao = () => raiz.porClasse("pp-reacao")[0];
+const parada = () => cartao().className.split(" ").includes("parada");
+
+test("#655 várias escolhas: o cartão da reação é o mesmo a cada toque (não pisca); numa escolha só, resposta nova entra de novo", async () => {
+  for (const [passo, toques] of [["acompanhar", ["Comida", "Sono", "Água", "Comida", "Só o treino por enquanto"]], ["onde", ["Casa", "Academia", "Casa"]]] as const) {
+    contaNova(); M.esquecerCenas(); abrir(passo); await tick();
+    await clicar(toques[0], corpo());
+    const primeiro = cartao();
+    for (const t of toques.slice(1)) { await clicar(t, corpo()); assert.equal(cartao(), primeiro, `${passo}: ${t} remontou o cartão`); assert.ok(!parada()); }
+  }
+  contaNova(); M.esquecerCenas(); abrir("barreira"); await tick();
+  await clicar("Falta de tempo", corpo()); const antes = cartao();
+  await clicar("Manter a constância", corpo()); assert.notEqual(cartao(), antes, "outra resposta: entra de novo");
+});
+
+test("#655 voltar a uma pergunta já respondida mostra a reação parada; marcar outra coisa volta a animar", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("barreira"); await assentar();
+  await clicar("Falta de tempo", corpo()); assert.ok(!parada(), "acabou de marcar");
+  await andar("Continuar"); await andar("Voltar uma pergunta");
+  assert.ok(parada(), "já estava respondida");
+  await clicar("Manter a constância", corpo()); assert.ok(!parada());
+  await clicar("Falta de tempo", corpo()); assert.ok(!parada(), "marcar de novo a primeira também responde");
+  M.S.profile.acompanhar = ["sono"]; abrir("acompanhar"); await assentar();
+  assert.ok(parada()); await clicar("Comida", corpo()); assert.ok(parada(), "em várias escolhas o cartão segue o mesmo, sem reanimar");
+  const pp = readFileSync(join(WEB, "src", "screens", "primeiros-passos", "pp.css"), "utf8");
+  assert.match(pp, /\.pp-reacao:not\(\.parada\)/);
+});
+
 test("#655 dores e corpo: subtítulo, frase de dados de saúde e alerta de dor forte seguem; a reação não toma o lugar deles", async () => {
   contaNova(); M.esquecerCenas(); abrir("dores"); await tick();
   await clicar("Nenhuma dor", corpo());
   assert.match(reacaoNaTela(), /sem dor/);
   assert.ok(texto(raiz).includes(M.C.TEXTO_PASSOS_PP.dores.sub));
-  assert.equal(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, 0, "em dores ela fica no conteúdo, não por cima dos controles");
   await clicar("Lombar", corpo()); await clicar("Forte", corpo());
   assert.ok(texto(raiz).includes(M.C.AVISO_DOR_FORTE_PP));
   assert.equal(reacaoNaTela(), "", "com dor forte só o alerta fala");
@@ -689,17 +723,21 @@ test("#655 cena depois de 'onde': no lugar da pergunta, com as respostas reais; 
   assert.equal(cenaNaTela(), null, "uma vez só"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
 });
 
-test("#655 entre a rotina e a IA tocam semana e IA; Voltar no meio sai sem empurrar; foco depois dos músculos", async () => {
+test("#655 a semana toca depois da rotina e a de IA depois de 'além do treino'; Voltar no meio sai sem empurrar; foco depois dos músculos", async () => {
   respondido(); abrir("rotina"); await assentar();
   await andar("Continuar");
-  assert.equal(cenaNaTela(), "sua-semana");
-  await andar("Continuar"); assert.equal(cenaNaTela(), "sua-ia");
-  await andar("Voltar uma pergunta");
-  assert.equal(nav.loc.hash, "#primeiros-passos/rotina"); assert.equal(cenaNaTela(), null);
-  await new Promise((r) => setTimeout(r, 400)); redesenhar();
-  assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "a cena deixada para trás não empurra");
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar"); assert.equal(cenaNaTela(), "sua-semana");
   await andar("Continuar");
-  assert.equal(cenaNaTela(), null, "as duas já apareceram"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.ia.title]);
+  assert.equal(cenaNaTela(), null, "uma cena só: depois dela vem a pergunta");
+  assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.acompanhar.title]);
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/ia"); assert.equal(cenaNaTela(), "sua-ia");
+  await andar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar"); assert.equal(cenaNaTela(), null);
+  await new Promise((r) => setTimeout(r, 400)); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar", "a cena deixada para trás não empurra");
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "já apareceu"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.ia.title]);
   abrir("musculos"); await assentar(); await andar("Continuar");
   assert.equal(cenaNaTela(), "seu-foco"); assert.match(texto(raiz), /ombro/i);
   // recarregar no meio (a tela monta de novo): abre na pergunta, sem cena
@@ -710,7 +748,7 @@ test("#655 entre a rotina e a IA tocam semana e IA; Voltar no meio sai sem empur
 test("#655 a cena termina e dá lugar à pergunta sozinha", async () => {
   respondido(); abrir("onde"); await assentar();
   await andar("Continuar"); assert.equal(cenaNaTela(), "em-casa");
-  await new Promise((r) => setTimeout(r, M.CENA_MS.alto + 1100)); redesenhar(); await tick();
+  await new Promise((r) => setTimeout(r, M.CENA_MS.alto + M.LEITURA_MS.alto + 300)); redesenhar(); await tick();
   assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
 });
 
