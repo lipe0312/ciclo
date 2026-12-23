@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { CONSENT_VERSAO } from "@ciclo/core";
-import { CATALOGO, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, itensExigidosNoCadastro } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, conteudoDoItem, itensExigidosNoCadastro } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { call, fakeD1 } from "./fakes.ts";
 import { cadastro, contaPorConvite, convite, dono, envConta, registrar } from "./conta-helpers.ts";
@@ -311,7 +312,7 @@ test("#633 GET /api/account/consents: a frase aceita e a versão do texto, só c
     const i = await item(ana.cookie, n);
     assert.deepEqual([i.fraseAceita, i.versaoDoTexto], [frase, texto], n);
   }
-  assert.deepEqual([(await item(ana.cookie, "saude_dados")).fraseAceita, (await item(ana.cookie, "saude_dados")).versaoDoTexto], [null, null], "sem aceite, sem frase");
+  assert.deepEqual([(await item(ana.cookie, "saude_dados")).fraseAceita, (await item(ana.cookie, "saude_dados")).versaoDoTexto], [null, CATALOGO.saude_dados.versao], "sem aceite, sem frase; a versão do texto da caixa");
 
   // saúde em vigor: a caixa de agora perde a frase, a que a pessoa aceitou continua a mesma
   env.catalogoConsent = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, vigente: true } };
@@ -328,4 +329,21 @@ test("#633 GET /api/account/consents: a frase aceita e a versão do texto, só c
   assert.deepEqual([velho.versaoAceita, velho.fraseAceita, velho.versaoDoTexto], ["2026-11-14", null, "2026-11-14"]);
   assert.equal((await item(ana.cookie, "privacidade")).fraseAceita, null);
   assert.equal((await item(bia.cookie, "termos")).fraseAceita, caixaTermos, "a consulta é só da conta da sessão");
+});
+
+test("#633 a caixa dos Termos com número diferente do texto: o texto_legal e a versão do texto são os do TEXTO", async () => {
+  const antesV = CONSENT_VERSAO.termos, selos = SELOS_CONSENT as Record<string, string>, desfaz = publicarTextos();
+  (CONSENT_VERSAO as Record<string, string>).termos = "2026-12-22"; // o texto publicado
+  try {
+    const { env, contas: [ana] } = await mundo(["Ana Fictícia"]);
+    const cat: Catalogo = { ...CATALOGO, termos: { ...CATALOGO.termos, versao: "2027-01-05" } }; // a caixa nova
+    selos["termos@2027-01-05"] = createHash("sha256").update(conteudoDoItem("termos", cat)).digest("hex");
+    env.catalogoConsent = cat;
+    env.DB.raw.exec("DELETE FROM texto_legal");
+    const r = await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { termos: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual((env.DB.raw.prepare("SELECT doc, versao FROM texto_legal").all() as any[]).map((t) => `${t.doc}@${t.versao}`), ["termos@2026-12-22"]);
+    const i = (await as(env, ana.cookie, "GET", "/api/account/consents")).data.itens.find((x: any) => x.item === "termos");
+    assert.deepEqual([i.versaoAceita, i.versaoDoTexto], ["2027-01-05", "2026-12-22"]);
+  } finally { delete selos["termos@2027-01-05"]; (CONSENT_VERSAO as Record<string, string>).termos = antesV; desfaz(); }
 });
