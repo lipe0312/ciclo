@@ -13,11 +13,12 @@ def dentro(p, v):
     if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); return np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
     return np.max(np.abs((v - p["c"]) @ p["R"]) - p["h"], axis=1)
 def afunda(p, v, nor, mao):
-    """quanto o fio entra na pele (m): pontos ao longo dele contra o vertice mais perto, com o sinal pela normal; onde e a mao, nao conta"""
+    """quanto o fio entra na pele (m): pontos ao longo dele contra o plano do vertice mais perto; a mao so nao conta na ponta do fio, onde ela segura"""
     a, d = p["a"], p["b"] - p["a"]; L = np.linalg.norm(d); t = np.clip((v - a) @ d / max(L * L, 1e-12), 0, 1); perto = np.linalg.norm(v - a - t[:, None] * d, axis=1) < .2
     if not perto.any(): return 0.
-    V, N = v[perto], nor[perto]; q = a + d * np.linspace(0, 1, int(L / .008) + 2)[:, None]; D = (q * q).sum(1)[:, None] - 2 * q @ V.T + (V * V).sum(1); i = D.argmin(1)
-    m = np.sqrt(np.maximum(D[np.arange(len(q)), i], 0)); m = np.where(((q - V[i]) * N[i]).sum(1) < 0, -m, m); return float(max(0, np.max(np.where(mao[perto][i], -1, p["r"] - m))))
+    V, N = v[perto], nor[perto]; x = np.linspace(0, 1, int(L / .008) + 2); q = a + d * x[:, None]; D = (q * q).sum(1)[:, None] - 2 * q @ V.T + (V * V).sum(1); i = D.argmin(1)
+    m = np.sqrt(np.maximum(D[np.arange(len(q)), i], 0)); n = ((q - V[i]) * N[i]).sum(1); m = np.where(m < .03, n, np.sign(n) * m); segura = mao[perto][i] & (np.minimum(x, 1 - x) * L < .15)
+    return float(max(0, np.max(np.where(segura, -1, p["r"] - m))))
 def suave5(x): return x * x * x * (x * (x * 6 - 15) + 10)
 def junta(m, f):
     """um nivel so: objeto junta com objeto, o resto f troca"""
