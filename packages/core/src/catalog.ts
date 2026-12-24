@@ -3,7 +3,7 @@
 // "hidrata" (nome, imagem, mídia). Os IDs são os do free-exercise-db e NÃO mudam (o Worker, o MCP e o D1 usam).
 
 
-import { CARDIO_INFO, INFO } from "./catalog-info.ts";
+import { CABECA, CARDIO_INFO, INFO } from "./catalog-info.ts";
 import { EFICIENCIA_POP } from "./catalog-eficiencia.ts";
 import type { Eficiencia, Popularidade } from "./catalog-eficiencia.ts";
 
@@ -167,7 +167,11 @@ export const EQUIPMENT_BY_ID: Record<string, Equipment> = Object.fromEntries(EQU
 export interface ExerciseInfo {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[];
   aliases?: string[];
+  /** #677 cabeça do músculo (`m`) que o exercício enfatiza; só onde faz sentido. Não entra no volume nem nas prioridades.
+   *  docs/09-base-cientifica.md#ênfase-por-cabeça */
+  cabeca?: Cabeca;
 }
+export type Cabeca = "longa" | "curta" | "lateral" | "medial";
 /** Metadado legado (#460): as imagens não são mais servidas; fonte nova CC BY-SA em docs/pesquisa/animacao-exercicio.md §8. */
 export type ImageIdx = 0 | 1;
 
@@ -363,11 +367,22 @@ const RAW: Exercise[] = [
   X("Side_Lying_Hip_Abduction", "Abdução de quadril deitado de lado", "gluteo", [], "corpo", [12, 20], 60, 1, { quadril: 1 }, { inc: 0, prehab: ["quadril"], reserva: true }),
   X("Single_Leg_Bodyweight_Calf_Raise", "Panturrilha em pé em uma perna", "pant", [], "corpo", [10, 20], 60, 1, { tornozelo: 2 }, { inc: 0, reserva: true }),
   X("Bodyweight_Calf_Raise", "Panturrilha em pé sem peso", "pant", [], "corpo", [15, 30], 45, 1, { tornozelo: 1 }, { inc: 0, reserva: true }),
+  // ---- #677 abdômen e oblíquos (no fim: não mudam a preferência acima). docs/09-base-cientifica.md#abdômen
+  X("Air_Bike", "Abdominal bicicleta", "core", [], "corpo", [12, 20], 45, 1, { lombar: 1, cervical: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Flat_Bench_Lying_Leg_Raise", "Elevação de pernas deitado", "core", [], "corpo", [10, 15], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Knee_Hip_Raise_On_Parallel_Bars", "Elevação de joelhos nas paralelas", "core", ["paralela"], "corpo", [8, 15], 60, 1, { ombro: 1, lombar: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Sit-Up", "Abdominal completo", "core", [], "corpo", [10, 20], 45, 1, { lombar: 2, cervical: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Jackknife_Sit-Up", "Abdominal canivete", "core", [], "corpo", [8, 15], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Cross-Body_Crunch", "Abdominal cruzado", "core", [], "corpo", [10, 20], 45, 1, { lombar: 1, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Oblique_Crunches_-_On_The_Floor", "Abdominal oblíquo no chão", "core", [], "corpo", [10, 20], 45, 1, { lombar: 1, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Decline_Crunch", "Abdominal declinado", "core", ["bancodecl"], "corpo", [10, 20], 45, 1, { lombar: 2, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Russian_Twist", "Giro russo", "core", [], "corpo", [12, 24], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Pallof_Press", "Pallof press (antirrotação)", "core", ["polia"], "cabo", [10, 15], 60, 1, { lombar: 1 }, { planOff: true }),
 ];
 /** Catálogo completo: dados do exercício + texto didático e músculos (catalog-info.ts). Imagens 0 (início) e 1 (fim). */
 export const EXERCISES: Exercise[] = RAW.map((e) => {
   const ep = EFICIENCIA_POP[e.id];
-  return { ...e, ...INFO[e.id], ...(ep ? { eficiencia: ep[0], popularidade: ep[1] } : {}) };
+  return { ...e, ...INFO[e.id], ...(CABECA[e.id] ? { cabeca: CABECA[e.id] } : {}), ...(ep ? { eficiencia: ep[0], popularidade: ep[1] } : {}) };
 });
 export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
 

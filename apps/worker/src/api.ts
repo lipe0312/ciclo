@@ -22,6 +22,8 @@ import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerAparencia } from "./aparencia.ts";
+import { registerMidiaCatalogo } from "./midia-catalogo.ts";
+import { servirDoR2 } from "./midia-r2.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
@@ -667,6 +669,8 @@ registerHome(on);
 registerEvolucao(on);
 // #397 Preferência de aparência por conta (tema, modo, vidro, gráficos): ver aparencia.ts
 registerAparencia(on);
+// #678 Clipes do catálogo, iguais para todas as contas (ADR-0023): ver midia-catalogo.ts
+registerMidiaCatalogo(on);
 // #377 Medição de uso (contagem agregada sem id; detalhado só com opt-in): ver uso.ts
 registerUso(on);
 // Claude no app (#30): status da fila e memória do Claude: ver mcp-chat.ts
@@ -777,19 +781,7 @@ on("GET", "/api/media/:id", async (req, env, p, u) => {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const row = await env.DB.prepare("SELECT r2_key, mime, bytes FROM media WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL").bind(p.id, u.id).first<{ r2_key: string; mime: string; bytes: number }>();
   if (!row) throw new HttpError(404, "não encontrado");
-  const base = { "Content-Type": row.mime, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes", "Content-Security-Policy": "default-src 'none'; media-src 'self'; img-src 'self'; sandbox" };
-  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") ?? "");
-  if (m && (m[1] || m[2]) && row.bytes > 0) {
-    let start = m[1] ? Number(m[1]) : Math.max(0, row.bytes - Number(m[2])), end = m[1] && m[2] ? Number(m[2]) : row.bytes - 1;
-    end = Math.min(end, row.bytes - 1);
-    if (start > end || start >= row.bytes) return new Response(null, { status: 416, headers: { ...base, "Content-Range": `bytes */${row.bytes}` } });
-    const part = await env.MEDIA.get(row.r2_key, { range: { offset: start, length: end - start + 1 } });
-    if (!part) throw new HttpError(404, "não encontrado");
-    return new Response(part.body, { status: 206, headers: { ...base, "Content-Range": `bytes ${start}-${end}/${row.bytes}`, "Content-Length": String(end - start + 1) } });
-  }
-  const obj = await env.MEDIA.get(row.r2_key);
-  if (!obj) throw new HttpError(404, "não encontrado");
-  return new Response(obj.body, { headers: base });
+  return servirDoR2(req, env.MEDIA, row, { "Cache-Control": "private, max-age=3600" });
 });
 
 /** Assinaturas "MÉTODO /caminho" de todas as rotas (o teste de isolamento confere que cobre todas). */
