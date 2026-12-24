@@ -1,0 +1,8 @@
+{
+  "molde": "rosca_punho",
+  "porcoes": ["antebraco_frente"],
+  "adaptacao": "A fonte não dá graus: o punho vai de 55° estendido a 55° flexionado, sem a barra rolar para os dedos. A altura do banco (40 cm), o tronco e o ângulo dos cotovelos são estimativa.",
+  "fontes": [
+    {"titulo": "Barbell Palms Up Wrist Curl Over A Bench (1RM.fit)", "url": "https://1rm.fit/exercises/barbell_palms_up_wrist_curl_over_a_bench", "leitura": "página inteira, por resumo automático", "usado_para": "ajoelhado atrás do banco, palmas para cima na largura dos ombros, antebraços no banco, punhos pouco além da borda, só o punho se mexe, 2 s na descida"}
+  ]
+}

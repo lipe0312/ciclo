@@ -56,11 +56,15 @@ def barra(s, P, op):
         o.cx([0, y + .10, 2.05], I, [.66, .02, .02], "estrutura")
     return o
 def banco(s, P, op):
-    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
+    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. atravessado: y = banco reto de lado a lado, na frente do corpo. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
     o = Pecas(); hb = op.get("altura") or s.m.get("assento_altura", .45)
     if "encosto" in op:
         c = o.tronco(s, op["encosto"], op.get("comp", .38), op.get("sobe", .28)); r0 = s.P0["raiz"]; o.poste(c[0], c[1], c[2] - .02)
         if op.get("assento", 1): o.cx([0, r0[1] - .10, hb - .035], I, [.16, .19, .035], "estofado", apoio=1); o.cx([0, (r0[1] - .10 + c[1]) / 2, hb - .09], I, [.03, abs(c[1] - r0[1] + .10) / 2 + .1, .02], "estrutura"); o.poste(0, r0[1] - .18, hb - .07)
+        return o
+    if "atravessado" in op:
+        y = op["atravessado"]; o.cx([0, y, hb - .035], I, [.45, .145, .035], "estofado", apoio=1); o.cx([0, y, hb - .09], I, [.39, .035, .020], "estrutura")
+        for x in (-.31, .31): o.cx([x, y, (hb - .10) / 2], I, [.03, .03, (hb - .10) / 2], "estrutura"); o.cx([x, y, .018], I, [.03, .21, .018], "estrutura")
         return o
     y0, y1 = op.get("y") or (-.10, s.P0["Hn"]["head"][1] + .20); yc = (y1 + y0) / 2; m = (y1 - y0) / 2
     o.cx([0, yc, hb - .035], I, [.145, m, .035], "estofado", apoio=1); o.cx([0, yc, hb - .09], I, [.035, m - .06, .020], "estrutura")

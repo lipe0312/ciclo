@@ -11,7 +11,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const ficha = (id) => le("fichas", `${id}.json`);
 // porção do catálogo ("ombro_lat") ou cabeça de um músculo ("biceps_curta")
 const base = (p) => (SUB_MUSCLES[p] ? p : p.split("_")[0]);
-const nome = (p) => SUB_MUSCLES[p]?.nm ?? `${MUSCLES[base(p)].nm} · cabeça ${p.split("_")[1]}`;
+const LADO = { antebraco_frente: "parte da frente", antebraco_tras: "parte de trás" }; // regiões que são um lado, não uma cabeça
+const nome = (p) => SUB_MUSCLES[p]?.nm ?? `${MUSCLES[base(p)].nm} · ${LADO[p] ?? `cabeça ${p.split("_")[1]}`}`;
 const itens = (l) => l.map((x) => `<li>${esc(x)}</li>`).join("");
 
 function cartao(id) {
@@ -32,7 +33,7 @@ function cartao(id) {
 const ids = readdirSync(join(aqui, ".saida/clipes")).filter((i) => existsSync(join(aqui, ".saida/clipes", i, "medidas.json")) && existsSync(join(aqui, "fichas", `${i}.json`)));
 const grupos = Object.entries(Object.groupBy(ids, (id) => porcoes(id, ficha(id))[0]))
   .sort(([a], [b]) => SUB_MUSCLE_IDS.indexOf(base(a)) - SUB_MUSCLE_IDS.indexOf(base(b)) || a.localeCompare(b));
-const titulo = (p) => nome(p) + (grupos.some(([q]) => q !== p && base(q) === p) ? " · sem cabeça em destaque" : "");
+const titulo = (p) => nome(p) + (grupos.some(([q]) => q !== p && base(q) === p) ? (p === "antebraco" ? " · inteiro" : " · sem cabeça em destaque") : "");
 const indice = grupos.map(([p, l]) => `<li><a href="#p-${p}">${esc(titulo(p))} <b>${l.length}</b></a></li>`).join("");
 const secoes = grupos.map(([p, l]) => `<section id="p-${p}"><h2>${esc(titulo(p))}</h2><p class="nota">${l.length} exercício${l.length > 1 ? "s" : ""}</p><div class="lista">${l.map(cartao).join("")}</div></section>`).join("");
 const botao = (v, nome) => `<button type="button" data-ver-btn="${v}">${nome}</button>`;

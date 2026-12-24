@@ -84,4 +84,14 @@ def ponte(s, q):
         D = s.dist(x["joelho"]); pe["tor"] = pe["tor"] * [1, 0, 1] + Y * (Q[1] - np.sign((Rb @ Z)[1]) * np.sqrt(D*D - (pe["tor"][2] - Q[2])**2 - (w - Q[0])**2)); s.cache["pe"] = pe
     return raiz_(q), s.cache["pe"], coxa(s, q)[0] @ FR + (0 if "calcanhar" in m else .5) * FR
 
-BASES = {f.__name__: f for f in (em_pe, supino, sentado, remada, leg_press, panturrilha, prancha, pendurado, ajoelhado, ponte)}
+def andar(s, q):
+    """passos no lugar, um ciclo por u: o pe apoiado vai para tras em velocidade constante e volta pelo ar. montagem: passo (comprimento), pe_alto, fase (0.5 no outro lado)
+    A bacia e a mesma para os dois lados: mais alta com um pe embaixo dela, mais baixa com os pes afastados."""
+    c = s.c; w, fre = pes(s); a = s.m["passo"] / 2; p = (q["u"] + s.m.get("fase", 0)) % 1; x = 2 * p % 1; o = coxa(s, q)[1]
+    if p < .5: y, z = a * (2 * x - 1), 0.
+    else: y, z = a * (1 - 6 * x*x + 4 * x**3) + 2 * a * (2 * x**3 - 3 * x*x + x), s.m["pe_alto"] * np.sin(np.pi * x)**2
+    perna = s.dist(6); alta, baixa = c.tor[2] + perna, c.tor[2] + np.sqrt(perna**2 - a**2)
+    Q = np.array([o[0], .03, baixa + (alta - baixa) * (1 - np.cos(4 * np.pi * q["u"])) / 2])
+    return Q - o, dict(tor=np.array([w, .03 + y, c.tor[2] + z]), frente=fre, cima=Z), fre
+
+BASES = {f.__name__: f for f in (andar, em_pe, supino, sentado, remada, leg_press, panturrilha, prancha, pendurado, ajoelhado, ponte)}

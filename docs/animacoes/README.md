@@ -45,8 +45,9 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
 - `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes.
 - `montagem.joelhos_no_chao: true`: na `prancha`, o corpo gira nos joelhos em vez da ponta dos pés (flexão de joelhos).
+- `"constante": true` numa fase: velocidade igual do começo ao fim, sem acelerar nem frear. É para o movimento em ciclo (os passos), que não pode parar na emenda.
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
-- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `braco` (do ombro ao cotovelo), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `braco` (do ombro ao cotovelo), `antebraco` (do cotovelo ao punho), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
@@ -67,13 +68,14 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 
 | Base | Serve para | Exercícios |
 |---|---|---|
-| `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé | 54 |
+| `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé | 53 |
 | `sentado` | sentado, reclinado, deitado no chão, de bruços e de lado (`rola`) | 41 |
 | `supino` | deitado no banco | 7 |
 | `pendurado` | mãos presas e corpo que sobe: barra fixa, paralelas, mergulho | 7 |
 | `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
 | `panturrilha` | ponta do pé no degrau | 5 |
 | `ajoelhado` | joelho no chão ou no banco | 3 |
+| `andar` | passos no lugar, um ciclo por movimento (`passo`, `pe_alto`; o outro lado leva `fase` 0.5) | 1 |
 | `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`) / remada baixa / leg press | 3 / 2 / 1 |
 
 Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
@@ -84,7 +86,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
 | `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo | 26 |
-| `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
+| `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
 | `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão; a mão anda no arco dele | 16 |
@@ -114,6 +116,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
 | `extensao_acima` | `Standing_Dumbbell_Triceps_Extension` | `extensao_deitado` | `Lying_Dumbbell_Tricep_Extension` |
 | `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
+| `rosca_punho` | `Palms-Up_Barbell_Wrist_Curl_Over_A_Bench` | `caminhada` | `Farmers_Walk` |
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 
