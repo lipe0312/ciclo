@@ -146,3 +146,132 @@ test("nenhuma escolha aceita antebraço como foco, prioridade ou adiantar; o que
   assert.equal(lista.length, 4);
   assert.ok(!(await k.tool("ciclo_catalogo", { muscle: "biceps", limite: 60 })).itens.some((e: { id: string }) => lista.some((x) => x.id === e.id)), "saíram do bíceps");
 });
+
+// ---------- dia de treino só com punho, com a semana já salva ----------
+type Conta = Awaited<ReturnType<typeof conta>>;
+/** Conta com a semana salva na segunda; `passos` acontece nesse dia, relendo a semana quando quiser; devolve a semana vista na segunda e na terça. */
+async function segunda(t: TestContext, passos: (k: Conta, plano: Serie[]) => Promise<unknown>) {
+  const k = await conta(t);
+  k.hora(SEG);
+  const w0 = await k.semana(SEG), plano = w0.days[0].plan.items.map((i: any): Serie => [i.exerciseId, i.sets, { kg: 20, reps: 10 }]);
+  assert.equal(w0.days[0].kind, "treino");
+  await passos(k, plano);
+  const hoje = await k.semana(SEG);
+  k.hora(TER, "08");
+  return { w0, hoje, amanha: await k.semana(TER) };
+}
+const falta = (k: Conta) => k.c("POST", `/api/week/day/${SEG}`, { action: "falta", today: SEG, resposta: "nao_fui" });
+const itens = (w: any) => w.days[0].plan?.items.map((i: any) => [i.exerciseId, i.sets]);
+
+test("só punho num dia planejado, semana salva: o resto é o de quem faltou; com o treino completo, nada se move", async (t) => {
+  const faltou = await segunda(t, falta);
+  const punhoSo = await segunda(t, async (k) => { await k.abrir(SEG, 1, [punho(4)]); await k.fechar(1, 12); });
+  const completo = await segunda(t, async (k, plano) => { await k.abrir(SEG, 1, plano); await k.fechar(1, 60); });
+  const misto = await segunda(t, async (k, plano) => { await k.abrir(SEG, 1, [...plano, punho(4)]); await k.fechar(1, 70); });
+  assert.ok(biceps(faltou.hoje, SEG) > biceps(completo.hoje, SEG), "controle: faltar devolve bíceps ao resto da semana");
+  for (const q of ["hoje", "amanha"] as const) {
+    assert.deepEqual(treinos(punhoSo[q], SEG), treinos(faltou[q], SEG), q);
+    assert.deepEqual(treinos(completo[q], SEG), treinos(completo.w0, SEG), q);
+    assert.deepEqual(treinos(misto[q], SEG), treinos(completo[q], SEG), q);
+  }
+  assert.equal(punhoSo.hoje.days[0].status, "feito", "o dia conta como treinado");
+  assert.equal(misto.hoje.version, completo.hoje.version, "punho junto do treino não cria versão");
+});
+
+test("só punho registrado pelo Chat: hoje espera a sessão acabar; o de ontem já reorganiza", async (t) => {
+  const registrar = (k: Conta) => k.tool("ciclo_treino_registrar", { date: SEG, exercicioId: PUNHO, series: [{ kg: 10, reps: 15 }] });
+  const faltou = await segunda(t, falta);
+  let nota = "";
+  const noDia = await segunda(t, async (k) => { nota = JSON.stringify(await registrar(k)); });
+  assert.deepEqual(treinos(noDia.hoje, SEG), treinos(noDia.w0, SEG));
+  assert.deepEqual(treinos(noDia.amanha, SEG), treinos(faltou.amanha, SEG));
+  assert.match(nota, /não tira série de outro músculo.*volta para o resto da semana/);
+  const k = await conta(t);
+  k.hora(SEG); await k.semana(SEG);
+  k.hora(TER, "08"); await registrar(k);
+  assert.deepEqual(treinos(await k.semana(TER), SEG), treinos(faltou.amanha, SEG), "sessão aberta agora para um dia que já passou não segura a semana");
+});
+
+test("punho antes do treino, com a sessão aberta: a semana não é remontada e o treino de hoje não troca", async (t) => {
+  const r = await segunda(t, async (k, plano) => {
+    const w0 = await k.semana(SEG);
+    await k.abrir(SEG, 1, [punho(4)]);
+    const w = await k.semana(SEG);
+    assert.equal(w.version, w0.version, "nenhuma versão nova");
+    assert.deepEqual(itens(w), itens(w0));
+    assert.deepEqual(treinos(w, SEG), treinos(w0, SEG));
+    for (const [exerciseId, n, serie] of plano) for (let setNo = 1; setNo <= n; setNo++) await k.c("POST", `/api/sessions/${SID(1)}/sets`, { exerciseId, setNo, ...serie });
+    await k.fechar(1, 60);
+  });
+  assert.equal(r.amanha.version, r.w0.version);
+  assert.deepEqual(treinos(r.amanha, SEG), treinos(r.w0, SEG));
+});
+
+test("punho terminado e depois o treino completo no mesmo dia: o bíceps do resto volta ao de quem treinou, e o treino de hoje não troca", async (t) => {
+  const completo = await segunda(t, async (k, plano) => { await k.abrir(SEG, 1, plano); await k.fechar(1, 60); });
+  const dois = await segunda(t, async (k, plano) => {
+    await k.abrir(SEG, 1, [punho(4)]); await k.fechar(1, 12);
+    const so = await k.semana(SEG);
+    assert.ok(biceps(so, SEG) > biceps(completo.hoje, SEG));
+    await k.abrir(SEG, 2, plano); await k.fechar(2, 60);
+  });
+  assert.equal(biceps(dois.hoje, SEG), biceps(completo.hoje, SEG));
+  assert.deepEqual(itens(dois.hoje), itens(dois.w0));
+  assert.deepEqual(treinos(dois.amanha, SEG), treinos(dois.hoje, SEG), "estável no dia seguinte");
+});
+
+test("desfazer o punho devolve a semana de antes", async (t) => {
+  const r = await segunda(t, async (k) => {
+    const w0 = await k.semana(SEG);
+    await k.abrir(SEG, 1, [punho(4)]); await k.fechar(1, 12);
+    assert.ok(biceps(await k.semana(SEG), SEG) > biceps(w0, SEG), "controle: o punho tinha reorganizado");
+    const p = await k.tool("ciclo_treino_corrigir", { date: SEG, descartarSessao: SID(1) });
+    await k.tool("ciclo_treino_corrigir", { confirmar: p.token });
+    assert.deepEqual(k.gravadas(), []);
+  });
+  assert.deepEqual(treinos(r.hoje, SEG), treinos(r.w0, SEG));
+  assert.equal(r.hoje.days[0].status, "hoje");
+});
+
+test("folga com punho já na versão guardada: o bíceps feito depois, no mesmo dia, ainda reorganiza a semana", async (t) => {
+  const k = await conta(t);
+  k.hora(SEG); await k.semana(SEG);
+  await k.abrir(QUA, 1, [punho(3)]); // sem terminar: não há presença, só as séries dizem o que houve
+  await k.c("POST", "/api/week/regenerate", { date: QUA, apply: true });
+  const antes = await k.semana(QUA);
+  await k.c("POST", `/api/sessions/${SID(1)}/sets`, { exerciseId: "Incline_Dumbbell_Curl", setNo: 1, kg: 10, reps: 10 });
+  const depois = await k.semana(QUA);
+  assert.equal(depois.version, antes.version + 1);
+  assert.equal(k.env.DB.raw.prepare("SELECT source FROM week_plan ORDER BY version DESC LIMIT 1").get().source, "extra");
+});
+
+test("duração média: três treinos de 60 min com três sessões só de punho nos mesmos dias seguem dando 60", async (t) => {
+  const k = await conta(t);
+  const dias = ["2026-11-09", "2026-11-10", "2026-11-12"];
+  for (const [i, d] of dias.entries()) {
+    await k.abrir(d, i * 2 + 1, [supino()]); await k.fechar(i * 2 + 1, 60);
+    await k.abrir(d, i * 2 + 2, [punho(3)]); await k.fechar(i * 2 + 2, 12);
+  }
+  k.hora(SEG); await k.semana(SEG);
+  const g = await k.c("POST", `/api/week/day/${QUI}`, { action: "outro", today: SEG, opts: {} });
+  assert.match(JSON.stringify(g.etapas), /60 min em média/);
+});
+
+test("foco e adiantar com antebraço: o Worker recusa, e o Chat nem oferece", async (t) => {
+  const k = await conta(t);
+  k.hora(SEG); await k.semana(SEG);
+  const acao = (body: unknown) => call(k.env, "POST", `/api/week/day/${QUI}`, { user: "ana", body });
+  const foco = (m: string) => acao({ action: "gerar", today: SEG, opts: { focus: [m] } }), adiantar = (m: string) => acao({ action: "outro", today: SEG, opts: { adiantar: m } });
+  const f = await foco("antebraco"), a = await adiantar("antebraco");
+  assert.deepEqual([f.status, a.status], [400, 400]);
+  assert.match(a.text, /adiantar: músculo inválido/);
+  assert.deepEqual([(await foco("biceps")).status, (await adiantar("biceps")).status], [200, 200], "controle");
+  const token = (await k.c("POST", "/api/account/tokens", { label: "lista" })).token as string;
+  const tools = (await call(k.env, "POST", "/mcp", { bearer: token, body: { jsonrpc: "2.0", id: 1, method: "tools/list" } })).data.result.tools as { name: string; inputSchema: { properties: any } }[];
+  const props = (n: string) => tools.find((x) => x.name === n)!.inputSchema.properties;
+  for (const e of [props("ciclo_planejar_dia").focus.items.enum, props("ciclo_semana_gerar").foco.items.enum]) assert.ok(e.includes("biceps") && !e.includes("antebraco"), String(e));
+  assert.ok(props("ciclo_catalogo").muscle.enum.includes("antebraco"), "a busca do catálogo acha os exercícios");
+  const dia = (m: string) => mcp(k.env, token, "ciclo_planejar_dia", { date: QUI, daysLeft: 2, minutes: 45, focus: [m] });
+  assert.match((await dia("antebraco")).text, /focus\[0\]: deve ser/);
+  assert.ok(!(await dia("biceps")).data.result.isError, "controle");
+});

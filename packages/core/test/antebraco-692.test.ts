@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, SUB_MUSCLES, adjustVolume, comMeta, contexto, creditoMusculos,
-  creditoSubpartes, deloadTargets, doPlano, faixasSemana, gerarTreinoProfundo, historicoGeracao, metaGuardada, musculosComVolume, musculosDoPump, normalizeProfile, planDay, planWeek,
+  creditoSubpartes, deloadTargets, doPlano, faixasSemana, gerarTreinoProfundo, historicoGeracao, metaGuardada, musculosComVolume, musculosDoPump, normalizeProfile, painBlocks, REGION_BY_ID, planDay, planWeek,
   pumpResumo, resumoHistorico, semanaComGerador, soForaDoPlano, stalledCount, trocasDoDia, validarExercicioPersonalizado, validateItems, validateProfilePatch,
   weekDates, weekProgression, weekView, weeklyTargets,
 } from "../src/index.ts";
@@ -144,7 +144,7 @@ test("semana seguinte: punho estagnado, com pump baixo ou feito 1× não muda al
 
 test("histórico do gerador: dia só de punho é dia treinado, mas não encurta a duração nem esconde a pausa", () => {
   const HOJE = "2026-11-20", serie = (date: string, muscle: string, exercise_id: string) => ({ date, exercise_id, muscle, kg: 20, reps: 10 });
-  const longo = (date: string, min: number) => { const t = Date.parse(`${date}T10:00:00Z`); return { date, started_at: t, finished_at: t + min * 60e3, closed_by: null }; };
+  const longo = (date: string, min: number, so_fora = 0) => { const t = Date.parse(`${date}T10:00:00Z`); return { date, started_at: t, finished_at: t + min * 60e3, closed_by: null, so_fora }; };
   const h = historicoGeracao({ series: [serie("2026-11-18", "antebraco", PUNHO)], sessoes: [longo("2026-11-18", 15)] }, HOJE);
   assert.equal(h.treinos7d, 1, "conta como dia treinado");
   assert.equal(h.ultimoTreino, "2026-11-18");
@@ -154,9 +154,9 @@ test("histórico do gerador: dia só de punho é dia treinado, mas não encurta 
   const antes = [serie("2026-11-02", "peito", "Barbell_Bench_Press_-_Medium_Grip")];
   assert.deepEqual([historicoGeracao({ series: antes }, HOJE).pausa, historicoGeracao({ series: [...antes, serie("2026-11-19", "antebraco", PUNHO)] }, HOJE).pausa], [true, true]);
   assert.equal(historicoGeracao({ series: [...antes, serie("2026-11-19", "peito", "Barbell_Bench_Press_-_Medium_Grip")] }, HOJE).pausa, false, "controle");
-  const cheias = ["2026-11-09", "2026-11-11", "2026-11-13"], punhos = ["2026-11-14", "2026-11-15", "2026-11-16"];
+  const cheias = ["2026-11-09", "2026-11-11", "2026-11-13"], punhos = ["2026-11-09", "2026-11-11", "2026-11-16"]; // dois no mesmo dia de um treino: conta a sessão, não a data
   const series = [...cheias.map((d) => serie(d, "peito", "Barbell_Bench_Press_-_Medium_Grip"))], sessoes = cheias.map((d) => longo(d, 60));
-  const so = historicoGeracao({ series, sessoes }, HOJE), mais = historicoGeracao({ series: [...series, ...punhos.map((d) => serie(d, "antebraco", PUNHO))], sessoes: [...sessoes, ...punhos.map((d) => longo(d, 12))] }, HOJE);
+  const so = historicoGeracao({ series, sessoes }, HOJE), mais = historicoGeracao({ series: [...series, ...punhos.map((d) => serie(d, "antebraco", PUNHO))], sessoes: [...sessoes, ...punhos.map((d) => longo(d, 12, 1))] }, HOJE);
   assert.deepEqual([mais.duracaoMin, mais.sessoesValidas], [so.duracaoMin, so.sessoesValidas]);
   assert.equal(so.duracaoMin, 60);
 });
@@ -188,11 +188,13 @@ test("muitas séries numa sessão: o aviso vale para o antebraço", () => {
   assert.ok(!validateItems(it(10), base as never).some((i) => i.code === "volume_sessao"));
 });
 
-test("terminar: treino só de punho não pergunta o pump do bíceps; treino misto pergunta tudo", () => {
+test("terminar: treino só de punho não pergunta o pump do bíceps; treino misto pergunta o que tem série", () => {
   const itens = [{ muscle: "biceps" as const }, { muscle: "antebraco" as const }, { muscle: "biceps" as const }];
   assert.deepEqual(musculosDoPump(itens, { antebraco: 3 }), ["antebraco"]);
   assert.deepEqual(musculosDoPump([{ muscle: "biceps" }], { antebraco: 3 }), ["antebraco"], "punho fora do treino planejado");
   assert.deepEqual(musculosDoPump(itens, { antebraco: 3, biceps: 1 }), ["biceps", "antebraco"]);
+  assert.deepEqual(musculosDoPump([...itens, { muscle: "peito" }], { antebraco: 3, peito: 4 }), ["peito", "antebraco"], "bíceps planejado e não feito fica fora");
+  assert.deepEqual(musculosDoPump([...itens, { muscle: "peito" }], { peito: 4 }), ["biceps", "antebraco", "peito"], "sem punho, pergunta como antes");
   assert.deepEqual(musculosDoPump(itens, {}), ["biceps", "antebraco"], "sem série marcada, pergunta como antes");
   const r = pumpResumo([{ pump: { antebraco: 0, ombro: 0 } }]);
   assert.deepEqual([r.porMusculo.antebraco, r.baixo], ["muito fraco ×1", ["ombro"]], "aparece, mas não pede mais série");
@@ -245,4 +247,20 @@ test("exercício criado pela pessoa: antebraço ainda não é opção (a tabela 
   const novo = (musculo: string) => validarExercicioPersonalizado({ nome: "Punho fictício", musculo, aparelho: null, descricao: "Descrição fictícia" });
   assert.equal(novo("biceps").ok, true, "controle");
   assert.equal(novo("antebraco").ok, false);
+});
+
+test("treino só de punho não gera cobrança de tríceps; o mesmo treino com bíceps gera, como antes", () => {
+  const it = (id: string) => { const e = EXERCISE_BY_ID[id]; return { exerciseId: id, nm: e.nm, muscle: e.m, sets: 3, reps: e.r, rest: e.rest, alts: [], kind: e.kind }; };
+  const base = { minutes: 60, pains: [], priorities: ["triceps"], targets: { triceps: 8 }, done: {}, freq: {}, daysLeft: 1, equipment: EXERCISES.flatMap((e) => e.eq) };
+  const avisa = (id: string) => validateItems([it(id)] as never, base as never).some((i) => i.msg.startsWith("Tríceps"));
+  assert.deepEqual([avisa(PUNHO), avisa("Incline_Dumbbell_Curl")], [false, true]);
+});
+
+test("dor no antebraço tira os exercícios de antebraço; a do bíceps, não", () => {
+  const e = EXERCISE_BY_ID[PUNHO], dor = (region: string, intensity: number) => [{ region, intensity }] as never;
+  for (const lado of ["e", "d"]) assert.equal(REGION_BY_ID[`antebraco-${lado}`].musculo, "antebraco");
+  // caminhada: pouca carga no punho (1), então só o músculo da região explica o bloqueio com intensidade 2
+  const c = EXERCISE_BY_ID.Farmers_Walk;
+  assert.deepEqual([painBlocks(e, dor("antebraco-e", 2)), painBlocks(c, dor("antebraco-e", 2))], [true, true]);
+  assert.equal(painBlocks(c, dor("biceps-e", 2)), false);
 });

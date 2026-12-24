@@ -18,7 +18,7 @@ Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] 
 
 const WEB = join(import.meta.dirname, "..");
 const EXPORTS = `export { default as Musculos } from "./src/screens/evolucao/musculo.tsx"; export { Volume } from "./src/screens/semana/volume.tsx";
-export { openFinish } from "./src/screens/treino/folhas.tsx"; export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
+export { Hero, SeriesSemana } from "./src/screens/hoje/topo.tsx"; export { adotarSemana } from "./src/screens/semana/estado.ts"; export { openFinish } from "./src/screens/treino/folhas.tsx"; export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
 export { evolucao, janelaEvolucao } from "@ciclo/core/evolucao"; export { REGRAS_MEDIAS_PADRAO } from "@ciclo/core/comida-medias";
 export { S, C, today } from "./src/lib/store/index.ts"; export { lastGroup } from "./src/lib/store/regras.ts"; export { h, render } from "preact";`;
 let M: any;
@@ -75,8 +75,8 @@ test("mapa da Evolução: antebraço treinado é pintado e a legenda explica; se
 
 test("Terminar: treino só de punho pergunta só o antebraço; com bíceps feito, pergunta os dois", async () => {
   const item = (exerciseId: string) => { const e = M.C.EXERCISE_BY_ID[exerciseId]; return { exerciseId, nm: e.nm, muscle: e.m, kind: e.kind, sets: 3, reps: e.r, rest: e.rest, alts: [] }; };
-  const tela = async (feitos: string[]) => {
-    const itens = [item("Incline_Dumbbell_Curl"), item(PUNHO)];
+  const tela = async (feitos: string[], plano = ["Incline_Dumbbell_Curl", PUNHO]) => {
+    const itens = plano.map(item);
     M.S.session = { id: "x", date: M.today, startedAt: Date.now(), finishedAt: null, skipped: {}, plan: { name: "Treino", groups: ["sup"], items: itens }, logs: Object.fromEntries(feitos.map((id) => [id, [{ kg: 10, reps: 12, done: true }]])) };
     M.S.ui.fb = null;
     M.setSheetRerender(() => {});
@@ -87,6 +87,11 @@ test("Terminar: treino só de punho pergunta só o antebraço; com bíceps feito
   };
   assert.deepEqual(await tela([PUNHO]), ["Antebraço"]);
   assert.deepEqual(await tela(["Incline_Dumbbell_Curl", PUNHO]), ["Bíceps", "Antebraço"]);
+  // punho registrado pelo Chat numa sessão cujo plano só tem rosca e supino: o que chega do servidor está em logs, não no plano
+  const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", plano = ["Incline_Dumbbell_Curl", SUPINO];
+  assert.deepEqual(await tela([PUNHO], plano), ["Antebraço"]);
+  assert.deepEqual(await tela([PUNHO, SUPINO], plano), ["Peito", "Antebraço"], "o bíceps planejado e não feito fica de fora");
+  assert.deepEqual(await tela([SUPINO], plano), ["Bíceps", "Peito"], "sem punho, pergunta como antes");
 });
 
 test("grupo do dia no app: a sessão só de punho é pulada", () => {
@@ -101,4 +106,40 @@ test("nenhuma lista de escolha ou contagem do app usa todos os músculos registr
   for (const f of ["perfil/index.tsx", "treino/gerar.tsx", "semana/index.tsx", "semana/volume.tsx", "semana/demo.ts", "claude/caixa.tsx"])
     assert.ok(!readFileSync(join(WEB, "src/screens", f), "utf8").includes("MUSCLE_IDS"), f);
   assert.ok(readFileSync(join(WEB, "src/screens/treino/biblioteca.tsx"), "utf8").includes("MUSCLE_IDS"));
+});
+
+/** Semana montada pelo core para hoje, com `sets` já feitos; `folgaHoje` escolhe os dias de treino em volta. */
+const semanaDeHoje = (sets: Record<string, number>, folgaHoje: boolean) => {
+  const { C } = M, hoje = M.today as string, dows = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"], i = C.weekDates(C.mondayOf(hoje)).indexOf(hoje);
+  const profile = { daysUsual: dows.filter((_, k) => (folgaHoje ? k !== i : true) && (k - i) % 2 === (folgaHoje ? k > i ? 1 : -1 : 0)), daysTarget: 4, minutes: 60, priorities: ["biceps"], dayGym: {}, gyms: [{ id: "a1", equipment: C.EQUIPMENT.map((e: any) => e.id) }] };
+  const targets = C.weeklyTargets(1, ["biceps"]);
+  const inp = (feito: Record<string, number>) => ({ weekStart: C.mondayOf(hoje), today: hoje, sets: Object.keys(feito).length ? { [hoje]: feito } : {}, attendance: Object.keys(feito).length ? { [hoje]: "fui" } : {}, profile, targets });
+  const plan = C.planWeek(inp({}));
+  return { ...C.weekView(inp(sets), plan), version: 1, versions: [], progression: { changes: [], deload: { on: false, reason: null } } };
+};
+/** O texto do Hoje (topo e "Séries da semana") com estas séries feitas hoje e quatro semanas de histórico. */
+async function hojeCom(done: Record<string, number>, folgaHoje: boolean) {
+  const antes = M.S.week.done, s = semanaDeHoje(done, folgaHoje);
+  M.adotarSemana(s); M.S.week.done = done;
+  const view = { series: { volume: { peito: [10, 10, 10, 10, 0] } }, semanaPassada: null };
+  const topo = texto(await monta(M.Hero, { view })), series = texto(await monta(M.SeriesSemana, { view }));
+  M.S.week.done = antes;
+  return { topo, series, dia: s.days.find((d: any) => d.date === M.today) };
+}
+
+test("Hoje, séries da semana: com só punho feito a tela mostra a série e não manda fazer o primeiro treino", async () => {
+  assert.match((await hojeCom({}, false)).series, /Faça o primeiro treino da semana/, "controle: semana sem série");
+  const punho = (await hojeCom({ antebraco: 3 }, false)).series, peito = (await hojeCom({ peito: 2 }, false)).series;
+  assert.ok(!/primeiro treino/.test(punho), punho);
+  assert.match(punho, /Antebraço: 3 séries, sem meta/);
+  assert.match((await hojeCom({ antebraco: 1 }, false)).series, /Antebraço: 1 série, sem meta/);
+  assert.ok(!/Antebraço|primeiro treino/.test(peito), "quem não treina antebraço não lê a palavra");
+});
+
+test("Hoje, folga com só punho: diz que o treino foi feito, não 'Dia de descanso'", async () => {
+  const { topo, dia } = await hojeCom({ antebraco: 3 }, true);
+  assert.deepEqual([dia.kind, dia.status], ["folga", "extra"]);
+  assert.match(topo, /Treino feito.*Feito\. Bom descanso\./);
+  assert.ok(!/Dia de descanso|Dia livre/.test(topo), topo);
+  assert.match((await hojeCom({}, true)).topo, /Dia livre/, "controle: folga sem série");
 });

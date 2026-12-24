@@ -40,7 +40,8 @@ export const FOLGA_DURACAO = 0.1;
 export const LIMITE_LINHAS = { series: 5000, sessoes: 200, planos: 60, pulos: 500, presenca: 60 } as const;
 
 export interface SerieCrua { date: string; exercise_id: string; muscle: string; kg?: number | null; reps?: number | null; rir?: number | null; created_at?: number | null }
-export interface SessaoCrua { date: string; started_at: number | null; finished_at: number | null; closed_by: string | null }
+/** `so_fora` (#692): a sessão só tem série de músculo fora do plano (rosca de punho). */
+export interface SessaoCrua { date: string; started_at: number | null; finished_at: number | null; closed_by: string | null; so_fora?: number | boolean }
 /** day_plan com source claude ou manual; `plan` é o JSON salvo (texto ou objeto). */
 export interface PlanoCru { date: string; source: string; plan: unknown }
 export interface PresencaCrua { date: string; status: string }
@@ -132,7 +133,7 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
   }
   for (const a of (dados.presenca ?? []).slice(0, LIMITE_LINHAS.presenca)) if (naJanela(a?.date) && a.status === "fui") diasTreino.add(a.date);
 
-  // #692 dia só de antebraço é dia treinado, mas não encurta o treino que vem (duração) nem encerra a pausa dos músculos do plano
+  // #692 dia só de antebraço é dia treinado, mas não encerra a pausa dos músculos do plano (e a sessão só dele não entra na duração média, abaixo)
   const soFora = (d: string) => diasSerie.has(d) && !diasPlano.has(d);
   const duracoes: number[] = [];
   for (const s of (dados.sessoes ?? []).slice(0, LIMITE_LINHAS.sessoes)) {
@@ -143,7 +144,7 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
     diasTreino.add(s.date); // iniciou = foi
     if (s.closed_by === "auto" && dur >= MAX_SESSION_MS) continue; // esquecida aberta: o tempo não é real
     if (dur < SESSAO_MIN_MS) continue; // aberta e fechada sem treinar: não é a duração real
-    if (!soFora(s.date)) duracoes.push(Math.min(dur, MAX_SESSION_MS));
+    if (!s.so_fora) duracoes.push(Math.min(dur, MAX_SESSION_MS));
   }
 
   const base: Record<string, PesoBase> = {};

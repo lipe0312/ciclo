@@ -416,7 +416,7 @@ export async function closeStaleSessions(env: Env, uid: string | null = null, no
 export interface InboxRow { id: string; created_at: number; text: string; action: string; tier: string; status: string; response: string | null; change: unknown; cerebro?: string | null; read_at?: number | null }
 
 /** #692 A sessão `s` só tem séries de músculo fora do plano (rosca de punho)? `plano` = parâmetro ("?4") com o JSON dos músculos do plano; sempre dentro da conta da sessão. */
-const soForaSql = (plano: "?3" | "?4") => `(EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id)
+export const soForaSql = (plano: "?3" | "?4" | "?5") => `(EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id AND l.muscle IN (SELECT value FROM json_each(${plano}))))`;
 
 export async function weekState(env: Env, uid: string, anyDate: string) {

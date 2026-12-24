@@ -110,8 +110,11 @@ async function doFinish() {
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
   const plan: C.DayPlan = s.plan, f = S.ui.fb;
-  const feitos: C.Sets = {};
-  for (const it of plan.items) { const n = (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length; if (n) feitos[it.muscle] = (feitos[it.muscle] ?? 0) + n; }
+  const feitos: C.Sets = {}; // tudo o que tem série, mesmo fora do treino planejado (#692 punho registrado pelo Chat na sessão aberta)
+  for (const [id, ls] of Object.entries(s.logs as Record<string, any[]>)) {
+    const m = EXB[id]?.m ?? S.personalizados[id]?.musculo ?? plan.items.find((i) => i.exerciseId === id)?.muscle, n = ls.filter((l) => l.done).length;
+    if (m && n) feitos[m] = (feitos[m] ?? 0) + n;
+  }
   const ms = C.musculosDoPump(plan.items, feitos); // #692 treino só de punho não pergunta o pump do bíceps
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />

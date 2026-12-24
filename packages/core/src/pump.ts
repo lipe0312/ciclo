@@ -3,7 +3,6 @@
 import { MUSCLE_IDS, doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { mondayOf, weekDates } from "./checkin.ts";
-import { soForaDoPlano } from "./semana-base.ts";
 export const PUMP_NIVEIS = [
   { valor: 0, rotulo: "muito fraco" },
   { valor: 0.5, rotulo: "fraco" },
@@ -29,11 +28,11 @@ export function pumpPorMusculo(feedbacks: readonly unknown[]): Partial<Record<Mu
   return out;
 }
 
-/** #692 De quais músculos perguntar o pump ao terminar: os do treino. Quem só fez músculo fora do plano (rosca de punho) responde só por ele:
- *  o pump do bíceps que não foi treinado mudaria a semana seguinte. */
+/** #692 De quais músculos perguntar o pump ao terminar: os do treino. Se houve série de músculo fora do plano (rosca de punho, pelo app ou pelo
+ *  Chat), só os que têm série registrada: o pump do bíceps que não foi treinado mudaria a semana seguinte. */
 export function musculosDoPump(itens: readonly { muscle: MuscleId }[], feitos: Partial<Record<MuscleId, number>>): MuscleId[] {
-  const ms = [...new Set(itens.map((i) => i.muscle))];
-  return soForaDoPlano(feitos) ? MUSCLE_IDS.filter((m) => (feitos[m] ?? 0) > 0) : ms;
+  const comSerie = MUSCLE_IDS.filter((m) => (feitos[m] ?? 0) > 0);
+  return comSerie.some((m) => !doPlano(m)) ? comSerie : [...new Set(itens.map((i) => i.muscle))];
 }
 
 /** #279 Para o MCP e a revisão: por músculo, quantos treinos em cada nível, em rótulo ("fraco ×2 · normal ×1"; nunca o valor),

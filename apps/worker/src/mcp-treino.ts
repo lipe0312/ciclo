@@ -123,7 +123,7 @@ async function treinoRegistrar(a: Args, env: Env, uid: string) {
     series: series.map((s, i) => `${ini + i + 1}: ${fmtSerie({ kg: s.kg ?? 0, reps: s.reps ?? 0, segundos: s.segundos })}${s.rir != null ? ` RIR ${s.rir}` : ""}`),
     // #112 personalizado conta volume no músculo dele e nunca vira troca forçada (não reorganiza a semana)
     nota: "cus" in e ? `exercício personalizado: conta volume em ${MUSCLES[e.m].nm}; não vira troca forçada`
-      : !doPlano(e.m) ? `conta em ${MUSCLES[e.m].nm}, que não tem alvo semanal: não muda o resto da semana`
+      : !doPlano(e.m) ? `conta em ${MUSCLES[e.m].nm}, que não tem alvo semanal: não tira série de outro músculo. Num dia de treino em que só isso foi feito, o que ficou por fazer volta para o resto da semana, como numa falta`
       : "exercício fora do plano do dia conta como troca forçada: a semana repõe a parte que saiu (ciclo_semana_ver)",
   };
 }
