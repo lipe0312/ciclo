@@ -11,7 +11,7 @@ export const demo = (() => {
   const ok = { sleepH: 8, energy: 3, soreness: 0, stress: 1 } as const;
   const prog = () => C.weekProgression({
     base: C.weeklyTargets(calc().level, S.profile.priorities), prevWeeks: [{ offsets: {} }], checkinsByWeek: [[ok, ok, ok, ok]],
-    pump: { ombro: [0.5, 1], triceps: [1, 2], biceps: [2, 2] }, freq: Object.fromEntries(C.MUSCLE_IDS.map((m) => [m, 2])),
+    pump: { ombro: [0.5, 1], triceps: [1, 2], biceps: [2, 2] }, freq: Object.fromEntries(C.MUSCULOS_DO_PLANO.map((m) => [m, 2])),
     e1rm: [
       { exerciseId: "Cable_Rope_Overhead_Triceps_Extension", muscle: "triceps", week: 1, value: 26 }, { exerciseId: "Cable_Rope_Overhead_Triceps_Extension", muscle: "triceps", week: 0, value: 28 },
       { exerciseId: "Cable_Seated_Lateral_Raise", muscle: "ombro", week: 1, value: 7 }, { exerciseId: "Cable_Seated_Lateral_Raise", muscle: "ombro", week: 0, value: 7.6 },
@@ -20,7 +20,7 @@ export const demo = (() => {
   const input = (overrides: Record<string, C.DayOverride>, prev: C.WeekPlan | null, fixed: C.WeekInput["fixed"] = load().at(-1)?.fixed): C.WeekInput => {
     const sets: Record<string, C.Sets> = {};
     for (const ses of S.week.sessions as { date: string; groups?: C.Group[] }[])
-      for (const m of C.MUSCLE_IDS) if (ses.groups?.includes(C.MUSCLES[m].group) && S.week.done[m]) (sets[ses.date] ??= {})[m] = S.week.done[m];
+      for (const m of C.MUSCULOS_DO_PLANO) if (ses.groups?.includes(C.MUSCLES[m].group) && S.week.done[m]) (sets[ses.date] ??= {})[m] = S.week.done[m];
     const p = calc();
     return {
       weekStart: monday, today, sets, attendance: S.week.attendance as C.WeekInput["attendance"],

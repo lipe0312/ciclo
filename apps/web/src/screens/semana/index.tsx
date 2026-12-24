@@ -120,7 +120,7 @@ function Lista({ s }: { s: Semana }) {
     <section class="sem-resto" aria-label="Mais da semana">
       <HojeNaoDa s={s} />
       <Oferta s={s} />
-      <Recolhe id="sem-volume" titulo="Volume projetado" resumo={`${s.days.filter((d) => d.plan).length} treinos · ${C.MUSCLE_IDS.filter((m) => (s.projected.freq[m] ?? 0) >= 2).length} de ${C.MUSCLE_IDS.length} músculos com 2× ou mais`}>
+      <Recolhe id="sem-volume" titulo="Volume projetado" resumo={`${s.days.filter((d) => d.plan).length} treinos · ${C.MUSCULOS_DO_PLANO.filter((m) => (s.projected.freq[m] ?? 0) >= 2).length} de ${C.MUSCULOS_DO_PLANO.length} músculos com 2× ou mais`}>
         <Volume s={s} /></Recolhe>
       <Motivos s={s} />
       <Recolhe id="sem-geracoes" titulo="Gerações" resumo="Regenerar a semana">

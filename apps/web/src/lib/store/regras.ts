@@ -13,7 +13,7 @@ export const defaultGymFor = (iso: string) => S.profile.dayGym?.[DOW[dowIdx(iso)
 export const FOCUS: [string, string, C.MuscleId[]][] = [["auto", "Automático", []], ["ombro", "Ombros", ["ombro"]], ["bracos", "Braços", ["biceps", "triceps"]], ["peito", "Peito", ["peito"]], ["costas", "Costas", ["costas"]], ["pernas", "Pernas", ["quad", "isquio", "gluteo"]]];
 
 export function lastGroup(): C.Group | "full" | null {
-  const past = S.week.sessions.filter((s: any) => s.date < today).slice(-1)[0];
+  const past = S.week.sessions.filter((s: any) => s.date < today && !s.foraDoPlano).slice(-1)[0]; // #692 punho não decide o grupo do dia
   if (!past) return null;
   const g = past.groups ?? [];
   return g.length === 2 ? "full" : g[0] ?? null;

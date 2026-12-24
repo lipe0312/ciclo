@@ -8,12 +8,14 @@ import { EFICIENCIA_POP } from "./catalog-eficiencia.ts";
 import type { Eficiencia, Popularidade } from "./catalog-eficiencia.ts";
 
 export type MuscleId =
-  | "peito" | "costas" | "ombro" | "post" | "biceps" | "triceps"
+  | "peito" | "costas" | "ombro" | "post" | "biceps" | "triceps" | "antebraco"
   | "quad" | "isquio" | "gluteo" | "pant" | "core";
 export type Group = "sup" | "inf";
 export type Kind = "livre" | "maquina" | "cabo" | "corpo";
 export type Joint = "cervical" | "ombro" | "escapula" | "cotovelo" | "punho" | "lombar" | "quadril" | "joelho" | "tornozelo";
 
+/** `base` = séries por semana no nível intermediário. 0 = fora do plano (#692): a pessoa registra e vê, mas o app não monta, não cobra
+ *  meta nem oferece como prioridade. ADR 0024. */
 export interface Muscle { nm: string; group: Group; base: number }
 export const MUSCLES: Record<MuscleId, Muscle> = {
   peito:   { nm: "Peito",         group: "sup", base: 10 },
@@ -22,16 +24,25 @@ export const MUSCLES: Record<MuscleId, Muscle> = {
   post:    { nm: "Ombro post.",   group: "sup", base: 6 },
   biceps:  { nm: "Bíceps",        group: "sup", base: 10 },
   triceps: { nm: "Tríceps",       group: "sup", base: 10 },
+  antebraco: { nm: "Antebraço",   group: "sup", base: 0 },
   quad:    { nm: "Quadríceps",    group: "inf", base: 10 },
   isquio:  { nm: "Posterior",     group: "inf", base: 8 },
   gluteo:  { nm: "Glúteos",       group: "inf", base: 6 },
   pant:    { nm: "Panturrilha",   group: "inf", base: 6 },
   core:    { nm: "Abdômen",       group: "inf", base: 4 },
 };
+/** Tudo o que se registra e se mostra. Para montar, cobrar meta ou oferecer escolha, use MUSCULOS_DO_PLANO. */
 export const MUSCLE_IDS = Object.keys(MUSCLES) as MuscleId[];
+export const doPlano = (m: MuscleId): boolean => (MUSCLES[m]?.base ?? 0) > 0;
+/** #692 Os músculos que o app planeja: montagem, meta, prioridade, foco, frequência e avisos de falta. */
+export const MUSCULOS_DO_PLANO = /* @__PURE__ */ MUSCLE_IDS.filter(doPlano);
+/** #692 Para listas de volume: os do plano e, dos outros, só os que têm série (nada de "0 séries" de quem nunca treinou antebraço). */
+export const musculosComVolume = (feito: Partial<Record<MuscleId, number>> | null | undefined): MuscleId[] =>
+  MUSCLE_IDS.filter((m) => doPlano(m) || (feito?.[m] ?? 0) > 0);
 
 // Subdivisões (o que o mapa de músculos desenha e o Perfil usa para prioridades finas).
-// `muscle` = em qual músculo do orçamento semanal a subdivisão conta.
+// `muscle` = em qual músculo do orçamento semanal a subdivisão conta. O antebraço segue no bíceps: é a prioridade fina que já existe
+// (martelo e rosca inversa); as séries de punho contam no músculo do exercício (`Exercise.m`), que é o próprio antebraço (#692).
 export type Region = "ombro" | "costas" | "bracos" | "peito" | "pernas" | "core";
 export type SubMuscleId =
   | "ombro_ant" | "ombro_lat" | "ombro_post"
@@ -367,7 +378,7 @@ const RAW: Exercise[] = [
   X("Side_Lying_Hip_Abduction", "Abdução de quadril deitado de lado", "gluteo", [], "corpo", [12, 20], 60, 1, { quadril: 1 }, { inc: 0, prehab: ["quadril"], reserva: true }),
   X("Single_Leg_Bodyweight_Calf_Raise", "Panturrilha em pé em uma perna", "pant", [], "corpo", [10, 20], 60, 1, { tornozelo: 2 }, { inc: 0, reserva: true }),
   X("Bodyweight_Calf_Raise", "Panturrilha em pé sem peso", "pant", [], "corpo", [15, 30], 45, 1, { tornozelo: 1 }, { inc: 0, reserva: true }),
-  // ---- #677 abdômen e oblíquos (no fim: não mudam a preferência acima). docs/09-base-cientifica.md#abdômen
+  // ---- #677 abdômen e oblíquos (no fim: não mudam a preferência acima). docs/09-base-cientifica.md#abdômen-e-antebraço
   X("Air_Bike", "Abdominal bicicleta", "core", [], "corpo", [12, 20], 45, 1, { lombar: 1, cervical: 1, quadril: 1 }, { inc: 0, planOff: true }),
   X("Flat_Bench_Lying_Leg_Raise", "Elevação de pernas deitado", "core", [], "corpo", [10, 15], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
   X("Knee_Hip_Raise_On_Parallel_Bars", "Elevação de joelhos nas paralelas", "core", ["paralela"], "corpo", [8, 15], 60, 1, { ombro: 1, lombar: 1, quadril: 1 }, { inc: 0, planOff: true }),
@@ -378,6 +389,11 @@ const RAW: Exercise[] = [
   X("Decline_Crunch", "Abdominal declinado", "core", ["bancodecl"], "corpo", [10, 20], 45, 1, { lombar: 2, cervical: 1 }, { inc: 0, planOff: true }),
   X("Russian_Twist", "Giro russo", "core", [], "corpo", [12, 24], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
   X("Pallof_Press", "Pallof press (antirrotação)", "core", ["polia"], "cabo", [10, 15], 60, 1, { lombar: 1 }, { planOff: true }),
+  // ---------- #692 antebraço: músculo próprio, sem volume planejado; só busca e escolha da pessoa ----------
+  X("Palms-Up_Barbell_Wrist_Curl_Over_A_Bench", "Rosca de punho com barra", "antebraco", ["barra", "banco"], "livre", [12, 20], 60, 1, { punho: 2 }, { planOff: true }),
+  X("Palms-Down_Wrist_Curl_Over_A_Bench", "Rosca de punho invertida com barra", "antebraco", ["barra", "banco"], "livre", [12, 20], 60, 1, { punho: 2, cotovelo: 1 }, { planOff: true }),
+  X("Seated_Dumbbell_Palms-Up_Wrist_Curl", "Rosca de punho com halteres", "antebraco", ["halteres", "banco"], "livre", [12, 20], 60, 1, { punho: 2 }, { inc: 1, planOff: true }),
+  X("Farmers_Walk", "Caminhada do fazendeiro", "antebraco", ["halteres"], "livre", [20, 45], 75, 2, { punho: 1, ombro: 1, lombar: 1 }, { inc: 2, planOff: true, medida: "tempo" }),
 ];
 /** Catálogo completo: dados do exercício + texto didático e músculos (catalog-info.ts). Imagens 0 (início) e 1 (fim). */
 export const EXERCISES: Exercise[] = RAW.map((e) => {
@@ -505,7 +521,7 @@ const ARTICULACOES: PainRegion[] = [
 ];
 // [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo] (§4.2, 26 linhas)
 // `musculo`: a dor a partir da intensidade 2 tira do treino os exercícios desse músculo (painBlocks), pois o `joint` não pega o músculo em si
-// (posterior de coxa → isquio, tira o stiff). null = o catálogo não tem músculo próprio (pescoço, antebraço, canela...): vale só o `joint`.
+// (posterior de coxa → isquio, tira o stiff). null = o catálogo não tem músculo próprio (pescoço, canela...): vale só o `joint`.
 // lateral-coxa: trato iliotibial atrita no joelho, então `joint` joelho (agachar e avançar saem); flexor do quadril e lombar (músculo): `joint` só.
 const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId | null][] = [
   ["pescoco", "Pescoço", "Pescoço e coluna", ["frente"], "cervical", ["esternocleidomastoideo", "ECOM", "escalenos", "torcicolo"], null],
@@ -518,7 +534,7 @@ const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId 
   ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"], "costas"],
   ["biceps", "Bíceps", "Braços", ["frente"], "cotovelo", ["bíceps braquial", "braquial", "muque"], "biceps"],
   ["triceps", "Tríceps", "Braços", ["costas"], "cotovelo", ["tríceps braquial", "parte de trás do braço"], "triceps"],
-  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], null],
+  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], "antebraco"],
   ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"], "peito"],
   ["peito-inferior", "Peito inferior", "Tronco", ["frente"], "ombro", ["peitoral maior esternal"], "peito"],
   ["serratil", "Serrátil", "Tronco", ["frente"], "escapula", ["serrátil anterior", "costelas"], "peito"],

@@ -5,7 +5,7 @@
 // A IA (tier haiku) só revisa: aplicarRevisaoIA passa a resposta pelo validador e, se falhar, fica a determinística.
 // Cada constante aponta para a seção de docs/09-base-cientifica.md que a justifica.
 
-import { EXERCISES, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, REGION_BY_ID, doPlano } from "./catalog.ts";
 import type { Exercise, Group, MuscleId } from "./catalog.ts";
 import { candidates, item, painBlocks, weeklyTargets } from "./plan-day.ts";
 import type { DayInput, Pain, PlanItem } from "./plan-day.ts";
@@ -127,7 +127,7 @@ function normalizar(p: PerfilGerador) {
   const dias = trainingDows(habituais, meta);
   const minutos = Math.min(180, Math.max(MINUTOS_MIN, Math.round(p.minutos || 0)));
   if (minutos !== p.minutos) avisos.push(`Duração ajustada para ${minutos} min.`);
-  const prioridades = [...new Set(p.prioridades.filter((m) => MUSCLE_IDS.includes(m)))].slice(0, MAX_PRIORITIES);
+  const prioridades = [...new Set(p.prioridades.filter((m) => MUSCULOS_DO_PLANO.includes(m)))].slice(0, MAX_PRIORITIES);
   return { dias, minutos, prioridades, sexo: sexoDe(p.sexo), equip: p.equipamentos ?? [], avisos };
 }
 
@@ -146,7 +146,7 @@ function divisoes(dias: Dow[], prioridades: MuscleId[], p: PerfilGerador): Split
   if (i < 0 || dias.length <= 2) return out;
   const b = p.historico?.divisaoBase?.[p.diaAlvo!];
   if (b) out[i] = b.split;
-  const ad = p.adiantar && MUSCLE_IDS.includes(p.adiantar) ? MUSCLES[p.adiantar].group : null;
+  const ad = p.adiantar && MUSCULOS_DO_PLANO.includes(p.adiantar) ? MUSCLES[p.adiantar].group : null;
   if (ad && out[i] !== "full" && out[i] !== ad) out[i] = "full";
   return out;
 }
@@ -192,6 +192,7 @@ function opcoes(m: MuscleId, p: PerfilGerador, equip: string[], comDor = true) {
 /** Alvo semanal sem `alvos`: weeklyTargets; #604 com objetivo, dentro da faixa do método (prioridade) ou só manter (demais);
  *  na volta de uma pausa, FATOR_PAUSA (nunca abaixo de 4). */
 function alvoBase(m: MuscleId, p: PerfilGerador, prioridades: MuscleId[]): number {
+  if (!doPlano(m)) return 0; // #692 sem volume planejado: o piso da volta de pausa não cria alvo
   let t = weeklyTargets(p.nivel, prioridades)[m];
   const met = metodoDe(p);
   if (met) t = prioridades.includes(m) ? Math.min(met.volume.prioridade[1], Math.max(met.volume.prioridade[0], t)) : Math.min(t, Math.max(4, met.volume.manter));

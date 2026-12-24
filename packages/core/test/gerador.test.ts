@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DOWS, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS, PAIN_REGIONS,
+  DOWS, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCULOS_DO_PLANO, PAIN_REGIONS,
   FATOR_VOLUME_F, DESCANSO_ISOLADO_F, MIN_POR_SERIE, REPS_FAIXA, TIER_REVISAO,
   aplicarRevisaoIA, compactarSemana, ehComposto, faixasSemana, gerarSemana, padraoDe, painBlocks, pedidoRevisaoIA, validarSemana,
 } from "../src/index.ts";
@@ -33,7 +33,7 @@ test("perfil padrão: semana válida, 2× por músculo, prioridades no topo do v
   assert.deepEqual(erros(s, p), []);
   assert.deepEqual(s.dias.map((d) => d.dow), ["seg", "ter", "qui", "sex"]);
   const { v, f } = volume(s);
-  for (const m of MUSCLE_IDS) assert.ok((f[m] ?? 0) >= 2, `${m} 2×`);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((f[m] ?? 0) >= 2, `${m} 2×`);
   for (const m of p.prioridades) {
     assert.ok((v[m] ?? 0) >= 9, `${m}: prioridade perto de 10 séries com 60 min`);
     for (const o of ["peito", "costas", "post"] as MuscleId[]) assert.ok((v[m] ?? 0) > (v[o] ?? 0), `${m} > ${o}`);
@@ -103,11 +103,11 @@ test("mulher: +10–20% de volume, mais repetições e descanso 60–90 s nos is
   const pm = base({ minutos: 120, dias: ["seg", "ter", "qua", "qui", "sex"] }), pf = { ...pm, sexo: "f" as const };
   assert.ok(FATOR_VOLUME_F >= 1.1 && FATOR_VOLUME_F <= 1.2);
   const fm = faixasSemana(pm), ff = faixasSemana(pf);
-  for (const m of MUSCLE_IDS) {
+  for (const m of MUSCULOS_DO_PLANO) {
     const a = fm.musculos[m].alvo, b = ff.musculos[m].alvo;
     assert.ok(b >= a && b <= Math.ceil(a * 1.2), `${m}: ${a} → ${b}`);
   }
-  assert.ok(MUSCLE_IDS.some((m) => ff.musculos[m].alvo > fm.musculos[m].alvo));
+  assert.ok(MUSCULOS_DO_PLANO.some((m) => ff.musculos[m].alvo > fm.musculos[m].alvo));
   const sm = gerarSemana(pm), sf = gerarSemana(pf);
   assert.deepEqual(erros(sf, pf), []);
   const isol = sf.dias.flatMap((d) => d.itens).filter((i) => !ehComposto(EXERCISE_BY_ID[i.exerciseId]));
@@ -156,7 +156,7 @@ function rng(seed: number) {
 }
 function perfilAleatorio(r: () => number): PerfilGerador {
   const pick = <T,>(xs: readonly T[], p: number) => xs.filter(() => r() < p);
-  const prios = pick(MUSCLE_IDS, 0.3).slice(0, 5);
+  const prios = pick(MUSCULOS_DO_PLANO, 0.3).slice(0, 5);
   const eqMode = r();
   const equipamentos = eqMode < 0.15 ? null : eqMode < 0.3 ? pick(["halteres", "elastico", "barrafixa", "banco", "paralela"], 0.5) : pick(ALL, 0.15 + r() * 0.85);
   const dores: Pain[] = pick(PAIN_REGIONS, 0.08).map((x) => ({ region: x.id, intensity: (1 + Math.floor(r() * 3)) as 1 | 2 | 3 }));
