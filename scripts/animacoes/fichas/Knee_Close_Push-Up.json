@@ -2,9 +2,9 @@
   "molde": "flexao",
   "pegada": {"meia_largura": 0.12},
   "montagem": {"mao_giro": 0, "joelhos_no_chao": true},
-  "angulos": {"polo": [[0.45, -1, 0.1], [0.45, -1, 0]], "tornozelo": null},
+  "angulos": {"cotovelo": [8, 113], "polo": [[0.45, -1, 0.1], [0.6, -1, 0]], "tornozelo": null},
   "encosta": [["mao", "colchonete", 5], ["perna", "colchonete", 10]],
-  "adaptacao": "Os pés ficam com a ponta no chão. Mãos a 24 cm uma da outra. Os graus são estimativa.",
+  "adaptacao": "Os pés ficam com a ponta no chão. Mãos a 24 cm uma da outra. Embaixo o peito fica a uns 6 cm do chão. Os graus são estimativa.",
   "fontes": [{"titulo": "Close Grip Push-Up on Knees (Kovo Fitness)", "url": "https://www.kovofitness.com/exercises/close-grip-push-up-on-knees", "leitura": "página inteira, por resumo automático", "usado_para": "joelhos no chão, corpo reto da cabeça aos joelhos, cotovelos junto às costelas, peito quase na altura das mãos, erros"}, {"titulo": "Close-Grip Push-Up (Your PT)", "url": "https://your-pt.com/exercises/close-grip-push-up/", "leitura": "página inteira, por resumo automático", "usado_para": "mãos sob os ombros ou pouco mais juntas, cotovelos junto às costelas indo na direção dos pés, peito perto do chão, erros"}],
   "camera": {"azimute": 54, "elevacao": 20}
 }
