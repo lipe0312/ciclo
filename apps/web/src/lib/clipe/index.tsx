@@ -1,0 +1,102 @@
+// #679 Clipe do exercício: o único lugar que desenha o movimento. Recebe o ID e resolve tema, formato (WebM, MP4 de reserva) e capa.
+// Só baixa e toca quando está visível; com "reduzir movimento" fica a capa com um botão. Sem clipe, sai a `reserva` de quem chamou.
+import * as C from "@ciclo/core";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { BotaoIcone } from "../ui/botao.tsx";
+import { DEFAULT_SUB } from "../mapa-musculos/index.tsx";
+import { useArquivos, type Arquivos, type Tema } from "./dados.ts";
+import "./clipe.css";
+
+export { carregarClipes, useListaPronta } from "./dados.ts";
+
+const REDUZ = "(prefers-reduced-motion: reduce)";
+const temaDaTela = (): Tema => (document.documentElement.getAttribute("data-modo") === "claro" ? "claro" : "escuro");
+
+/** Claro ou escuro como está no <html> (o "sistema" já chega resolvido ali); troca junto com a tela. */
+function useTema(): Tema {
+  const [tema, set] = useState(temaDaTela);
+  useEffect(() => {
+    if (typeof MutationObserver !== "function") return;
+    const o = new MutationObserver(() => set(temaDaTela()));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-modo"] });
+    set(temaDaTela());
+    return () => o.disconnect();
+  }, []);
+  return tema;
+}
+
+function useReduzir() {
+  const [reduz, set] = useState(() => matchMedia(REDUZ).matches);
+  useEffect(() => {
+    const m = matchMedia(REDUZ), f = () => set(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  return reduz;
+}
+
+/** Texto alternativo: o exercício e a porção em destaque (a cabeça, quando a porção ainda não a diz). */
+export function descricaoDoClipe(id: string) {
+  const it = C.CATALOG_BY_ID[id];
+  if (!it) return "Movimento do exercício";
+  if (it.type !== "forca") return `Movimento de ${it.nm}`;
+  const partes = (it.subMuscles?.length ? it.subMuscles : DEFAULT_SUB[it.m]).map((s) => C.SUB_MUSCLES[s].nm.replace(" · ", ", ").toLowerCase()).join(" e ");
+  const cabeca = it.cabeca && !partes.includes("cabeça") ? `, mais a cabeça ${it.cabeca}` : "";
+  return `Movimento de ${it.nm}, com destaque em ${partes}${cabeca}`;
+}
+
+/** #677 A frase que separa as variações parecidas, junto do "como fazer". */
+export const OQueMuda = ({ frase }: { frase?: string }) => (frase ? <p class="small clipe-muda"><b>O que muda:</b> {frase}</p> : null);
+
+export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
+  id: string;
+  /** o lugar tem tamanho fixo: o clipe pode chegar depois sem empurrar nada */
+  tardio?: boolean;
+  /** aviso curto embaixo */
+  legenda?: boolean;
+  /** o que fica quando não há clipe */
+  reserva?: ComponentChildren;
+}) {
+  const a = useArquivos(id, useTema(), tardio), chave = a?.webm ?? a?.mp4 ?? a?.webp;
+  const [quebrado, setQuebrado] = useState<string>();
+  if (!a || !chave || chave === quebrado) return <>{reserva}</>;
+  return <Tela key={chave} a={a} alt={descricaoDoClipe(id)} legenda={legenda} onErro={() => setQuebrado(chave)} />;
+}
+
+function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: boolean; onErro: () => void }) {
+  const caixa = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null);
+  const reduz = useReduzir();
+  const [naTela, setNaTela] = useState(false), [visto, setVisto] = useState(false), [comQuadro, setComQuadro] = useState(false);
+  /** a escolha no botão (null = o padrão) e a recusa do aparelho em tocar sozinho (economia de energia) */
+  const [escolha, setEscolha] = useState<boolean | null>(null), [recusou, setRecusou] = useState(false);
+  const toca = escolha ?? (!reduz && !recusou);
+  const fontes = ([[a.webm, "video/webm"], [a.mp4, "video/mp4"]] as const).filter(([src]) => src);
+
+  useEffect(() => {
+    const ver = (v: boolean) => { setNaTela(v); if (v) setVisto(true); };
+    if (!caixa.current || typeof IntersectionObserver !== "function") return ver(true);
+    const io = new IntersectionObserver((es) => ver(!!es[es.length - 1]?.isIntersecting), { threshold: 0.2 });
+    io.observe(caixa.current);
+    return () => io.disconnect();
+  }, []);
+
+  const tocar = () => { const v = video.current; if (!v) return; v.muted = true; void v.play?.()?.catch((e) => { if (e?.name === "NotAllowedError") setRecusou(true); }); };
+  useEffect(() => { if (naTela && toca) tocar(); else video.current?.pause?.(); }, [naTela, toca, visto]);
+  // o play sai no próprio toque: com economia de energia o aparelho só aceita assim
+  const alternar = () => { setEscolha(!toca); setRecusou(false); if (toca) video.current?.pause?.(); else tocar(); };
+
+  return <div class="clipe">
+    <div class="clipe-tela" ref={caixa}>
+      <div class="clipe-img" role="img" aria-label={alt}>
+        {visto && a.webp && <img src={a.webp} alt="" decoding="async" onError={onErro} />}
+        {visto && fontes.length > 0 && <video ref={video} class={comQuadro ? "on" : ""} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" onPlaying={() => setComQuadro(true)}>
+          {/* só o erro da última fonte conta: antes dele o navegador ainda tenta a seguinte */}
+          {fontes.map(([src, type], i) => <source key={src} src={src} type={type} onError={i === fontes.length - 1 ? onErro : undefined} />)}
+        </video>}
+      </div>
+      {(reduz || recusou || escolha !== null) && fontes.length > 0 && <BotaoIcone cls="clipe-tocar" rotulo={toca ? "Pausar o clipe" : "Tocar o clipe"} icone={toca ? "pause" : "play"} onClick={alternar} />}
+    </div>
+    {legenda && <p class="tiny sub clipe-aviso">Mostra a ideia geral do movimento.</p>}
+  </div>;
+}
