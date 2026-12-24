@@ -44,6 +44,8 @@ class Corpo:
         k3 = c("finger3-1.L"); dh = nrm(k3 - s.pul); a = c("finger5-1.L") - c("finger2-1.L"); a = nrm(a - dh * (a @ dh)); s.nr = np.cross(a, dh); s.Fh = fr(dh, s.nr)
         s.pegar = lambda fundo=.86: s.Fh.T @ ((k3 - s.pul) * fundo + s.nr * .030); s.garra = s.pegar()  # centro do pegador, no referencial da mao
         s.palma = s.Fh.T @ ((k3 - s.pul) * .55 + s.nr * .024)      # apoio da palma no chao
+        # polegar fechado em volta do pegador: para onde aponta cada falange, no referencial da mao (dh, palma, indicador->minimo)
+        s.polegar = [nrm(np.stack([dh, s.nr, a], 1) @ v) for v in np.array([(18, 28, -15), (26, 19, 10), (22, 1, 8)], float)]
         s.qua, s.joe, s.tor = c("upperleg01.L"), c("lowerleg01.L"), c("foot.L"); s.L3, s.L4 = np.linalg.norm(s.joe - s.qua), np.linalg.norm(s.tor - s.joe)
         tb = np.mean([c("toe%d-1.L" % k) for k in (1, 2, 3, 4)], 0); s.dedo = tb; pf = tb - s.tor; pf[2] = 0; s.pfr = nrm(pf)
         s.d3r = nrm(s.joe - s.qua); s.Fco = fr(s.d3r, s.pfr); s.Fca = fr(s.tor - s.joe, s.pfr); s.Fpe = fr(s.pfr, Z)
@@ -53,6 +55,9 @@ class Corpo:
         s.nb = np.zeros((s.n, mx), int); s.nm = np.zeros((s.n, mx, 1)); ini = np.concatenate([[0], np.cumsum(cnt)[:-1]]); p = np.arange(len(e)) - ini[e[:, 0]]
         s.nb[e[:, 0], p] = e[:, 1]; s.nm[e[:, 0], p, 0] = 1; s.nc = np.maximum(cnt, 1)[:, None]
         s.livre = (np.arange(s.n) < s.n0)[:, None]; s.delta = s.v - s.suave(s.v); s.nor = s.normais(s.v)
+        # axila: quanto cada vertice que tambem e do tronco pode largar o braco (0..1, alisado para nao serrilhar)
+        s.tronco_w = s.w * np.array([o.startswith(("spine", "breast")) for o in s.ossos]); k = np.clip(s.tronco_w.sum(1) / .15, 0, 1)
+        s.axila = s.suave((k * k * (3 - 2 * k))[:, None], 20)[:, 0]
     def _cabeca(s):
         """cabeca lisa, sem rosto: ovoide com queixo levemente mais estreito, presa ao osso 'head'"""
         s.n0 = len(s.v); nu, nv = 48, 32; c = np.array([0, -.050, 1.620]); r = np.array([.0745, .0955, .1165]) * .985; pts = []  # preenche por dentro o que a projecao deixou aberto
@@ -114,7 +119,7 @@ class Corpo:
         R["upperleg01.L"] = rot(d3, .5 * tc) @ Rsw; R["upperleg02.L"] = Rco; H["upperleg01.L"] = Q; H["upperleg02.L"] = Q + Rco @ (s.c("upperleg02.L") - s.qua)
         Rca = fr(d4, joelho_polo) @ s.Fca.T; Rpe = fr(pe["frente"], pe["cima"]) @ s.Fpe.T; tp = torcao(Rpe @ Rca.T, d4)
         R["lowerleg01.L"] = Rca; R["lowerleg02.L"] = rot(d4, .5 * tp) @ Rca; H["lowerleg01.L"] = K; H["lowerleg02.L"] = K + d4 * np.linalg.norm(s.c("lowerleg02.L") - s.joe); R["foot.L"] = Rpe; H["foot.L"] = A
-        cur = {"garra": (62, 88, 50), "aberta": (4, 4, 2), "leve": (28, 34, 20)}[dedos]; tr = np.zeros((len(s.ossos), 3, 3)); th = np.zeros((len(s.ossos), 3))
+        cur = {"garra": (62, 88, 50), "fechada": (62, 88, 50), "aberta": (4, 4, 2), "leve": (28, 34, 20)}[dedos]; tr = np.zeros((len(s.ossos), 3, 3)); th = np.zeros((len(s.ossos), 3))
         for k in s.ordem:
             nome = s.ossos[k]
             if nome.endswith(".R"): continue
@@ -125,6 +130,7 @@ class Corpo:
                 if nome.startswith("finger"):
                     dd, ph = int(nome[6]), int(nome[8]); fil = nome[:8] + str(ph + 1) + ".L"; v = s.c(fil) - s.c(nome) if fil in s.i else s.cab[k] - s.cab[p]
                     if dd > 1: R[nome] = rot(tr[p] @ np.cross(v, s.nr), cur[ph - 1]) @ tr[p]
+                    elif dedos == "fechada": R[nome] = rmin(tr[p] @ v, Rh @ s.polegar[ph - 1]) @ tr[p]
                     elif dedos != "aberta": R[nome] = rot(tr[p] @ np.cross(v, s.nr + .35 * nrm(s.c("finger5-1.L") - s.c("finger2-1.L"))), (24, 34, 38)[ph - 1]) @ tr[p]
                 if nome.startswith("toe") and "dedo_R" in pe: R[nome] = pe["dedo_R"] @ s.Fpe.T
             tr[k], th[k] = R[nome], H[nome]
@@ -135,10 +141,18 @@ class Corpo:
                    pronacao=float(np.degrees(np.arctan2(b["nh"] @ np.cross(b["d2"], b["f2"]), b["nh"] @ b["f2"])) % 360),
                    quadril=float(np.degrees(np.arctan2(-fl[1], -fl[2]))), joelho=ang(d3, d4), tornozelo=90 - ang(-d4, pe["frente"]), tronco=q["tronco"], lombar=q.get("lombar", 0))
         return dict(R=tr, H=th, med=med, S=S, E=b["E"], W=b["W"], G=b["W"] + fr(b["dh"], b["nh"]) @ s.garra, eixo_mao=np.cross(b["dh"], b["nh"]), Fmao=fr(b["dh"], b["nh"]), K=K, A=A, Q=Q, T=T, Rn=R, Hn=H, erro=max(b.get("erro", 0), float(np.linalg.norm(A - pe["tor"]))))
+    def pesos(s, P):
+        """braco no alto (de 90 a 160 graus): a axila fica com o tronco em vez de estufar para o lado; o peso tirado do braco vai para os ossos do tronco"""
+        w = s.w.copy(); total = s.tronco_w.sum(1); sai = np.zeros(s.n)
+        for sinal, fim, lado in ((1, ".L", P), (-1, ".R", P["D"])):
+            k = np.clip((lado["med"]["ombro_elevacao"] - 90) / 70, 0, 1); f = s.axila * (k * k * (3 - 2 * k)) * (s.v[:, 0] * sinal > 0) * (total > 1e-6)
+            for j, o in enumerate(s.ossos):
+                if o.startswith(("upperarm", "shoulder01")) and o.endswith(fim): sai += w[:, j] * f; w[:, j] *= 1 - f
+        return w + s.tronco_w * (sai / np.maximum(total, 1e-6))[:, None]
     def malha(s, P):
-        R, H = P["R"], P["H"]; q = np.array([quat(r) for r in R]); t = H - np.einsum("bij,bj->bi", R, s.cab)
+        R, H = P["R"], P["H"]; w = s.pesos(P) if P.get("axila") else s.w; q = np.array([quat(r) for r in R]); t = H - np.einsum("bij,bj->bi", R, s.cab)
         qd = .5 * np.stack([-(t * q[:, 1:]).sum(1), *(q[:, :1] * t + np.cross(t, q[:, 1:])).T], 1)
-        ref = q[np.argmax(s.w, 1)]; sg = np.where(ref @ q.T < 0, -1., 1.) * s.w; b0, be = sg @ q, sg @ qd; nn = np.linalg.norm(b0, axis=1, keepdims=True); b0 /= nn; be /= nn
+        ref = q[np.argmax(w, 1)]; sg = np.where(ref @ q.T < 0, -1., 1.) * w; b0, be = sg @ q, sg @ qd; nn = np.linalg.norm(b0, axis=1, keepdims=True); b0 /= nn; be /= nn
         be -= b0 * (b0 * be).sum(1, keepdims=True)
         def gira(v): u = b0[:, 1:]; c = np.cross(u, v); return v + 2 * (b0[:, :1] * c + np.cross(u, c))
         tr = 2 * (b0[:, :1] * be[:, 1:] - be[:, :1] * b0[:, 1:] + np.cross(b0[:, 1:], be[:, 1:])); return s.suave(gira(s.v) + tr) + gira(s.delta)

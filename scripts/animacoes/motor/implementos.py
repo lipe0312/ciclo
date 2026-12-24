@@ -20,9 +20,10 @@ class Pecas(list):
     def poste(o, x, y, z, l=.03):
         """coluna do chao ate z, com pe"""
         o.cx([x, y, z / 2], I, [l, l, z / 2], "estrutura"); o.cx([x, y, .016], I, [.16, .04, .016], "estrutura")
-    def tronco(o, s, lado, comp=.38, sobe=.28):
-        """almofada encostada no tronco parado: lado 1 = costas, -1 = peito. Devolve o centro."""
-        T = s.P0["T"]; d = T @ Y * lado; r0 = s.P0["raiz"]; e = ((s.v0[s.tr & (np.abs(s.c.v[:, 0]) < .12)] - r0) @ d).max(); c = r0 + d * (e + .022) + T @ Z * sobe; o.cx(c, T, [.15, .034, comp], "estofado", apoio=1); return c + d * .05
+    def tronco(o, s, face, comp=.38, sobe=.28):
+        """almofada encostada no tronco parado. face: "costas", "peito" ou "lado" (o flanco direito, deitado de lado). Devolve o centro."""
+        T = s.P0["T"]; flanco = face == "lado"; d = T @ {"costas": Y, "peito": -Y, "lado": -X}[face]; r0 = s.P0["raiz"]; meio_ = s.tr if flanco else s.tr & (np.abs(s.c.v[:, 0]) < .12)
+        e = ((s.v0[meio_] - r0) @ d).max(); c = r0 + d * (e + .022) + T @ Z * sobe; o.cx(c, np.stack([T @ Y, d, T @ Z], 1) if flanco else T, [.15, .034, comp], "estofado", apoio=1); return c + d * .05
     def cabo(o, a, b, top):
         """cabo e roldana"""
         o.liga(a, b, .0045, "cabo"); o.cil(top - X * .012, top + X * .012, .048, "borracha")
@@ -55,10 +56,10 @@ def barra(s, P, op):
         o.cx([0, y + .10, 2.05], I, [.66, .02, .02], "estrutura")
     return o
 def banco(s, P, op):
-    """encosto: "costas" ou "peito" = almofada inclinada encostada no tronco; sem ele, banco reto. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
+    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
     o = Pecas(); hb = op.get("altura") or s.m.get("assento_altura", .45)
     if "encosto" in op:
-        c = o.tronco(s, 1 if op["encosto"] == "costas" else -1, op.get("comp", .38), op.get("sobe", .28)); r0 = s.P0["raiz"]; o.poste(0, c[1], c[2] - .02)
+        c = o.tronco(s, op["encosto"], op.get("comp", .38), op.get("sobe", .28)); r0 = s.P0["raiz"]; o.poste(c[0], c[1], c[2] - .02)
         if op.get("assento", 1): o.cx([0, r0[1] - .10, hb - .035], I, [.16, .19, .035], "estofado", apoio=1); o.cx([0, (r0[1] - .10 + c[1]) / 2, hb - .09], I, [.03, abs(c[1] - r0[1] + .10) / 2 + .1, .02], "estrutura"); o.poste(0, r0[1] - .18, hb - .07)
         return o
     y0, y1 = op.get("y") or (-.10, s.P0["Hn"]["head"][1] + .20); yc = (y1 + y0) / 2; m = (y1 - y0) / 2
@@ -153,8 +154,8 @@ def maquina(s, P, op):
     if op["assento"] == "deitado": y0, y1 = s.P0["Hn"]["head"][1] - .12, K0[1] - .05; o.cx([0, (y0 + y1) / 2, h - .035], I, [.19, (y1 - y0) / 2, .035], "estofado", apoio=1); o.poste(0, y0 + .2, h - .07); o.poste(0, y1 - .1, h - .07); o.cx([0, (y0 + y1) / 2, .02], I, [.04, (y1 - y0) / 2, .02], "estrutura")
     else:
         y0, y1 = min(K0[1] + .09, -.12), .13; o.cx([0, (y0 + y1) / 2, h - .035], I, [.20, (y1 - y0) / 2, .035], "estofado", apoio=1); o.poste(0, y0 + .10, h - .07)
-        if op["assento"] == "costas": c = o.tronco(s, 1, .30, .30); o.poste(0, c[1] + .04, c[2]); o.cx([0, (y0 + c[1]) / 2 + .07, h - .09], I, [.04, (c[1] - y0) / 2 - .03, .022], "estrutura")
-        elif op["assento"] == "peito": c = o.tronco(s, -1, .16, .36); o.poste(0, c[1] - .04, c[2])
+        if op["assento"] == "costas": c = o.tronco(s, "costas", .30, .30); o.poste(0, c[1] + .04, c[2]); o.cx([0, (y0 + c[1]) / 2 + .07, h - .09], I, [.04, (c[1] - y0) / 2 - .03, .022], "estrutura")
+        elif op["assento"] == "peito": c = o.tronco(s, "peito", .16, .36); o.poste(0, c[1] - .04, c[2])
     b = op["braco"]; sg = b["lado"]; eixo = b["eixo"]
     for p, k in lados(P):
         A, K, G = p["A"], p["K"], p["G"]; E0 = K0 if eixo == "joelho" else np.array(eixo, float)

@@ -1,0 +1,16 @@
+{
+  "implemento": {"halteres": {}, "banco": {"encosto": "costas", "comp": 0.34, "sobe": 0.27}},
+  "montagem": {"base": "sentado", "assento_altura": 0.47, "pes_meia_largura": 0.2, "pes_giro": 14, "tornozelo_frente": 0.4, "maos": "livre", "axila": true},
+  "pegada": {"polegar": "fechado"},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"ombro_abducao": [74, 118, 168], "ombro_plano": [28, 24, 16], "ombro_rotacao": -80, "cotovelo": [108, 72, 20], "punho": 0, "pronacao": 90, "tronco": -8, "pescoco": 5, "escapula_elevacao": [0, 9, 24]},
+  "encosta": [["ombro", "banco", 8], ["quadril", "banco", 8]],
+  "fases": [
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.2, "esforco": true},
+    {"nome": "braços quase esticados", "de": 1, "ate": 1, "segundos": 0.25, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 30, "elevacao": 8}
+}

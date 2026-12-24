@@ -6,12 +6,19 @@ FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
 FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
-PARTES = dict(mao=("wrist", "metacarpal", "finger"), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"))
+PARTES = dict(mao=("wrist", "metacarpal", "finger"), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
 def dentro(p, v):
     """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
     if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); return np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
     return np.max(np.abs((v - p["c"]) @ p["R"]) - p["h"], axis=1)
+def afunda(p, v, nor, mao):
+    """quanto o fio entra na pele (m): pontos ao longo dele contra o plano do vertice mais perto; a mao so nao conta na ponta do fio, onde ela segura"""
+    a, d = p["a"], p["b"] - p["a"]; L = np.linalg.norm(d); t = np.clip((v - a) @ d / max(L * L, 1e-12), 0, 1); perto = np.linalg.norm(v - a - t[:, None] * d, axis=1) < .2
+    if not perto.any(): return 0.
+    V, N = v[perto], nor[perto]; x = np.linspace(0, 1, int(L / .008) + 2); q = a + d * x[:, None]; D = (q * q).sum(1)[:, None] - 2 * q @ V.T + (V * V).sum(1); i = D.argmin(1)
+    m = np.sqrt(np.maximum(D[np.arange(len(q)), i], 0)); n = ((q - V[i]) * N[i]).sum(1); m = np.where(m < .03, n, np.sign(n) * m); segura = mao[perto][i] & (np.minimum(x, 1 - x) * L < .15)
+    return float(max(0, np.max(np.where(segura, -1, p["r"] - m))))
 def suave5(x): return x * x * x * (x * (x * 6 - 15) + 10)
 def junta(m, f):
     """um nivel so: objeto junta com objeto, o resto f troca"""
@@ -87,7 +94,7 @@ class Cena:
     def meia_pose(s, u, raiz):
         q = s.q(u); r, pe, joelho = s.base(q); raiz = r if raiz is None else raiz; preso = {}
         if "quadril" in q and s.m["base"] != "ajoelhado": pe, joelho = perna_livre(s, q, raiz)
-        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, **preso); return P
+        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if s.pegada.get("polegar") == "fechado" else dedos; P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
     def pose(s, u):
         """P e o lado esquerdo; P["D"], o direito ainda sem espelhar (o mesmo P quando os lados sao iguais)"""
         P = s.meia_pose(u, None if s.guia is s else s.raiz(u)); P["D"] = P
@@ -96,7 +103,10 @@ class Cena:
             for k, nome in enumerate(s.c.ossos):
                 if nome.endswith(".R"): j = s.c.i[nome[:-2] + ".L"]; P["R"][k] = M @ D["R"][j] @ M; P["H"][k] = M @ D["H"][j]
         if "rola" in s.m:  # deitado de lado: gira o corpo pronto em torno do comprimento; inclina levanta o ombro, para o quadril tambem encostar
-            G = rot(X, s.m.get("inclina", 0)) @ rot(Y, s.m["rola"]); P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + Z * s.sobe
+            G = rot(X, s.m.get("inclina", 0)) @ rot(Y, s.m["rola"]); t = Z * s.sobe; P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + t
+            def gira(p, E):  # o que os implementos leem gira junto; o direito ainda nao foi espelhado, entao gira espelhado
+                g = E @ G @ E; return dict(p, T=g @ p["T"], eixo_mao=g @ p["eixo_mao"], **{k: g @ p[k] + t for k in ("S", "E", "W", "G", "K", "A", "Q", "raiz")})
+            D = gira(P["D"], M); P.update(gira(P, np.eye(3))); P["D"] = D
         return P
     def zera(s):
         for x in (s, s.outro):
@@ -107,7 +117,7 @@ class Cena:
         s.tr = tr; s.sobe = 0; s.raiz_z = 0
         if b == "leg_press": s.raiz_z = .42
         elif "rola" in s.m: s.sobe = s.m["assento_altura"] - c.malha(s.pose(0))[:, 2].min() - .010
-        elif "assento_altura" in s.m:  # desce o corpo ate encostar no assento; repete porque a coxa muda de inclinacao quando o corpo desce
+        elif s.m.get("assento_altura") is not None:  # (null na ficha tira o assento do molde) desce o corpo ate encostar no assento; repete porque a coxa muda de inclinacao quando o corpo desce
             bac = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("pelvis", "root", "upperleg01"))]].sum(1) > .7
             for _ in range(s.m.get("assento_passadas", 6)):
                 w = c.malha(s.pose(0)); falta = s.m["assento_altura"] - w[(bac | tr) & (np.abs(w[:, 0]) < .2), 2].min() - .010
@@ -121,13 +131,18 @@ class Cena:
     def implementos(s, P): return [p for nome, o in s.f["implemento"].items() if o is not None for p in IMPLEMENTOS[nome](s, P, o)]
     # ---------- conferencia ----------
     def invasao(s, P, v, prims):
-        """maior profundidade (m) de cada implemento dentro do corpo; mao que segura nao conta no pegador"""
-        mao = s.parte("mao", .25); mx = (0., None)
+        """maior profundidade (m) de cada implemento dentro do corpo; mao que segura nao conta no pegador.
+        Cabo e tira sao finos demais para pegar um vertice: ali conta quanto o fio entra na pele."""
+        mao = s.parte("mao", .25); mx = (0., None); nor = None
         for p in prims:
-            if p["mat"] == "cabo" or p.get("solto"): continue
-            sd = dentro(p, v)
-            if p.get("mao"): sd = np.where(mao, 1, sd)
-            f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
+            if p["t"] == "cabo" and p["mat"] in ("cabo", "borracha"):
+                if nor is None: nor = s.c.normais(v)
+                f = afunda(p, v, nor, mao)
+            elif p["mat"] == "cabo" or p.get("solto"): continue
+            else:
+                sd = dentro(p, v)
+                if p.get("mao"): sd = np.where(mao, 1, sd)
+                f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
             if f > mx[0]: mx = (f, "%s/%s" % (p["t"], p["mat"]))
         return mx
     def parte(s, nome, corte=.5): return s.c.w[:, [k for k, o in enumerate(s.c.ossos) if o.startswith(PARTES[nome])]].sum(1) > corte
@@ -144,9 +159,9 @@ class Cena:
             P = s.pose(u)
             if k % 2 == 0 or u in s.us:
                 v, prims = s.c.malha(P), s.implementos(P); inv, on = s.invasao(P, v, prims)
-                for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e um so
+                for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e o tronco sao um so
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
-                    for lado in [np.abs(x) >= 0] if parte == "quadril" else [x < 0] if so else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
+                    for lado in [x < 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
                 for k, p in enumerate(prims):
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)

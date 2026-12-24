@@ -1,0 +1,8 @@
+{
+ "molde": "desenvolvimento",
+ "angulos": {"ombro_abducao": [7, 105, 168], "ombro_plano": [84, 45, 16], "ombro_rotacao": [0, -55, -80], "cotovelo": [120, 80, 20], "pronacao": [0, 55, 90]},
+ "adaptacao": "A fonte começa na altura do rosto e trava em cima; o clipe começa à frente do peito, como no catálogo, e para a 20° de esticar. Os graus e o ritmo do giro são estimativa.",
+ "fontes": [
+   {"titulo": "Arnold Press: How To Do It (BarBend)", "url": "https://barbend.com/arnold-press/", "leitura": "página inteira, por resumo automático", "usado_para": "palmas para o rosto na saída, giro junto com a subida, cotovelo da frente para o lado, palmas para a frente em cima, volta lenta"}
+ ]
+}

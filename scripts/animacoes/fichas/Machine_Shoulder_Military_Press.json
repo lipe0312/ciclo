@@ -1,0 +1,12 @@
+{
+ "molde": "desenvolvimento",
+ "implemento": {"halteres": null, "banco": null, "maquina": {"assento": "costas", "braco": {"em": "mao", "lado": 1, "eixo": [0.4, 0.62, 1.47]}}},
+ "pegada": {"meia_largura": 0.33, "eixo": [0, -1, 0]},
+ "montagem": {"maos": "neutro"},
+ "angulos": {"ombro_abducao": [70, 112, 158], "cotovelo": [112, 72, 20], "polo": [[1, 0.2, -0.8], [1, 0.3, -0.5], [1, 0.3, 0]]},
+ "encosta": [["mao", "maquina", 0], ["ombro", "maquina", 8]],
+ "adaptacao": "A máquina é genérica, com pegador neutro e eixo atrás e acima do ombro; o lugar do eixo e os graus são estimativa. A descida vai até a linha das orelhas, como no catálogo.",
+ "fontes": [
+   {"titulo": "Seated Machine Close-Grip Shoulder Press (ACE)", "url": "https://www.acefitness.org/resources/everyone/exercise-library/187/seated-machine-close-grip-shoulder-press/", "leitura": "página inteira, por resumo automático", "usado_para": "encosto, pegador na altura do ombro ou pouco acima, subir sem travar, voltar com controle"}
+ ]
+}

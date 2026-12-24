@@ -1,0 +1,15 @@
+{
+ "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
+ "implemento": {"halteres": {"so": 1}, "banco": {"encosto": "lado", "assento": 0, "comp": 0.26, "sobe": 0.12}},
+ "montagem": {"rola": -45, "assento_altura": 0, "chao_z": -0.0125, "pes_meia_largura": -0.012, "pes_giro": 4},
+ "quadros": [0, 0.5, 1],
+ "angulos": {"ombro_abducao": [34, 34, 50], "ombro_plano": [118, 45, 10], "cotovelo": 14, "joelho": 21, "tronco": 0, "escapula_elevacao": [0, 1, 4], "pe_y": -0.13, "quadril_recuo": 0.13},
+ "outro_lado": {"angulos": {"ombro_abducao": 108, "ombro_plano": 22, "ombro_rotacao": 80, "cotovelo": 140, "escapula_elevacao": 0, "pe_y": 0.13}},
+ "encosta": [["ombro", "banco", 8, "outro"], ["mao", "banco", 8, "outro"]],
+ "camera": {"azimute": 16},
+ "adaptacao": "A fonte dá o banco de 30 a 45°; ficou 45°. O braço de baixo apoiado por cima do banco, os dois pés no chão, o de cima à frente do de baixo, e os graus são estimativa.",
+ "fontes": [
+   {"titulo": "Incline Side Lateral Raise (Stronger)", "url": "https://www.strongermobileapp.com/exercises/incline-side-lateral-raise", "leitura": "página inteira, por resumo automático", "usado_para": "deitado de lado no banco inclinado, braço pendurado com cotovelo macio, subir até ficar paralelo ao chão, descer devagar"}
+ ]
+}
