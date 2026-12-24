@@ -3,7 +3,7 @@
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
 import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
-import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, CAMPOS_ERRO, lerPedidoDeCorrecao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
+import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, CAMPOS_ERRO, lerPedidoDeCorrecao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, MUSCULOS_DO_PLANO, musculosComVolume, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
 import type { CompactItem, Mode, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -33,7 +33,7 @@ import { confirmar, criarPrevia } from "./mcp-previa.ts";
 
 const S = {
   date: ST.date,
-  muscles: { type: "array", items: { type: "string", enum: MUSCLE_IDS } },
+  muscles: { type: "array", items: { type: "string", enum: MUSCULOS_DO_PLANO } }, // foco: só o que o app monta (#692)
   compactItems: {
     type: "array", maxItems: 16, description: "Itens compactos: só IDs do catálogo (ou cus_… criados com ciclo_exercicio_criar) e números. Supersérie: par \"A1\"/\"A2\" (mesma letra = par; só músculos que não competem: antagonistas, superior × inferior ou ombro lateral × braço; o servidor recusa o resto).",
     items: { type: "object", required: ["id", "sets"], properties: { id: { type: "string" }, sets: { type: "integer", minimum: 1, maximum: 8 }, reps: { type: "array", items: { type: "integer" }, minItems: 2, maxItems: 2 }, nm: { type: "string", description: "só para exercício fora do catálogo" }, muscle: { type: "string", enum: MUSCLE_IDS }, par: { type: "string", pattern: "^[A-H][12]$" } } },
@@ -111,7 +111,7 @@ export const TOOLS: Tool[] = [
       return {
         primeirosPassos: profile ? undefined : EMPTY_MSG.sem_perfil,
         semana: w.monday, prioridades: profile?.priorities ?? [], objetivo: (profile?.goal as { statement?: string } | undefined)?.statement,
-        volume: Object.fromEntries(MUSCLE_IDS.map((m) => [m, `${w.done[m] ?? 0} séries · ${w.freq[m] ?? 0}×`])),
+        volume: Object.fromEntries(musculosComVolume(w.done).map((m) => [m, `${w.done[m] ?? 0} séries · ${w.freq[m] ?? 0}×`])),
         presenca: w.attendance,
         // #124 faltas da semana com o motivo (dado do usuário) para a revisão apontar padrões
         faltas, proximasCargas,
@@ -176,7 +176,7 @@ export const TOOLS: Tool[] = [
       }
       const r = await buildDayInput(env, uid, {
         date: a.date ? date(a.date) : today(), daysLeft: int(a.daysLeft, "daysLeft", 1, 7)!, minutes: int(a.minutes, "minutes", 15, 150, false) ?? undefined,
-        mode: a.mode ? oneOf(a.mode, "mode", MODES) as Mode : "normal", focus: Array.isArray(a.focus) ? (a.focus.filter((m) => MUSCLE_IDS.includes(m as MuscleId)) as MuscleId[]) : undefined,
+        mode: a.mode ? oneOf(a.mode, "mode", MODES) as Mode : "normal", focus: Array.isArray(a.focus) ? (a.focus.filter((m) => MUSCULOS_DO_PLANO.includes(m as MuscleId)) as MuscleId[]) : undefined,
         gymId: str(a.gymId, "gymId", 40, false) ?? undefined, crowded: !!a.crowded,
       });
       if (r.empty) return { vazio: r.empty, motivo: EMPTY_MSG[r.empty] };

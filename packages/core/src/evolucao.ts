@@ -5,7 +5,7 @@ import type { AlcoolDia } from "./alcool.ts";
 // O Worker manda linhas agregadas por dia (EvolucaoRaw, uma consulta de até 12 meses); aqui ficam a janela do período, a
 // divisão automática em dias, semanas ou meses, as médias (comida com a regra da #115), a cobertura do registro, a comparação
 // com o período anterior de mesmo tamanho e com o começo, e as conquistas na direção do objetivo da pessoa.
-import { MUSCLE_IDS } from "./catalog.ts";
+import { MUSCLE_IDS, MUSCULOS_DO_PLANO } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
 import { e1rmBateRecorde } from "./loads.ts";
 import { historicoPorLocal } from "./historico-local.ts";
@@ -282,7 +282,7 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const pct2 = (seg: string) => {
     const fim = addDays(seg, 6), por = new Map<string, Set<string>>();
     for (const x of R.sets) if (x.date >= seg && x.date <= fim && x.n > 0) { const s = por.get(x.muscle) ?? new Set<string>(); s.add(x.date); por.set(x.muscle, s); }
-    return Math.round(([...por.values()].filter((s) => s.size >= 2).length / MUSCLE_IDS.length) * 100);
+    return Math.round((MUSCULOS_DO_PLANO.filter((m) => (por.get(m)?.size ?? 0) >= 2).length / MUSCULOS_DO_PLANO.length) * 100);
   };
   const freq2 = serie((iv) => {
     let segs: string[] = [];
