@@ -15,7 +15,7 @@ npm run animacoes -- <id> --prova         # rápido: só 4 quadros de cada tema,
 
 Sem argumento, faz todas as fichas. `--par 2` muda quantos rodam juntos (padrão 3). Um exercício leva de 1,5 a 5 minutos, conforme o uso do Mac.
 
-Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para revisar), `clipes/<id>/` (WebM, MP4 e capa dos dois temas, mais `medidas.json` com os md5) e `quadros/<id>/`.
+Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para revisar, separada pela porção principal), `clipes/<id>/` (WebM, MP4 e capa dos dois temas, mais `medidas.json` com os md5) e `quadros/<id>/`.
 
 ## Criar um exercício
 
