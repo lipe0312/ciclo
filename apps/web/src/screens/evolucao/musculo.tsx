@@ -5,7 +5,7 @@
 // `Exercicio` (último treino série a série, do aparelho) continua exportado: o Detalhe do exercício, no Treino, usa.
 import { useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { degrauMapa, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
+import { degrauDoMusculo, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
 import type { TendenciaE1rm, TreinoMusculo } from "@ciclo/core/evolucao-musculo";
 import type { EvolucaoView, MusculoEvo } from "@ciclo/core/evolucao";
 import { C, S, calc } from "../../lib/store/index.ts";
@@ -67,7 +67,7 @@ export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, r
         ? <ul class="mu-lista">{linhas.map((l) => <li key={l.muscle}><Cartao cls={`mu-lin${l.muscle === sel.muscle ? " atual" : ""}`}>
           <LinhaLista alta href={rotaMusculo(l.muscle)} atual={l.muscle === aberto} titulo={mName(l.muscle)} sub={<span class="num">{resumoTxt(l)}</span>}
             valor={l.e1rm[0] && l.total > 0 ? <span class="mu-spark"><Sparkline values={l.e1rm[0].s.baldes.slice(-12)} label={`e1RM de ${nomeExercicio(l.e1rm[0].exerciseId)}`} unit=" kg" /></span> : undefined}>
-            {l.total > 0 ? <BarraDuasVezes primeira={l.primeira} segunda={l.segunda} meta={l.meta} topo={temMeta ? undefined : topo} /> : <FaixaFantasma semMeta={!temMeta} />}
+            {l.total > 0 ? <BarraDuasVezes primeira={l.primeira} segunda={l.segunda} meta={l.meta} topo={temMeta && C.doPlano(l.muscle as M) ? undefined : topo} /> : <FaixaFantasma semMeta={!temMeta} />}
             {mediaTxt(l) && <p class="tiny sub num mu-media">{mediaTxt(l)}</p>}
             <DicaTend l={l} />
           </LinhaLista></Cartao></li>)}</ul>
@@ -85,8 +85,10 @@ const DEGRAUS_REC = ["sem séries", "até metade do recomendado", "mais da metad
  *  #667 Sem meta (períodos com semanas passadas), a referência é o alvo recomendado de hoje, escrito assim: não diz se a meta de então foi batida. */
 function Mapa({ linhas, temMeta, rotaMusculo }: { linhas: MusculoEvo[]; temMeta: boolean; rotaMusculo: (m: string) => string }) {
   const dor: Record<string, number> = {};
-  const rec = temMeta ? null : C.weeklyTargets(calc().level, S.profile.priorities), degraus = rec ? DEGRAUS_REC : DEGRAUS;
-  for (const l of linhas) { const d = degrauMapa(l.mediaSemanal ?? 0, rec ? rec[l.muscle as M] : l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
+  const rec = temMeta ? null : C.weeklyTargets(calc().level, S.profile.priorities), base = rec ? DEGRAUS_REC : DEGRAUS;
+  // #692 músculo sem meta (antebraço) que teve série pinta no 1º degrau, e a legenda diz isso só quando ele está no mapa
+  const degraus = linhas.some((l) => l.total > 0 && !C.doPlano(l.muscle as M)) ? base.map((t, i) => (i === 1 ? `${t} (ou músculo sem meta)` : t)) : base;
+  for (const l of linhas) { const d = degrauDoMusculo(l.muscle as M, l.mediaSemanal ?? 0, rec ? rec[l.muscle as M] : l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
   const abrir = (ids: string[]) => { const m = ids.map(musculoDaRegiao).find((x): x is M => !!x && linhas.some((l) => l.muscle === x)); if (m) go(rotaMusculo(m)); };
   const rotulo = (lado: string) => `Corpo, ${lado}, pintado pela média semanal de séries do período contra ${rec ? "o recomendado para você hoje" : "a meta"}; toque num músculo para abrir. Ver em lista escreve cada valor`;
   return <Cartao cls="mu-mapa-c">

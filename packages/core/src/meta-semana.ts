@@ -5,7 +5,7 @@
 // A meta sai sempre da semana de agora (dias da rotina × o que cada dia pede), nunca de uma conta sobre a meta de antes: regenerar dá o
 // mesmo número qualquer que seja o caminho. Falta, folga e treino extra não mexem na guardada; trocar o CONTEÚDO (outro, gerar, mover,
 // empurrar, treino salvo pela IA ou editado), regenerar ou mudar a rotina (dias, minutos, aparelhos, prioridades) a refazem.
-import { MUSCLE_IDS } from "./catalog.ts";
+import { MUSCULOS_DO_PLANO } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { equipamentoDoDia } from "./equipamentos.ts";
 import { candidates, capDeSeries } from "./plan-day.ts";
@@ -33,25 +33,27 @@ export const META_QUASE_ALVO = 0.9;
 /** A partir desta fração do tempo ocupada, quem limita é o tempo. */
 const TEMPO_CHEIO = 0.9;
 const n = (v?: number) => v ?? 0;
+/** #692 Só os músculos do plano: série de antebraço não ocupa o lugar de outra na meta. */
+const noPlano = (s: Sets | null | undefined): Sets => Object.fromEntries(MUSCULOS_DO_PLANO.filter((m) => n(s?.[m]) > 0).map((m) => [m, s![m]]));
 
 /** Feito no dia: séries registradas ou, no "treinei" sem registro, o planejado (a mesma conta da semana). */
 const feitoNoDia = (inp: Entrada, d: WeekDay): Sets =>
-  sum(inp.sets[d.date]) > 0 ? inp.sets[d.date] : inp.attendance[d.date] === "fui" ? d.plan?.perMuscle ?? {} : {};
+  noPlano(sum(inp.sets[d.date]) > 0 ? inp.sets[d.date] : inp.attendance[d.date] === "fui" ? d.plan?.perMuscle : null);
 
 /** O que o dia pede: o feito + o que faltou do planejado, sem passar do tamanho do treino (falta não baixa a meta, troca não a aumenta).
  *  `perdido`: o dia fechou sem o treino inteiro. */
 function pedidoDoDia(inp: Entrada, d: WeekDay): { series: Sets; perdido: boolean } {
-  const feito = feitoNoDia(inp, d), previsto: Sets = d.plan?.perMuscle ?? {}, series: Sets = {};
+  const feito = feitoNoDia(inp, d), previsto = noPlano(d.plan?.perMuscle), series: Sets = {};
   const falta = Math.max(0, sum(previsto) - sum(feito));
   let cabe = falta;
-  for (const m of MUSCLE_IDS) {
+  for (const m of MUSCULOS_DO_PLANO) {
     const x = Math.min(cabe, Math.max(0, n(previsto[m]) - n(feito[m])));
     cabe -= x;
     series[m] = n(feito[m]) + x;
   }
   return { series, perdido: falta > 0 && isClosed(d.date, inp) };
 }
-const somar = (l: readonly Sets[]) => Object.fromEntries(MUSCLE_IDS.map((m) => [m, l.reduce((a, s) => a + n(s[m]), 0)])) as Record<MuscleId, number>;
+const somar = (l: readonly Sets[]) => Object.fromEntries(MUSCULOS_DO_PLANO.map((m) => [m, l.reduce((a, s) => a + n(s[m]), 0)])) as Record<MuscleId, number>;
 const treinosDe = (plan: Pick<WeekPlan, "days">) => plan.days.filter((d) => d.kind === "treino"); // extra e folga não pedem nada
 /** Quantos treinos a rotina pede a partir de `desde` (quem chega depois do último: 1, se resolver treinar). */
 const diasDaRotina = (inp: Entrada, plan: Pick<WeekPlan, "days">, desde: string) => {
@@ -71,7 +73,7 @@ export function metaDaSemana(inp: Entrada, plan: Pick<WeekPlan, "days">, desde =
   let pedido = somar([...antes, ...deAgora.slice(0, dias).map((x) => x.series), ...fora]);
   const semana = somar(treinos.map((d) => pedidoDoDia(inp, d).series));
   if (!sum(pedido)) pedido = semana; // chegou depois do último treino da semana: mostra a meta da rotina
-  const series = Object.fromEntries(MUSCLE_IDS.map((m) => [m, Math.min(n(inp.targets[m]), Math.max(pedido[m], feito[m]))])) as Record<MuscleId, number>;
+  const series = Object.fromEntries(MUSCULOS_DO_PLANO.map((m) => [m, Math.min(n(inp.targets[m]), Math.max(pedido[m], feito[m]))])) as Record<MuscleId, number>;
   return { series, desde, ajuda: ajudaDe(inp, plan, semana), rotina: rotinaDe(inp), ...(fora.length ? { folgas: fora } : {}) };
 }
 
@@ -79,7 +81,7 @@ export function metaDaSemana(inp: Entrada, plan: Pick<WeekPlan, "days">, desde =
 function rotinaDe(inp: Entrada): string {
   const p = inp.profile;
   const t = JSON.stringify([trainingDows(p.daysUsual, p.daysTarget), p.minutes, p.priorities, p.gyms.map((g) => [g.id, [...g.equipment].sort()]), [...(p.equipamentos ?? [])].sort(),
-    Object.entries(p.dayGym).sort(), MUSCLE_IDS.map((m) => n(inp.targets[m]))]);
+    Object.entries(p.dayGym).sort(), MUSCULOS_DO_PLANO.map((m) => n(inp.targets[m]))]);
   let h = 2166136261;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
@@ -87,7 +89,7 @@ function rotinaDe(inp: Entrada): string {
 
 const AJUDAS: readonly unknown[] = ["tempo", "minutos", "dia", "aparelho", null];
 const ehSeries = (s: unknown, todas: boolean) => !!s && typeof s === "object" && !Array.isArray(s)
-  && MUSCLE_IDS.every((m) => { const v = (s as Sets)[m] as unknown; return v === undefined ? !todas : typeof v === "number" && Number.isFinite(v) && v >= 0; });
+  && MUSCULOS_DO_PLANO.every((m) => { const v = (s as Sets)[m] as unknown; return v === undefined ? !todas : typeof v === "number" && Number.isFinite(v) && v >= 0; });
 /** A meta guardada, só se estiver inteira (o que vem do banco ou do aparelho pode ser antigo ou quebrado); senão null, e quem chama a refaz. */
 export function metaGuardada(x: unknown): MetaSemana | null {
   const m = x as MetaSemana | null | undefined;
@@ -96,12 +98,12 @@ export function metaGuardada(x: unknown): MetaSemana | null {
 }
 
 function ajudaDe(inp: Entrada, plan: Pick<WeekPlan, "days">, semana: Record<MuscleId, number>): AjudaMeta | null {
-  const cabe = MUSCLE_IDS.reduce((a, m) => a + Math.min(n(inp.targets[m]), semana[m]), 0);
+  const cabe = MUSCULOS_DO_PLANO.reduce((a, m) => a + Math.min(n(inp.targets[m]), semana[m]), 0);
   if (!cabe || cabe >= sum(inp.targets) * META_QUASE_ALVO) return null;
   if (inp.profile.pains?.length) return null; // com dor marcada, o app não sugere mais volume
   const dias = plan.days.filter((d) => d.kind === "treino"), treinos = dias.length;
   const equipment = [...new Set(dias.flatMap((d) => equipamentoDoDia(inp.profile, d.gymId)))];
-  const faltam = MUSCLE_IDS.filter((m) => semana[m] < n(inp.targets[m]));
+  const faltam = MUSCULOS_DO_PLANO.filter((m) => semana[m] < n(inp.targets[m]));
   const temOpcao = (m: MuscleId) => candidates(m, { equipment, avoid: inp.profile.avoid }).length > 0;
   // o tempo só é o limite se algum músculo que dá para treinar ficou abaixo do alvo por falta dele
   if (sum(semana) >= treinos * capDeSeries(inp.profile.minutes) * TEMPO_CHEIO && faltam.some(temOpcao)) return treinos < 7 ? "tempo" : "minutos";
@@ -110,9 +112,10 @@ function ajudaDe(inp: Entrada, plan: Pick<WeekPlan, "days">, semana: Record<Musc
 }
 
 /** O treino que virou folga, no tamanho que cabe na rotina de agora. */
-function caberNoDia(s: Sets, minutos: number): Sets {
+function caberNoDia(dia: Sets, minutos: number): Sets {
+  const s = noPlano(dia);
   const f = Math.min(1, capDeSeries(minutos) / Math.max(1, sum(s)));
-  return Object.fromEntries(MUSCLE_IDS.filter((m) => n(s[m]) > 0).map((m) => [m, Math.floor(n(s[m]) * f)]));
+  return Object.fromEntries(MUSCULOS_DO_PLANO.filter((m) => n(s[m]) > 0).map((m) => [m, Math.floor(n(s[m]) * f)]));
 }
 
 /** Guarda a meta na semana nova. Falta, folga e extra seguem a da versão `antes`; `mudou` (a pessoa, ou a IA por ela, trocou o conteúdo ou
@@ -128,7 +131,7 @@ export function comMeta(inp: Entrada, plan: WeekPlan, antes?: Pick<WeekPlan, "da
   // sem nada perdido, a guardada só segue se a semana ainda chega nela (ex.: uma dor marcada tira um músculo do que falta)
   const treinos = treinosDe(plan), entrega = somar(treinos.map((d) => pedidoDoDia(inp, d).series));
   const perdeu = !!nova.folgas || treinos.some((d) => d.date >= desde && pedidoDoDia(inp, d).perdido);
-  if (!perdeu && MUSCLE_IDS.some((m) => velha.series[m] > entrega[m])) return { ...plan, meta: nova };
+  if (!perdeu && MUSCULOS_DO_PLANO.some((m) => velha.series[m] > entrega[m])) return { ...plan, meta: nova };
   const { folgas: _f, ...resto } = velha;
   return { ...plan, meta: { ...resto, ...(nova.folgas ? { folgas: nova.folgas } : {}) } };
 }

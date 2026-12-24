@@ -158,6 +158,11 @@ export const INFO: Record<string, Info> = {
   "Decline_Crunch": m(["abdomen"], ["obliquos"], ["abdominal no banco declinado"]),
   "Russian_Twist": m(["obliquos"], ["abdomen"], ["russian twist","rotação russa"]),
   "Pallof_Press": m(["obliquos"], ["abdomen"], ["pallof","antirrotação na polia"]),
+  // #692 antebraço
+  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["rosca punho","flexão de punho","wrist curl"]),
+  "Palms-Down_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["extensão de punho","rosca punho invertida"]),
+  "Seated_Dumbbell_Palms-Up_Wrist_Curl": m(["antebraco"], [], ["flexão de punho com halter"]),
+  "Farmers_Walk": m(["antebraco"], ["trapezio","abdomen"], ["farmer walk","farmers walk","caminhada com halteres"]),
 };
 
 export const CARDIO_INFO: Record<string, Info> = {

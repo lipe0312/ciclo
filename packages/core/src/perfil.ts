@@ -1,7 +1,7 @@
 // Perfil de treino: formato, padrões, validação (app e Claude usam a MESMA regra), prioridades por subdivisão,
 // "treino desatualizado" e o resumo de contexto entregue ao Claude. TS puro, sem dependências.
 
-import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLES, SUB_MUSCLE_IDS } from "./catalog.ts";
+import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, MUSCULOS_DO_PLANO, SUB_MUSCLES, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { MAX_EQUIPAMENTOS } from "./equipamentos.ts";
 import { EQUIPAMENTOS_CASA } from "./equipamentos-casa.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
@@ -130,10 +130,12 @@ const shape = (fields: Record<string, Rule>, tolerante = false): Rule => (v, p, 
 };
 
 const musclesOnly: Rule = (v, p, err) => (typeof v === "string" && MUSCLE_IDS.includes(v as MuscleId) ? v : (err(`${p}: músculo inválido`), undefined));
-const MUSCLE_GROUP: Record<MuscleId, PriorityGroupId> = { peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps", quad: "pernas", isquio: "pernas", gluteo: "gluteo", pant: "pernas", core: "abdomen" };
+/** #692 Prioridade é só de músculo que o app planeja (o antebraço segue como prioridade fina do bíceps). */
+const doPlanoOnly: Rule = (v, p, err) => (typeof v === "string" && MUSCULOS_DO_PLANO.includes(v as MuscleId) ? v : (err(`${p}: músculo inválido`), undefined));
+const MUSCLE_GROUP: Record<MuscleId, PriorityGroupId> = { peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps", antebraco: "biceps", quad: "pernas", isquio: "pernas", gluteo: "gluteo", pant: "pernas", core: "abdomen" };
 /** Músculos prioritários: sem repetir e de no máximo 5 grupos (ombro e ombro post. contam como um). */
 const musclePriorities: Rule = (v, p, err) => {
-  const r = list(musclesOnly, MAX_PRIORITY_SUBS)(v, p, err) as MuscleId[] | undefined;
+  const r = list(doPlanoOnly, MAX_PRIORITY_SUBS)(v, p, err) as MuscleId[] | undefined;
   if (r && new Set(r.map((m) => MUSCLE_GROUP[m])).size > MAX_PRIORITIES) return err(`${p}: até ${MAX_PRIORITIES} grupos de músculos`), undefined;
   return r;
 };
@@ -359,7 +361,7 @@ export function profileCompleteness(profile: Partial<ProfileData> | Record<strin
 }
 
 // ---------- perfis antigos ----------
-const DEFAULT_SUB: Record<MuscleId, SubMuscleId> = { peito: "peito_medio", costas: "dorsal", ombro: "ombro_lat", post: "ombro_post", biceps: "biceps", triceps: "triceps_longa", quad: "quad", isquio: "isquio", gluteo: "gluteo", pant: "pant", core: "abdomen" };
+const DEFAULT_SUB: Record<MuscleId, SubMuscleId> = { peito: "peito_medio", costas: "dorsal", ombro: "ombro_lat", post: "ombro_post", biceps: "biceps", triceps: "triceps_longa", antebraco: "antebraco", quad: "quad", isquio: "isquio", gluteo: "gluteo", pant: "pant", core: "abdomen" };
 /**
  * Perfil guardado numa versão anterior → perfil que passa na validação: descarta chaves e valores fora do schema
  * (o padrão preenche depois) e deixa prioridades × subdivisões coerentes (as prioridades antigas mandam; sem subdivisão, usa a padrão do músculo).
@@ -375,7 +377,7 @@ export function normalizeProfile(raw: unknown): Record<string, any> {
     out[k] = v;
   }
   const uniq = <T,>(a: T[]) => [...new Set(a)];
-  const pri = Array.isArray(raw.priorities) ? uniq(raw.priorities.filter((m): m is MuscleId => MUSCLE_IDS.includes(m as MuscleId))) : null;
+  const pri = Array.isArray(raw.priorities) ? uniq(raw.priorities.filter((m): m is MuscleId => MUSCULOS_DO_PLANO.includes(m as MuscleId))) : null;
   const subs = Array.isArray(raw.subPriorities) ? uniq(raw.subPriorities.filter((s): s is SubMuscleId => SUB_MUSCLE_IDS.includes(s as SubMuscleId))) : null;
   if (pri === null && subs === null) return out;
   let final: SubMuscleId[];

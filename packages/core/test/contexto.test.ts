@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, PUMP_VALORES, resumoMetodo,
+  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, MUSCULOS_DO_PLANO, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, PUMP_VALORES, resumoMetodo,
 } from "../src/index.ts";
 import type { EstadoContexto, Pedido } from "../src/index.ts";
 
@@ -117,7 +117,7 @@ test("contexto tempo/gerar: volume da semana por músculo (feito, meta, alvo rec
   assert.equal(f.volume.ombro, "feito 6 · alvo 12 · 1×");
   assert.equal(f.volume.peito, "feito 10 · alvo 12 · 2×");
   assert.equal(f.volume.quad, "feito 0 · alvo 12 · 0×");
-  assert.deepEqual(Object.keys(f.volume), MUSCLE_IDS);
+  assert.deepEqual(Object.keys(f.volume), MUSCULOS_DO_PLANO);
   // #667 com a meta: os dois rotulados, e meta batida não esconde que o recomendado é maior
   const e = estado();
   e.semana!.meta = { ombro: 6 };

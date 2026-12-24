@@ -1,6 +1,6 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
@@ -415,6 +415,10 @@ export async function closeStaleSessions(env: Env, uid: string | null = null, no
 
 export interface InboxRow { id: string; created_at: number; text: string; action: string; tier: string; status: string; response: string | null; change: unknown; cerebro?: string | null; read_at?: number | null }
 
+/** #692 A sessão `s` só tem séries de músculo fora do plano (rosca de punho)? `plano` = parâmetro ("?4") com o JSON dos músculos do plano; sempre dentro da conta da sessão. */
+const soForaSql = (plano: "?3" | "?4") => `(EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id AND l.muscle IN (SELECT value FROM json_each(${plano}))))`;
+
 export async function weekState(env: Env, uid: string, anyDate: string) {
   const monday = mondayOf(anyDate);
   const dates = weekDates(monday);
@@ -422,7 +426,7 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
   const [att, chk, ses, vol, pains, inbox, cardio] = await env.DB.batch([
     env.DB.prepare("SELECT date, status, reason, source FROM attendance WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2").bind(from, to, uid),
     env.DB.prepare("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note FROM checkin WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2").bind(from, to, uid),
-    env.DB.prepare("SELECT id, date, gym_id, started_at, finished_at, closed_by, json_extract(plan, '$.name') AS name, json_extract(plan, '$.groups') AS groups FROM session WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY started_at").bind(from, to, uid),
+    env.DB.prepare(`SELECT id, date, gym_id, started_at, finished_at, closed_by, json_extract(plan, '$.name') AS name, json_extract(plan, '$.groups') AS groups, ${soForaSql("?4")} AS so_fora FROM session s WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY started_at`).bind(from, to, uid, JSON.stringify(MUSCULOS_DO_PLANO)),
     env.DB.prepare("SELECT l.muscle, COUNT(*) AS sets, COUNT(DISTINCT l.session_id) AS freq FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id WHERE l.user_id = ?3 AND s.date BETWEEN ?1 AND ?2 GROUP BY l.muscle").bind(from, to, uid),
     env.DB.prepare("SELECT id, region, intensity, kind, context, created_at FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC").bind(uid),
     env.DB.prepare("SELECT id, created_at, text, action, tier, status, response, change, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 20").bind(uid),
@@ -430,11 +434,11 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
   ]);
   const done: Partial<Record<MuscleId, number>> = {}, freq: Partial<Record<MuscleId, number>> = {};
   for (const r of vol.results as { muscle: MuscleId; sets: number; freq: number }[]) { done[r.muscle] = r.sets; freq[r.muscle] = r.freq; }
-  const sessions = ses.results as { id: string; date: string; gym_id: string; started_at: number; finished_at: number | null; closed_by: string | null; name: string; groups: string }[];
+  const sessions = ses.results as { id: string; date: string; gym_id: string; started_at: number; finished_at: number | null; closed_by: string | null; name: string; groups: string; so_fora: number }[];
   return {
     monday, dates, done, freq,
     attendance: att.results, checkins: chk.results,
-    sessions: sessions.map((s) => ({ ...s, groups: parse<Group[]>(s.groups, []) })),
+    sessions: sessions.map(({ so_fora, ...s }) => ({ ...s, groups: parse<Group[]>(s.groups, []), ...(so_fora ? { foraDoPlano: true } : {}) })), // #692 o app pula essas ao escolher o grupo do dia
     pains: pains.results as (Pain & { id: string; kind: string; context: string })[],
     inbox: (inbox.results as InboxRow[]).map((i) => ({ ...i, change: parse<unknown>(i.change, null) })),
     // cardio da semana: o app/Claude resumem com cardioWeekSummary (core)
@@ -609,7 +613,9 @@ export async function summarizeSession(env: Env, uid: string, sid: string) {
 }
 
 export async function lastGroup(env: Env, uid: string, beforeDate: string): Promise<Group | "full" | null> {
-  const r = await env.DB.prepare("SELECT json_extract(plan, '$.groups') AS g FROM session WHERE user_id = ?2 AND date < ?1 ORDER BY started_at DESC LIMIT 1").bind(beforeDate, uid).first<{ g: string }>();
+  // #692 sessão só de músculo fora do plano (rosca de punho) não decide o grupo do dia seguinte
+  const r = await env.DB.prepare(`SELECT json_extract(plan, '$.groups') AS g FROM session s WHERE user_id = ?2 AND date < ?1 AND NOT ${soForaSql("?3")}
+    ORDER BY started_at DESC LIMIT 1`).bind(beforeDate, uid, JSON.stringify(MUSCULOS_DO_PLANO)).first<{ g: string }>();
   const g = parse<Group[]>(r?.g, []);
   return g.length === 2 ? "full" : g[0] ?? null;
 }

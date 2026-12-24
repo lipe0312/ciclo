@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TEXTO } from "../src/catalog-texto.ts";
-import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, imageSrc, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
+import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, doPlano, imageSrc, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
 
 test("catálogo: IDs e nomes pt-BR únicos", () => {
   assert.equal(new Set(CATALOG.map((e) => e.id)).size, CATALOG.length);
@@ -41,7 +41,7 @@ test("catálogo: músculo e subdivisões válidos (a 1ª subdivisão conta no m�
   for (const e of CATALOG) {
     if (e.type === "forca") assert.ok(MUSCLES[e.m], e.id);
     for (const s of [...(e.subMuscles ?? []), ...(e.secondary ?? [])]) assert.ok(SUB_MUSCLES[s], `${e.id} → ${s}`);
-    if (e.type === "forca" && e.subMuscles?.length) assert.equal(SUB_MUSCLES[e.subMuscles[0]].muscle, e.m, e.id);
+    if (e.type === "forca" && e.subMuscles?.length && doPlano(e.m)) assert.equal(SUB_MUSCLES[e.subMuscles[0]].muscle, e.m, e.id);
     for (const k of ["howTo", "tips", "mistakes"] as const) for (const t of TEXTO[e.id]?.[k] ?? []) assert.ok(t.trim(), `${e.id} ${k} vazio`);
   }
 });

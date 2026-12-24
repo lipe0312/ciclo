@@ -2,7 +2,7 @@
 // planDay monta a sessão de HOJE a partir do que falta, dos dias restantes, do tempo,
 // da academia ativa, das preferências e do mapa de dor. Função pura e determinística.
 
-import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLES } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, REGION_BY_ID, SUB_MUSCLES, doPlano } from "./catalog.ts";
 import type { Exercise, Group, Joint, Kind, MuscleId, SubMuscleId } from "./catalog.ts";
 import { parearItens } from "./superserie.ts";
 import type { Format } from "./semana.ts";
@@ -129,7 +129,7 @@ export const REPOSICAO = 4.5;
  *  atrasada delas (trapézio, lombar, antebraço, adutores e oblíquos só entram como prioridade fina). docs/09-base-cientifica.md#subparte-alvo */
 export const SUB_PRINCIPAIS: Record<MuscleId, SubMuscleId[]> = {
   peito: ["peito_sup", "peito_medio"], costas: ["dorsal", "costas_meio"], ombro: ["ombro_lat"], post: ["ombro_post"],
-  biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"], quad: ["quad"], isquio: ["isquio"], gluteo: ["gluteo"],
+  biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"], antebraco: ["antebraco"], quad: ["quad"], isquio: ["isquio"], gluteo: ["gluteo"],
   pant: ["pant"], core: ["abdomen"],
 };
 /** Alvo padrão de cada músculo (a 1ª subparte principal). O orçamento "ombro" é o ombro LATERAL (o anterior já vem dos
@@ -251,7 +251,7 @@ export function planDay(inp: DayInput): DayPlan {
   else groups = [inp.lastGroup === "sup" ? "inf" : "sup"];
 
   const normal = inp.mode === "normal" && !focus;
-  let muscles = MUSCLE_IDS.filter((m) => groups.includes(MUSCLES[m].group) && !inp.exclude?.includes(m) && (!normal || !inp.musculos?.length || inp.musculos.includes(m)));
+  let muscles = MUSCULOS_DO_PLANO.filter((m) => groups.includes(MUSCLES[m].group) && !inp.exclude?.includes(m) && (!normal || !inp.musculos?.length || inp.musculos.includes(m)));
   if (normal) for (const m of inp.extras ?? []) if (!muscles.includes(m) && !inp.exclude?.includes(m)) muscles.push(m);
   if (inp.mode === "expresso") muscles = muscles.filter((m) => inp.priorities.includes(m) || focus?.includes(m));
   const isPrio = (m: MuscleId) => inp.priorities.includes(m) || !!focus?.includes(m);
@@ -447,6 +447,7 @@ export function weeklyTargets(level: 0 | 1 | 2 | 3, priorities: MuscleId[], poor
   const add = [-2, 0, 2, 4][level];
   const out = {} as Record<MuscleId, number>;
   for (const m of MUSCLE_IDS) {
+    if (!doPlano(m)) { out[m] = 0; continue; } // #692 sem volume planejado: nem o piso de 4 nem a prioridade criam alvo
     let t = MUSCLES[m].base + (MUSCLES[m].base >= 10 ? add : 0);
     if (priorities.includes(m)) t += 4;
     if (poorRecovery) t -= 2;

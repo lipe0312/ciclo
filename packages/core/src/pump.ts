@@ -1,8 +1,9 @@
 // Pump ao fechar o treino (#251): 5 níveis em meios na escala 0–2. Fonte única para tela, Worker e revisão.
 // Dado antigo (0, 1, 2) segue válido com o mesmo sentido. Limiar do ajuste de volume: docs/09-base-cientifica.md, "Pump em 5 níveis".
-import { MUSCLE_IDS } from "./catalog.ts";
+import { MUSCLE_IDS, doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { mondayOf, weekDates } from "./checkin.ts";
+import { soForaDoPlano } from "./semana-base.ts";
 export const PUMP_NIVEIS = [
   { valor: 0, rotulo: "muito fraco" },
   { valor: 0.5, rotulo: "fraco" },
@@ -28,6 +29,13 @@ export function pumpPorMusculo(feedbacks: readonly unknown[]): Partial<Record<Mu
   return out;
 }
 
+/** #692 De quais músculos perguntar o pump ao terminar: os do treino. Quem só fez músculo fora do plano (rosca de punho) responde só por ele:
+ *  o pump do bíceps que não foi treinado mudaria a semana seguinte. */
+export function musculosDoPump(itens: readonly { muscle: MuscleId }[], feitos: Partial<Record<MuscleId, number>>): MuscleId[] {
+  const ms = [...new Set(itens.map((i) => i.muscle))];
+  return soForaDoPlano(feitos) ? MUSCLE_IDS.filter((m) => (feitos[m] ?? 0) > 0) : ms;
+}
+
 /** #279 Para o MCP e a revisão: por músculo, quantos treinos em cada nível, em rótulo ("fraco ×2 · normal ×1"; nunca o valor),
  * na ordem da escala; o tamanho não cresce com o número de treinos (no máximo 5 níveis por músculo). `baixo`: média < PUMP_BAIXO. */
 export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial<Record<MuscleId, string>>; baixo: MuscleId[] } {
@@ -36,7 +44,7 @@ export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial
     const vs = por[m];
     if (!vs?.length) continue;
     porMusculo[m] = PUMP_NIVEIS.flatMap((n) => { const k = vs.filter((v) => v === n.valor).length; return k ? [`${n.rotulo} ×${k}`] : []; }).join(" · ");
-    if (vs.reduce((a, b) => a + b, 0) / vs.length < PUMP_BAIXO) baixo.push(m);
+    if (doPlano(m) && vs.reduce((a, b) => a + b, 0) / vs.length < PUMP_BAIXO) baixo.push(m); // #692 `baixo` é o que soma série: só no plano
   }
   return { porMusculo, baixo };
 }

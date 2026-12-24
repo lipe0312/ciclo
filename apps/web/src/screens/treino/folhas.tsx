@@ -110,7 +110,9 @@ async function doFinish() {
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
   const plan: C.DayPlan = s.plan, f = S.ui.fb;
-  const ms = [...new Set(plan.items.map((i) => i.muscle))];
+  const feitos: C.Sets = {};
+  for (const it of plan.items) { const n = (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length; if (n) feitos[it.muscle] = (feitos[it.muscle] ?? 0) + n; }
+  const ms = C.musculosDoPump(plan.items, feitos); // #692 treino só de punho não pergunta o pump do bíceps
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
     <Dica estado="info" texto cls="dica-bloco">15 s. É o que decide séries e cargas da próxima semana.</Dica>

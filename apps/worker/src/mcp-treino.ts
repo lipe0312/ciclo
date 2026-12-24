@@ -1,6 +1,6 @@
 // #81 Ferramentas de treino, personalização e leitura do MCP. Só chamam a lógica que o app já usa (semana.ts, saveProfile,
 // alternativas da #74, planDay): nenhuma regra nova aqui. Respostas compactas (IDs + números) e paginadas.
-import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
+import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, MUSCULOS_DO_PLANO, doPlano, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
 import type { MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { GYM_ID, HttpError, date, int, str } from "./http.ts";
@@ -21,7 +21,7 @@ const personalizadoComo = async (env: Env, uid: string, id: string) => {
 import type { Args, Tool } from "./mcp-tipos.ts";
 
 const EX_RE = "^[A-Za-z0-9_.-]{1,80}$";
-const MUSCULOS = { type: "array", maxItems: 3, items: { type: "string", enum: MUSCLE_IDS } };
+const MUSCULOS = { type: "array", maxItems: 3, items: { type: "string", enum: MUSCULOS_DO_PLANO } };
 
 /** Semana enxuta: por dia, tipo, status e itens "ID séries". */
 function semanaCompacta(w: { weekStart: string; days: (WeekDay & { status?: string })[]; closePct?: number; misses?: string[]; version?: number }) {
@@ -123,6 +123,7 @@ async function treinoRegistrar(a: Args, env: Env, uid: string) {
     series: series.map((s, i) => `${ini + i + 1}: ${fmtSerie({ kg: s.kg ?? 0, reps: s.reps ?? 0, segundos: s.segundos })}${s.rir != null ? ` RIR ${s.rir}` : ""}`),
     // #112 personalizado conta volume no músculo dele e nunca vira troca forçada (não reorganiza a semana)
     nota: "cus" in e ? `exercício personalizado: conta volume em ${MUSCLES[e.m].nm}; não vira troca forçada`
+      : !doPlano(e.m) ? `conta em ${MUSCLES[e.m].nm}, que não tem alvo semanal: não muda o resto da semana`
       : "exercício fora do plano do dia conta como troca forçada: a semana repõe a parte que saiu (ciclo_semana_ver)",
   };
 }

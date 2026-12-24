@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TEXTO } from "../src/catalog-texto.ts";
 import {
-  AVISO_PESO_DO_CORPO_PP, avisoTreinoVazio, BANCO_ALTERNATIVAS, respostaTreinoHoje, topAlternativas, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLE_IDS, alternativas,
+  AVISO_PESO_DO_CORPO_PP, avisoTreinoVazio, BANCO_ALTERNATIVAS, respostaTreinoHoje, topAlternativas, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCULOS_DO_PLANO, SUB_MUSCLE_IDS, alternativas,
   altsDoBanco, entradaTreinoAtual, gerarSemana, planDay, planWeek, prioritiesFromSubs, semanaComGerador, weeklyTargets,
 } from "../src/index.ts";
 import type { DayInput, DayPlan, MuscleId, Pain, PlanItem, WeekInput } from "../src/index.ts";
@@ -18,7 +18,7 @@ const NOVOS = [
 const NIVEIS = [0, 1, 2] as const, MINUTOS = [30, 45, 60];
 const DOR_OMBRO: Pain[] = [{ region: "ombro_d", intensity: 1 }];
 const ALL = EQUIPMENT.map((e) => e.id);
-const COM_BICEPS_FORA = MUSCLE_IDS.filter((m) => m !== "biceps");
+const COM_BICEPS_FORA = MUSCULOS_DO_PLANO.filter((m) => m !== "biceps");
 const soCorpo = (itens: PlanItem[]) => itens.every((i) => EXERCISE_BY_ID[i.exerciseId].eq.length === 0);
 const musculos = (itens: PlanItem[]) => new Set(itens.map((i) => i.muscle));
 
