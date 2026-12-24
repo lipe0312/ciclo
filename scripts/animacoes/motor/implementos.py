@@ -115,7 +115,7 @@ def polia(s, P, op):
     o = Pecas(); tipo = op["acessorio"]; g0 = s.P0["G"]; x, y, z = op["topo"]; y += s.P0["pe"]["tor"][1] if op.get("de") == "pe" else g0[1]; z = g0[2] + z[0] if isinstance(z, list) else z
     top = np.array([x, y, z]); d = top - g0; alta = abs(d[2]) > abs(d[1]) and d[2] > 0; u = (Z * np.sign(d[2])) if abs(d[2]) > abs(d[1]) else Y * np.sign(d[1]); yb = op.get("coluna", y - (.19 if alta else .10)); C = meio(P)
     if op.get("centro"):
-        v = nrm(top - C); an = C + v * .24; h = nrm(v * [1, 1, 0]); R = np.stack([h, np.cross(Z, h), Z], 1); zt = top[2] + .065
+        v = nrm(top - C); an = C + v * .24; h = nrm((top - meio(s.P0)) * [1, 1, 0] + Y * 1e-6); R = np.stack([h, np.cross(Z, h), Z], 1); zt = top[2] + .065
         o.cil(C - Z * .095, C + Z * .095, .0145, "metal", mao=1)
         for sg in (-1, 1): o.liga(C + sg * Z * .09, an, .006, "borracha", mao=1)
         o.liga(an, top - v * .045, .0045, "cabo"); o.cil(top - R[:, 1] * .012, top + R[:, 1] * .012, .048, "borracha")

@@ -87,7 +87,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | Implemento | Opções | Exercícios |
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
-| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento da corda depois da mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado | 26 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento de cada lado da corda, do nó até a mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado | 26 |
 | `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `rolos` prende as pernas (banco declinado) | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
