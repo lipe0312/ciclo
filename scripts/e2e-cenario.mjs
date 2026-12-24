@@ -555,6 +555,7 @@ async function responderFaltas(c) {
       continue;
     }
     if (!/Não deu\?/.test(t)) return;
+    if (i) await sleep(600); // duas faltas (quinta em diante): o aviso ignora toque por ARMAR_MS (500 ms) depois de gravar a anterior (#695)
     await c.ev("[...document.querySelectorAll('.hm-avisos button')].find((b) => b.offsetParent && b.textContent.trim() === 'Folga planejada')?.click()");
     ok(await c.esperar(`(${JSON.stringify(t)}) !== ([...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? '')`, 8000), `a falta não saiu do slot (${t.slice(0, 80)})`);
   }
