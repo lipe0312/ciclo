@@ -246,8 +246,9 @@ Nada de diagnóstico. Os avisos só levam a um profissional (`saude` no perfil d
 | Prancha (`Plank`) | só tempo | tempo |
 | Prancha lateral (`Side_Bridge`, novo) | só tempo | tempo |
 | Polichinelo (`Star_Jump`, novo; imagem do *star jump* do free-exercise-db) | tempo ou reps | tempo |
+| Caminhada do fazendeiro (`Farmers_Walk`, #677) | só tempo (a carga não é registrada) | tempo |
 
-Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping, farmer walk, burpee, abdominal bicicleta e agachamento sem carga. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
+Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping e burpee. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
 
 Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.webp`, `Star_Jump.webp`, `Star_Jump-1.webp`): free-exercise-db (github.com/yuhonas/free-exercise-db), licença Unlicense (domínio público), mesma origem das outras do catálogo. Foram geradas por `scripts/catalogo-imagens.mjs`.
 
@@ -270,3 +271,29 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 - **Ombro:** só a flexão em V, que pede o ombro inteiro; com dor no ombro ela sai. O ombro lateral fica quase sem estímulo.
 - **Dor no ombro:** flexões, flexão em V e elevações de bruços carregam o ombro. No treino do dia, dor leve só tira a flexão em V; dor forte tira todas, e o dia de superior em casa fica vazio, com a explicação na tela. No gerador (#604), qualquer dor tira tudo o que carrega o ombro: o dia de superior em casa não sai, a semana cai no `planWeek` e o "Gerar treino" de um dia de superior recusa falando da dor.
 - **Dor no cotovelo:** todas as flexões carregam o cotovelo; no gerador, qualquer dor nele tira todas.
+
+## Abdômen e antebraço
+
+#677. Todos os novos ficam fora da montagem automática e do Trocar (`planOff`): aparecem na busca e podem ser escolhidos à mão. Assim a semana de quem já usa o app não muda (há teste em `packages/core/test/catalogo-abdomen-antebraco-677.test.ts`).
+
+| Exercícios | O que sustenta | Fonte |
+|---|---|---|
+| Elevação de joelhos nas paralelas | Por extrapolação: a elevação de joelhos suspensa em alças esteve entre as de maior EMG de reto abdominal e oblíquos. Não testou as paralelas | [Escamilla et al. 2006, PubMed 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/) (resumo) |
+| Abdominal completo | O abdominal com joelhos dobrados ativou bastante o reto femoral (flexor do quadril), e os autores alertam que pode ser problemático para quem tem dor lombar | o mesmo estudo |
+| Bicicleta, elevação de pernas deitado, canivete, cruzado, oblíquo no chão, declinado, giro russo e Pallof press | Critério do movimento, sem estudo direto lido. Entre os isométricos, crunch, V-up e variações no TRX e na roda deram EMG de reto abdominal e oblíquo externo sem diferença | [Schoffstall et al. 2010, PubMed 21088553](https://pubmed.ncbi.nlm.nih.gov/21088553/) (resumo) |
+| Rosca de punho (barra, invertida e halteres) e caminhada do fazendeiro | Critério do movimento: não achamos estudo de hipertrofia do antebraço com eles | — |
+
+**Antebraço no volume:** a subparte `antebraco` conta no orçamento do bíceps (`SUB_MUSCLES`). Por isso os quatro ficam fora da montagem. Quem os registra à mão soma série de bíceps na semana, como qualquer exercício do músculo `biceps`; separar pede um músculo próprio no orçamento.
+
+## Ênfase por cabeça
+
+#677. Campo `cabeca` do exercício (`CABECA` em `catalog-info.ts`): só informa. Não entra no volume, nas notas nem nas prioridades; o ID `biceps` continua o mesmo. A evidência é desigual:
+
+| Ênfase | Força da evidência | Fonte |
+|---|---|---|
+| Tríceps longa: extensões acima da cabeça | **Boa** para a versão na polia (ressonância, 12 semanas); halter e barra W por extrapolação | [Maeo et al. 2023, PubMed 35819335](https://pubmed.ncbi.nlm.nih.gov/35819335/) |
+| Tríceps longa: testa | **Moderada**: a extensão deitada com barra cresceu mais a cabeça longa que o supino (halteres por extrapolação) | [Brandão et al. 2020, PubMed 32149887](https://pubmed.ncbi.nlm.nih.gov/32149887/) (resumo) |
+| Tríceps lateral: supino fechado, mergulhos, flexão fechada | **Fraca a moderada**: o supino com barra cresceu mais a cabeça lateral que a extensão deitada; o resto é extrapolação | o mesmo estudo |
+| Tríceps lateral: pulley, corda, máquina, coice, unilateral | **Critério do movimento** | — |
+| Tríceps medial | **Nenhum exercício marcado**: a cabeça medial trabalha em toda extensão e o que há é EMG com modelo, que não sustenta escolher um exercício | [Kholinne et al. 2018, PubMed 29503079](https://pubmed.ncbi.nlm.nih.gov/29503079/) (resumo) |
+| Bíceps longa (inclinada) e curta (Scott, spider, concentrada) | **Fraca, critério do movimento** (comprimento pelo ângulo do ombro). Em 12 semanas, a inclinada cresceu um pouco mais o bíceps inteiro e a Scott mais o braquial e o braquiorradial; o resumo não separa as cabeças. O EMG mediu só a cabeça longa | [Kobayashi et al. 2026, PubMed 42829982](https://pubmed.ncbi.nlm.nih.gov/42829982/) e [Oliveira et al. 2009, PubMed 24150552](https://pubmed.ncbi.nlm.nih.gov/24150552/) (resumos) |
