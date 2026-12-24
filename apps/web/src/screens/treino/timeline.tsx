@@ -8,6 +8,7 @@ import { C, S, commit, saveLocal } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { Clipe } from "../../lib/clipe/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
@@ -266,7 +267,7 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
       <BotaoIcone aria-pressed={apoiado} rotulo="Celular apoiado: fonte grande e tela acesa" onClick={alternarApoiado}><Ic n="apoiado" /></BotaoIcone>
       <BotaoIcone rotulo={`Mais opções de ${it.nm}`} icone="more" onClick={() => maisDoExercicio(idx)} /></header>
     {skipped ? <div class="b-naofiz"><Dica estado="atencao" texto role="status">Não fiz · {REASON_TXT[skipped] ?? skipped}</Dica><Botao onClick={() => desfazerNaoFiz(it.exerciseId)}><Ic n="repetir" />Desfazer</Botao></div> : <>
-      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <SemFoto size={96} />}{!descanso && <button type="button" class="ex-palco-bt" aria-label={`Como fazer ${it.nm}`} onClick={() => openComoFazer(it.exerciseId)} />}{descanso && <div class="ex-desc"><AnelDescanso prox={prox} vai={vai} plan={it.rest} /></div>}
+      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <Clipe key={it.exerciseId} id={it.exerciseId} tardio reserva={<SemFoto size={96} />} />}{!descanso && <button type="button" class="ex-palco-bt" aria-label={`Como fazer ${it.nm}`} onClick={() => openComoFazer(it.exerciseId)} />}{descanso && <div class="ex-desc"><AnelDescanso prox={prox} vai={vai} plan={it.rest} /></div>}
         {selo?.bate && Selo && <Selo chave={`${it.exerciseId}:${k}`} e1rm={selo.e1rm} antes={selo.antes} />}<figcaption class="ex-leg"><span class="mus"><i aria-hidden="true" />{mName(it.muscle)}</span>{it.trocado && <span class="mus aj">trocado</span>}{it.manual && <span class="mus aj">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</figcaption></figure>
       {C.temSeletorMedida(it.exerciseId) && <Seg cls="tl-medida" label="Registrar por" opts={[["tempo", "Tempo"], ["reps", "Reps"]] as [C.ModoSerie, string][]} value={modoDe(it.exerciseId)} onPick={(v) => setModo(idx, v)} />}
       {tempo && <RefsTempo exId={it.exerciseId} />}

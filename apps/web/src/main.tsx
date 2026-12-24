@@ -18,6 +18,7 @@ import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
 import { saidaPendente } from "./lib/saida/marca.ts";
+import { carregarClipes } from "./lib/clipe/dados.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 // #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
@@ -42,6 +43,8 @@ async function boot() {
     // cache: a conta some e a página recarrega. Aqui, no pacote inicial: não há o que baixar (/autorizar: lib/saida/vigia.ts).
     onstorage = onpageshow = (e: any) => { if (e.persisted || /saiu/.test(e.key)) { document.body.hidden = true; location.reload(); } };
     loadLocal();
+    // #679 abrindo direto no Treino, a lista dos clipes sai junto com os dados: o detalhe quase sempre já monta com ela
+    if (location.hash.startsWith("#treino")) void carregarClipes();
     // #633 rota pública: nenhuma chamada de dado, com ou sem sessão. Ao sair dela, o app abre do zero e carrega a conta.
     const publica = rotaPublica();
     if (publica) for (const ev of ["hashchange", "rota"]) addEventListener(ev, () => { if (!rotaPublica()) location.reload(); });

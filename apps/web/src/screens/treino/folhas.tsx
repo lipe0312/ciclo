@@ -8,6 +8,7 @@ import { go } from "../../lib/roteador/index.ts";
 import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
+import { Clipe, OQueMuda } from "../../lib/clipe/index.tsx";
 import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf } from "./sessao.ts";
 import { desfazerNaoFiz, dropSet, marcarNaoFiz } from "./sessao-tirar.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -136,7 +137,11 @@ function ComoFazer({ exId }: { exId: string }) {
     {exId.startsWith("cus_") && <InfoPersonalizado id={exId} />}
     <p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
   return <><SheetHead kicker={it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"} title={it.nm} />
-        <h3 style="margin:14px 0 4px">Passo a passo</h3>
+        <Clipe key={exId} id={exId} legenda />
+
+    <h3 style="margin:14px 0 4px">Passo a passo</h3>
+
+    <OQueMuda frase={tx?.muda} />
     {tx?.howTo.length ? <ol class="steps">{tx.howTo.map((t, i) => <li key={i}>{t}</li>)}</ol> : tx === undefined ? null : <p class="small sub">Movimento controlado, amplitude completa e sobrar 1–2 repetições.</p>}
     {tx?.tips.length ? <><h3 style="margin:14px 0 4px">Dicas</h3><ol class="steps">{tx.tips.map((t, i) => <li key={i}>{t}</li>)}</ol></> : null}
     <h3 style="margin:14px 0 4px">Seu aparelho</h3><MediaBox exId={exId} /></>;

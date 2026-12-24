@@ -1,0 +1,18 @@
+/* #679 Clipe: moldura própria na cor do fundo do vídeo (--clipe-fundo, app.css), igual nos 5 temas. O vídeo é quadrado e a moldura
+   pode ser mais larga que alta: a sobra tem a mesma cor, sem emenda. */
+.clipe{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-1b)}
+.clipe-tela{position:relative;width:100%;aspect-ratio:1;max-height:min(360px,40dvh);overflow:hidden;border-radius:var(--raio-cartao);background:var(--clipe-fundo);border:1px solid var(--borda);box-shadow:var(--sombra-1)}
+.clipe-img,.clipe-img>img,.clipe-img>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.clipe-img>video{opacity:0}
+.clipe-img>video.on{opacity:1}
+.clipe-tocar.botao-icone{position:absolute;top:var(--sp-2);right:var(--sp-2);z-index:1;background:var(--sup-2);color:var(--txt)}
+.clipe-aviso{margin:0;text-align:center}
+.clipe-muda{margin:var(--sp-2) 0 0}
+.sheet .clipe{margin-top:var(--sp-3)}
+.sheet .clipe-tela{max-height:min(320px,36dvh)}
+/* no palco do cartão aberto a moldura é o próprio palco; a legenda do músculo fica embaixo do vídeo */
+.ex-palco>.clipe{position:absolute;inset:0;display:block}
+.ex-palco>.clipe>.clipe-tela{height:100%;max-height:none;aspect-ratio:auto;border:0;border-radius:inherit;box-shadow:none}
+.ex-palco .clipe-img{bottom:28px;height:auto}
+/* celular baixo: a altura é que limita o quadrado e sobra dos lados, onde a legenda cabe; o vídeo usa o palco inteiro */
+@media (max-width:959px) and (max-height:700px){.ex-palco .clipe-img{bottom:0}}
