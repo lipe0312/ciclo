@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "leg_press"},
+  "implemento": {"leg_press": {}},
   "montagem": {"base": "leg_press", "trilho": 45, "pes_meia_largura": 0.17, "pes_giro": 8, "maos": "alca", "pes_altura": 0.11, "placa_inclina": 8},
   "quadros": [0, 1],
   "angulos": {"joelho": [14, 95], "tronco": -66, "lombar": 2, "pescoco": 14},

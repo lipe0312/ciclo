@@ -1,0 +1,9 @@
+{
+  "molde": "agachamento",
+  "implemento": {"barra": {"meia": 1.0, "guiada": 1, "anilhas": [[0.19, 0.034], [0.15, 0.026]]}},
+  "angulos": {"joelho": [8, 60, 98], "tornozelo": [2, 10, 14], "tronco": [4, 16, 24], "quadril_recuo": [0.046, -0.06, -0.044]},
+  "adaptacao": "O tornozelo ficou 13 cm à frente da linha da barra, com o tronco mais em pé que no agachamento livre.",
+  "fontes": [
+    {"titulo": "Smith Machine Squat (Your PT)", "url": "https://your-pt.com/exercises/smith-machine-squat/", "leitura": "página inteira, por resumo automático", "usado_para": "pés na largura dos ombros perto da linha da barra, coxa paralela ao chão, descida controlada, erros"}
+  ]
+}

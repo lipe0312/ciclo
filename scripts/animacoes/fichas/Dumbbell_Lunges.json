@@ -1,0 +1,8 @@
+{
+  "molde": "afundo",
+  "adaptacao": "A fonte não dá ângulos: o joelho da frente ficou em 90° e o tronco 8° à frente.",
+  "fontes": [
+    {"titulo": "Dumbbell Lunge (Your PT)", "url": "https://your-pt.com/exercises/dumbbell-lunge/", "leitura": "página inteira, por resumo automático", "usado_para": "passo longo, canela da frente quase vertical, coxa paralela ao chão, joelho de trás perto do chão, erros"},
+    {"titulo": "Split Squat vs Lunge (SET FOR SET)", "url": "https://www.setforset.com/blogs/news/split-squat-vs-lunge", "leitura": "página inteira, por resumo automático", "usado_para": "passo de 60 a 90 cm com volta à posição inicial, 90° no joelho da frente, joelho de trás a 2,5 cm do chão"}
+  ]
+}

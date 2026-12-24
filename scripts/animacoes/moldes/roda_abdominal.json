@@ -1,0 +1,15 @@
+{
+  "implemento": {"roda": {"raio": 0.085}, "colchonete": {}},
+  "pegada": {"meia_largura": 0.13, "caminho": "angulos", "altura": 0.085},
+  "montagem": {"base": "ajoelhado", "maos": "barra", "pes_meia_largura": 0.1, "chao_z": -0.0125},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [82, 150], "ombro_plano": 88, "ombro_rotacao": 0, "cotovelo": 6, "punho": 0, "quadril": [47, 22], "tronco": [47, 82], "lombar": [8, 2], "toracica": [8, 2], "pescoco": [-4, -8]},
+  "fases": [
+    {"nome": "roda embaixo do ombro", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "ida", "de": 0, "ate": 1, "segundos": 1.9, "esforco": false},
+    {"nome": "corpo esticado", "de": 1, "ate": 1, "segundos": 0.4, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.5, "esforco": true},
+    {"nome": "roda embaixo do ombro", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 66, "elevacao": 4}
+}

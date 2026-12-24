@@ -10,15 +10,28 @@ def coxa(s, q):
     Rb = rot(X, q["tronco"]); return Rb, Rb @ (s.c.qua - s.c.c("root"))
 def altura(D, Q, tor): return tor[2] + np.sqrt(D*D - (Q[0]-tor[0])**2 - (Q[1]-tor[1])**2)
 def no_assento(s): return np.array([0, 0, s.raiz_z])
+def na_ponta(s, bola, sobe):
+    """pe apoiado na bola do pe, com o calcanhar levantado em graus (90 = pe em pe, como na prancha)"""
+    c = s.c; p = np.radians(sobe); fr2 = np.array([0, -np.cos(p), -np.sin(p)]); ci = np.array([0, -np.sin(p), np.cos(p)]); return dict(tor=bola - fr(fr2, ci) @ c.Fpe.T @ (c.dedo - c.tor), frente=fr2, cima=ci, dedo_R=fr(FR, Z))
+def perna_livre(s, q, raiz):
+    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril"."""
+    Rb, o = coxa(s, q); a, h, k, t = (np.radians(q.get(x, 0)) for x in ("quadril", "quadril_abducao", "joelho", "tornozelo")); f = np.cos(a) * FR + np.sin(a) * Z; d = np.cos(h) * (np.sin(a) * FR - np.cos(a) * Z) + np.sin(h) * X
+    d4 = np.cos(k) * d - np.sin(k) * f; p = np.cos(k) * f + np.sin(k) * d; return dict(tor=raiz + o + Rb @ (s.c.L3 * d + s.c.L4 * d4), frente=Rb @ (np.cos(t) * p - np.sin(t) * d4), cima=Rb @ (-np.cos(t) * d4 - np.sin(t) * p)), Rb @ f
 
 def em_pe(s, q):
-    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w, .03, c.tor[2]]); a, k = np.radians(q.get("tornozelo", q["joelho"] * .5)), np.radians(q["joelho"]); avanca = c.L4 * np.sin(a) - c.L3 * np.sin(k - a)
+    """pe_y e pe_z deslocam o pe (passada, degrau); calcanhar o levanta"""
+    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w, .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
+    if "calcanhar" in q: pe = na_ponta(s, tor + (c.dedo - c.tor) * [0, 1, 1], q["calcanhar"]); tor = pe["tor"]
+    a, k = np.radians(q.get("tornozelo", q["joelho"] * .5)), np.radians(q["joelho"]); avanca = c.L4 * np.sin(a) - c.L3 * np.sin(k - a)
     Q = np.array([o[0], tor[1] + avanca * fre[1] + q.get("quadril_recuo", 0), 0]); Q[2] = altura(s.dist(q["joelho"]), Q, tor)
-    return Q - o, dict(tor=tor, frente=fre, cima=Z), fre
+    return Q - o, pe, fre
 def supino(s, q):
     w, fre = pes(s); return no_assento(s), dict(tor=np.array([w, -.44, s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + .9 * Z)
 def sentado(s, q):
-    w, fre = pes(s); return no_assento(s), dict(tor=np.array([w, -s.m["tornozelo_frente"], s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + Z)
+    """tambem deitado no chao ou no banco: muda so o tronco. calcanhar levanta o pe na ponta, em pe_z de altura"""
+    w, fre = pes(s)
+    if "calcanhar" in q: return no_assento(s), na_ponta(s, np.array([w, -s.m["tornozelo_frente"] - .14, s.c.dedo[2] + q.get("pe_z", 0)]), q["calcanhar"]), nrm(FR + Z)
+    return no_assento(s), dict(tor=np.array([w, -s.m.get("tornozelo_frente", .36), s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + Z)
 def remada(s, q):
     w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; D = s.dist(q["joelho"]); z = s.m["assento_altura"] - .02; tor = np.array([w, Q[1] - np.sqrt(D*D - (z-Q[2])**2 - (w-Q[0])**2), z])
     return raiz, dict(tor=tor, frente=nrm([.10, -.30, 1]), cima=nrm([0, 1, .30])), nrm([.12, -.2, 1])
@@ -27,9 +40,9 @@ def leg_press(s, q):
     D = s.dist(q["joelho"]); placa = Q + tr * m["pes_altura"]; placa[0] = w; r = placa - Q; bb = r @ dr; x = -bb + np.sqrt(bb*bb - r @ r + D*D)
     Ri = rot(X, m["placa_inclina"]); return raiz, dict(tor=placa + dr * x, frente=nrm(Ri @ tr + .12 * X), cima=Ri @ -dr), nrm(tr * 1. + .16 * X)
 def panturrilha(s, q):
-    c = s.c; w, _ = pes(s); o = coxa(s, q)[1]; p = np.radians(-q["tornozelo"]); fr2 = np.array([0, -np.cos(p), -np.sin(p)]); ci = np.array([0, -np.sin(p), np.cos(p)]); Rf = fr(fr2, ci) @ c.Fpe.T; bola = np.array([w, 0, s.m["bloco_altura"] + c.dedo[2]]); tor = bola - Rf @ (c.dedo - c.tor)
+    c = s.c; w, _ = pes(s); o = coxa(s, q)[1]; pe = na_ponta(s, np.array([w, 0, s.m["bloco_altura"] + c.dedo[2]]), -q["tornozelo"]); tor = pe["tor"]
     Q = tor + np.array([0, .012, 0]); Q[0] = o[0]; Q[2] = altura(s.dist(q["joelho"]), Q, tor)
-    return Q - o, dict(tor=tor, frente=fr2, cima=ci, dedo_R=fr(FR, Z)), FR
+    return Q - o, pe, FR
 
 def prancha(s, q):
     """corpo rigido girando nas pontas dos pes; a inclinacao sai do cotovelo da ficha"""
@@ -47,4 +60,23 @@ def prancha(s, q):
     raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0]); q["tronco"] = th; return raiz, pe, fd
 def punho_chao(s, G): g = np.radians(s.m["mao_giro"]); dh = np.array([np.sin(g), -np.cos(g), 0]); return G - fr(dh, -Z) @ s.c.palma
 
-BASES = {f.__name__: f for f in (em_pe, supino, sentado, remada, leg_press, panturrilha, prancha)}
+def pendurado(s, q):
+    """maos presas em pega_altura (barra fixa, paralelas); o corpo sobe e desce. As pernas vem dos angulos; sem "quadril", os pes ficam no chao."""
+    q["G"] = np.array([s.meia, 0, s.m["pega_altura"]]); return (q["G"] - s.alvo_mao(q["u"])) * [0, 1, 1], *sentado(s, q)[1:]
+def ajoelhado(s, q):
+    """joelho fixo em joelho_altura; a coxa vem do quadril. Com "tornozelo" na ficha o pe fica solto (fora do banco); sem, na ponta."""
+    c = s.c; w, _ = pes(s); h = s.m.get("joelho_altura", 0); Rb, o = coxa(s, q); a = np.radians(q["quadril"]); K = np.array([w, s.m.get("joelho_y", 0), h + .058]); d = Rb @ np.array([0, -np.sin(a), -np.cos(a)]); raiz = (K - c.L3 * d - o) * [0, 1, 1]; d[0] = (w - o[0]) / c.L3; d = nrm(d); Q = raiz + o; K = Q + c.L3 * d
+    if "tornozelo" in q: t = np.radians(q["tornozelo"]); pe = dict(tor=K + c.L4 * Y, frente=-np.sin(t) * Y - np.cos(t) * Z, cima=-np.cos(t) * Y + np.sin(t) * Z)
+    else: pe = na_ponta(s, np.array([w, K[1] + c.L4 * .97 + .04, h + c.dedo[2]]), 82)
+    return raiz, pe, -Z + .2 * FR
+def ponte(s, q):
+    """ombros e pes fixos, quadril sobe e desce (ponte, elevacao pelvica, prancha no antebraco). O pe fica onde o joelho da ficha pede em u = pes_em."""
+    c = s.c; w, fre = pes(s); m = s.m; solto = lambda x: c.tronco(x, np.zeros(3))[3]
+    if "S" not in s.cache: s.cache["S"] = np.array([0, 0, m["ombro_altura"]]) if "ombro_altura" in m else no_assento(s) + solto(s.q(0)) * [0, 1, 1]
+    raiz_ = lambda x: s.cache["S"] - solto(x) * [0, 1, 1]
+    if "pe" not in s.cache:
+        x = s.q(m.get("pes_em", 0)); Rb, o = coxa(s, x); Q = raiz_(x) + o; pe = na_ponta(s, np.array([w, 0, c.dedo[2]]), m["calcanhar"]) if "calcanhar" in m else dict(tor=np.array([w, 0, c.tor[2]]), frente=fre, cima=Z)
+        D = s.dist(x["joelho"]); pe["tor"] = pe["tor"] * [1, 0, 1] + Y * (Q[1] - np.sign((Rb @ Z)[1]) * np.sqrt(D*D - (pe["tor"][2] - Q[2])**2 - (w - Q[0])**2)); s.cache["pe"] = pe
+    return raiz_(q), s.cache["pe"], coxa(s, q)[0] @ FR + (0 if "calcanhar" in m else .5) * FR
+
+BASES = {f.__name__: f for f in (em_pe, supino, sentado, remada, leg_press, panturrilha, prancha, pendurado, ajoelhado, ponte)}

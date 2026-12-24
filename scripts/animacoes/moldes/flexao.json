@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "colchonete"},
+  "implemento": {"colchonete": {}},
   "pegada": {"meia_largura": 0.27},
   "montagem": {"base": "prancha", "pes_meia_largura": 0.09, "maos": "chao", "mao_recuo": -0.015, "mao_giro": 10, "chao_z": -0.0125},
   "quadros": [0, 1],

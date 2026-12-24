@@ -1,0 +1,15 @@
+{
+  "implemento": {"halteres": {}},
+  "montagem": {"base": "em_pe", "apoio": "outro", "pes_meia_largura": 0.11, "pes_giro": 4, "maos": "livre"},
+  "quadros": [0, 0.3, 0.6, 1],
+  "angulos": {"ombro_abducao": [9, 10, 11, 12], "ombro_plano": [0, 4, 8, 10], "ombro_rotacao": 0, "cotovelo": 8, "punho": 0, "pronacao": 90, "joelho": 6, "tronco": [3, 4, 6, 8], "pe_y": [0, -0.36, -0.88, -0.88], "pe_z": [0, 0.1, 0, 0]},
+  "outro_lado": {"trabalha": 1, "angulos": {"joelho": [6, 16, 58, 99], "tornozelo": [3, 18, 60, 97], "calcanhar": [0, 14, 50, 68], "pe_y": 0, "pe_z": 0}},
+  "fases": [
+    {"nome": "em pé", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false},
+    {"nome": "passo e descida", "de": 0, "ate": 1, "segundos": 1.7, "esforco": false},
+    {"nome": "joelho perto do chão", "de": 1, "ate": 1, "segundos": 0.2, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.6, "esforco": true},
+    {"nome": "em pé", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 66, "elevacao": 7}
+}

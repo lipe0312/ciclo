@@ -1,0 +1,11 @@
+{
+  "molde": "cadeira",
+  "implemento": {"maquina": {"assento": "deitado", "braco": {"em": "canela", "lado": -1, "eixo": "joelho"}}},
+  "montagem": {"assento_altura": 0.62, "maos": "livre"},
+  "angulos": {"quadril": 0, "joelho": [6, 110], "tornozelo": 0, "tronco": 90, "pescoco": -6, "ombro_abducao": 150, "ombro_plano": 40, "cotovelo": 70, "pronacao": 90},
+  "camera": {"azimute": 116, "elevacao": 12},
+  "adaptacao": "A fonte não dá graus; o clipe vai de 6 a 110° de joelho.",
+  "fontes": [
+    {"titulo": "Lying Leg Curl (Your PT)", "url": "https://your-pt.com/exercises/lying-leg-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "rolo logo acima do calcanhar, joelho na linha do eixo, quadril parado, 2 a 3 s na descida, erros"}
+  ]
+}

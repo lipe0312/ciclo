@@ -1,0 +1,19 @@
+{
+  "molde": "afundo",
+  "implemento": {"degrau": {"altura": 0.34, "y": -0.36, "comp": 0.2}},
+  "montagem": {"apoio": "este"},
+  "quadros": [0, 0.5, 0.8, 1],
+  "angulos": {"ombro_abducao": [11, 10, 9, 9], "ombro_plano": [6, 3, 0, 0], "joelho": [90, 48, 18, 6], "tornozelo": [14, 12, 6, 3], "tronco": [24, 18, 8, 3], "pe_y": -0.3, "pe_z": 0.34},
+  "outro_lado": {"angulos": {"pe_y": [0.2, 0.16, -0.02, -0.3], "pe_z": [0, 0.22, 0.42, 0.34], "calcanhar": [42, 50, 22, 0]}},
+  "fases": [
+    {"nome": "pé na caixa", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.3, "esforco": true},
+    {"nome": "em pé na caixa", "de": 1, "ate": 1, "segundos": 0.4, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.8, "esforco": false},
+    {"nome": "pé na caixa", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "adaptacao": "A caixa ficou com 34 cm, abaixo do joelho do boneco.",
+  "fontes": [
+    {"titulo": "Step-Ups (Your PT)", "url": "https://your-pt.com/exercises/step-ups/", "leitura": "página inteira, por resumo automático", "usado_para": "caixa na altura do joelho ou abaixo, tronco pouco inclinado, pé inteiro apoiado, 2 s na descida, não empurrar com o pé de trás"}
+  ]
+}

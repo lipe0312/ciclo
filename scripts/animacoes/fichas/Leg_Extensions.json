@@ -1,0 +1,7 @@
+{
+  "molde": "cadeira",
+  "adaptacao": "A fonte não dá o ângulo do encosto; ficou em 14° para trás.",
+  "fontes": [
+    {"titulo": "Leg Extension (Your PT)", "url": "https://your-pt.com/exercises/leg-extension/", "leitura": "página inteira, por resumo automático", "usado_para": "saída a 90° de joelho, perna esticada em cima, rolo logo acima do tornozelo, eixo na linha do joelho, erros"}
+  ]
+}

@@ -13,7 +13,7 @@ const itens = (l) => l.map((x) => `<li>${esc(x)}</li>`).join("");
 function cartao(id) {
   const f = le("fichas", `${id}.json`), m = le(".saida/clipes", id, "medidas.json"), c = m.conferencia, u = `clipes/${id}`, { nm } = CATALOG_BY_ID[id], { howTo, mistakes } = TEXTO[id];
   const palco = ["escuro", "claro"].map((t) => `<div class="quadro" data-t="${t}"><video muted loop playsinline preload="metadata" poster="${u}/${t}.webp" aria-label="${esc(nm)}, tema ${t}"><source src="${u}/${t}.webm" type="video/webm"><source src="${u}/${t}.mp4" type="video/mp4"></video><img src="${u}/${t}.webp" alt="" loading="lazy"></div>`).join("");
-  const chips = porcoes(id, f).map((p, i) => `<span class="chip${i ? "" : " p"}">${esc(SUB_MUSCLES[p].nm)}</span>`).join("");
+  const chips = porcoes(id, { ...f, cabeca: null }).map((p, i) => `<span class="chip${i ? "" : " p"}">${esc(SUB_MUSCLES[p].nm + (!i && f.cabeca ? ` · ${f.cabeca}` : ""))}</span>`).join("");
   const fontes = f.fontes.map((x) => `<li><a href="${esc(x.url)}" rel="noreferrer">${esc(x.titulo)}</a><small>${esc(x.usado_para)}. Leitura: ${esc(x.leitura)}.</small></li>`).join("");
   const kb = Object.values(m.kb).reduce((a, b) => a + b, 0);
   return `<article class="ex" id="${esc(id)}"><div class="palco">${palco}</div><div class="corpo">

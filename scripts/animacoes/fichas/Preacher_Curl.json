@@ -1,0 +1,14 @@
+{
+  "molde": "rosca",
+  "cabeca": "curta",
+  "implemento": {"halteres": null, "scott": {}, "barra": {"meia": 0.5, "w": 1, "anilhas": [[0.09, 0.03], [0.07, 0.02]]}, "banco": {"y": [-0.16, 0.32]}},
+  "pegada": {"meia_largura": 0.15, "eixo": [-0.9, 0, -0.35], "pronacao": 0, "caminho": "angulos"},
+  "montagem": {"base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.24, "pes_giro": 14, "tornozelo_frente": 0.3, "maos": "barra"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [50, 50], "ombro_plano": [88, 88], "ombro_rotacao": 0, "cotovelo": [14, 126], "punho": [0, 8], "pronacao": null, "joelho": null, "tronco": 8, "toracica": 6, "pescoco": 4, "escapula_retracao": -8},
+  "camera": {"azimute": 42},
+  "adaptacao": "A fonte não dá o grau da almofada; o braço ficou a 42° à frente do tronco. O destaque na cabeça curta segue o ombro à frente.",
+  "fontes": [
+    {"titulo": "Preacher Curl (Your PT)", "url": "https://your-pt.com/exercises/preacher-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "parte de trás do braço apoiada, axila perto da borda, parar antes de travar o cotovelo, 2 s na descida, erros"}
+  ]
+}

@@ -16,7 +16,7 @@ const IDS = new Set(CATALOG.map((e) => e.id));
 /** As peças que o motor tem, lidas do próprio código: a lista mora num lugar só. */
 const motor = (f: string) => readFileSync(join(aqui, "motor", f), "utf8");
 const registro = (f: string) => new Set(motor(f).match(/ = \{f\.__name__: f for f in \(([^)]+)\)\}/)![1]!.split(", "));
-const BASES = registro("bases.py"), IMPLEMENTOS = registro("implementos.py");
+const BASES = registro("bases.py"), IMPLEMENTOS = registro("implementos.py"), MAOS = registro("maos.py");
 const REGIOES = new Set([...motor("boneco.py").matchAll(/\br\["(\w+)"\] = /g)].map((m) => m[1]!));
 const objeto = (v: unknown): v is Dados => typeof v === "object" && v !== null && !Array.isArray(v);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -36,10 +36,15 @@ function problemas(id: string, f: Dados): string[] {
   for (const [k, v] of Object.entries(f)) for (const [c, x, m] of objeto(v) ? Object.entries(v).map(([s, y]) => [`${k}.${s}`, y, molde[k]?.[s]]) : [[k, v, molde[k]]])
     if (igual(x, m)) p.push(`${c} repete o molde`);
   const r = junta(molde, f);
-  for (const [k, v] of Object.entries(r.angulos)) if (Array.isArray(v) && v.length !== r.quadros.length) p.push(`ângulo ${k} precisa de ${r.quadros.length} valores`);
+  // o outro lado é a mesma ficha com as diferenças dele
+  for (const l of r.outro_lado ? [r, junta(r, r.outro_lado)] : [r]) {
+    for (const [k, v] of Object.entries(l.angulos)) if (Array.isArray(v) && v.length !== r.quadros.length) p.push(`ângulo ${k} precisa de ${r.quadros.length} valores`);
+    if (!BASES.has(l.montagem.base)) p.push(`base ${l.montagem.base} não existe no motor`);
+    if (!MAOS.has(l.montagem.maos)) p.push(`mãos ${l.montagem.maos} não existe no motor`);
+  }
   if (!r.fases.every((x: Dados) => x.segundos > 0)) p.push("fase sem duração");
-  if (!BASES.has(r.montagem.base)) p.push(`base ${r.montagem.base} não existe no motor`);
-  if (!IMPLEMENTOS.has(r.implemento.tipo)) p.push(`implemento ${r.implemento.tipo} não existe no motor`);
+  for (const [nome, op] of Object.entries(r.implemento)) if (op && !IMPLEMENTOS.has(nome)) p.push(`implemento ${nome} não existe no motor`);
+  if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
   return p;
 }
 
@@ -54,12 +59,29 @@ test("#675 a conferência pega ID, porção, molde, fonte e repetição errados"
   const fases = [{ ...MOLDES[f.molde]!.fases[0], segundos: 0 }];
   for (const [troca, erro] of [[{ porcoes: ["nada"] }, /porção sem região/], [{ porcoes: porcoes(id, {}) }, /repete o catálogo/], [{ molde: "nada" }, /molde inexistente/],
     [{ fontes: [] }, /sem fonte/], [{ fontes: [...f.fontes, { ...f.fontes[0], url: "http://a.b" }] }, /sem https/], [{ camera: MOLDES[f.molde]!.camera }, /repete o molde/],
-    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ implemento: { tipo: "nada" } }, /implemento nada/]] as const)
+    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ montagem: { maos: "nada" } }, /mãos nada/], [{ implemento: { nada: {} } }, /implemento nada/],
+    [{ outro_lado: { angulos: { cotovelo: [1, 2, 3] } } }, /precisa de 2/], [{ cabeca: "nada" }, /porção sem região/]] as const)
     assert.match(problemas(id, { ...f, ...troca }).join("; "), erro);
 });
 
 test("#675 o motor pinta todas as porções do catálogo", () => {
   assert.deepEqual(SUB_MUSCLE_IDS.filter((p) => !REGIOES.has(p)), []);
+});
+
+test("#676 a cabeça do músculo vira a principal e o resto dele fica como secundário", () => {
+  const id = "Dumbbell_Bicep_Curl", base = porcoes(id, {});
+  assert.deepEqual(porcoes(id, { cabeca: "longa" }), ["biceps_longa", ...base]);
+  assert.deepEqual(porcoes("Triceps_Pushdown", { cabeca: "lateral" }), porcoes("Triceps_Pushdown", {}));
+  for (const r of ["biceps_longa", "biceps_curta", "triceps_longa", "triceps_lateral", "triceps_medial", "antebraco_frente", "antebraco_tras"]) assert.ok(REGIOES.has(r), r);
+});
+
+test("#676 toda peça do motor é usada por alguma ficha", () => {
+  const usa = Object.values(FICHAS).map((f) => junta(MOLDES[f.molde]!, f)), lados = usa.flatMap((r) => (r.outro_lado ? [r, junta(r, r.outro_lado)] : [r]));
+  const sobra = (tem: Set<string>, usados: string[]) => [...tem].filter((x) => !usados.includes(x));
+  assert.deepEqual(sobra(BASES, lados.map((r) => r.montagem.base)), []);
+  assert.deepEqual(sobra(MAOS, lados.map((r) => r.montagem.maos)), []);
+  assert.deepEqual(sobra(IMPLEMENTOS, usa.flatMap((r) => Object.keys(r.implemento).filter((k) => r.implemento[k]))), []);
+  assert.deepEqual(sobra(new Set(Object.keys(MOLDES)), Object.values(FICHAS).map((f) => f.molde)), []);
 });
 
 test("#675 nenhum ID de exercício no código do motor", () => {

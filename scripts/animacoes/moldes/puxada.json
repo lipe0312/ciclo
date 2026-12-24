@@ -1,7 +1,7 @@
 {
-  "implemento": {"tipo": "polia_puxada"},
+  "implemento": {"polia": {"acessorio": "barra_larga", "topo": [0, -0.01, [0.30]], "coluna": -0.74}, "assento_puxada": {}},
   "pegada": {"meia_largura": 0.35},
-  "montagem": {"base": "sentado", "assento_altura": 0.45, "pes_meia_largura": 0.17, "pes_giro": 6, "tornozelo_frente": 0.36, "maos": "barra"},
+  "montagem": {"assento_passadas": 1, "base": "sentado", "assento_altura": 0.45, "pes_meia_largura": 0.17, "pes_giro": 6, "tornozelo_frente": 0.36, "maos": "barra"},
   "quadros": [0, 1],
   "angulos": {"ombro_abducao": [150, 30], "ombro_plano": [42, 2], "ombro_rotacao": [0, -8], "cotovelo": [14, 134], "punho": 0, "tronco": [-8, -16], "lombar": [-2, -4], "toracica": [-2, -6], "pescoco": [2, 6], "escapula_elevacao": [14, -4]},
   "fases": [
