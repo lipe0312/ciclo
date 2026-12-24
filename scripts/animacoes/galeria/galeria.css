@@ -6,8 +6,10 @@
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:84px}
 body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 "Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-h1,h2{margin:0;font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:20px;font-weight:700;line-height:1.2;letter-spacing:-.02em;text-wrap:balance}
-h3{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--sub)}
+h1,h2,h3{margin:0;font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:20px;font-weight:700;line-height:1.2;letter-spacing:-.02em;text-wrap:balance}
+h4{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--sub)}
+section{margin-top:36px}
+section h2{font-size:26px}
 main{padding-block:20px}
 p{margin:0;max-width:70ch}
 a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
@@ -21,6 +23,10 @@ a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
 .seg button[aria-pressed=true],.liga[aria-pressed=true]{background:var(--acc-bg);color:var(--acc-txt);border-color:transparent}
 .ctl{display:flex;gap:8px;flex-wrap:wrap}
 .nota{color:var(--sub);font-size:15px;margin-bottom:16px}
+.indice{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.indice li{margin:0}
+.indice a{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--borda-ctrl);border-radius:999px;font-weight:600;font-size:14px;text-decoration:none}
+.indice b{color:var(--sub)}
 .lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .ex{background:var(--sup);border:1px solid var(--borda);border-radius:24px;padding-bottom:12px;overflow:hidden}
 .ex .corpo{padding:16px 18px 0;display:grid;gap:14px}
