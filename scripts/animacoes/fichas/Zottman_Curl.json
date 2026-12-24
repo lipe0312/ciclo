@@ -1,0 +1,18 @@
+{
+  "molde": "rosca",
+  "pegada": {"polegar": "fechado"},
+  "quadros": [0, 0.34, 0.48, 0.82, 1],
+  "angulos": {"ombro_abducao": [14, 14, 14, 14, 14], "ombro_plano": [14, 45, 45, 14, 14], "cotovelo": [10, 130, 130, 10, 10], "punho": 0, "pronacao": [0, 0, 178, 178, 0]},
+  "fases": [
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false},
+    {"nome": "subida com a palma para cima", "de": 0, "ate": 0.34, "segundos": 1.15, "esforco": true},
+    {"nome": "giro no alto", "de": 0.34, "ate": 0.48, "segundos": 0.6, "esforco": true},
+    {"nome": "descida com a palma para baixo", "de": 0.48, "ate": 0.82, "segundos": 1.7, "esforco": false},
+    {"nome": "giro de volta embaixo", "de": 0.82, "ate": 1, "segundos": 0.6, "esforco": false},
+    {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 0.15, "esforco": false}
+  ],
+  "adaptacao": "A fonte não dá ângulos nem tempos; a duração do giro e da descida é escolha minha.",
+  "fontes": [
+    {"titulo": "Zottman Curl (Your PT)", "url": "https://your-pt.com/exercises/zottman-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "palma para cima na subida, giro no alto, palma para baixo na descida, volta do giro embaixo, braço junto ao tronco, erros"}
+  ]
+}
