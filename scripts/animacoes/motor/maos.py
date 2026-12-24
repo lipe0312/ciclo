@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Maos: como cada braco segura ou apoia. Peca nova = uma funcao aqui + o nome em MAOS.
 Cada funcao recebe (cena, angulos, raiz, preso) e devolve (braco, dedos): braco(T, S, H, R) da o braco; em preso fica onde a mao segura, para o implemento acompanhar."""
 from boneco import *
