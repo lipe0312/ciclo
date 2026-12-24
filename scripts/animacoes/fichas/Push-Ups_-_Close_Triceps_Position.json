@@ -1,0 +1,10 @@
+{
+  "molde": "flexao",
+  "pegada": {"meia_largura": 0.12},
+  "montagem": {"mao_giro": 0},
+  "angulos": {"polo": [[0.45, -1, 0.1], [0.45, -1, 0]]},
+  "encosta": [["mao", "colchonete", 5], ["pe", "colchonete", 10]],
+  "adaptacao": "Mãos a 24 cm uma da outra, menos que os ombros do boneco (42 cm). Os graus são estimativa.",
+  "fontes": [{"titulo": "Close-Grip Push-Up (Your PT)", "url": "https://your-pt.com/exercises/close-grip-push-up/", "leitura": "página inteira, por resumo automático", "usado_para": "mãos sob os ombros ou pouco mais juntas, cotovelos junto às costelas indo na direção dos pés, peito perto do chão, erros"}],
+  "camera": {"azimute": 54, "elevacao": 20}
+}

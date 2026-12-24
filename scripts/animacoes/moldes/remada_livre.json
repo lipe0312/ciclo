@@ -1,15 +1,10 @@
 {
-  "implemento": {"halteres": {}},
+  "implemento": {"halteres": {"so": 1}, "banco": {"altura": 0.42, "y": [-0.72, 0.42]}},
   "pegada": {"meia_largura": 0.28, "eixo": [0, 1, 0]},
-  "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 8, "maos": "neutro"},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.27, "pes_giro": 8, "maos": "neutro", "apoio": "outro"},
   "quadros": [0, 1],
   "angulos": {"ombro_abducao": [80, 30], "ombro_plano": [90, -65], "ombro_rotacao": 0, "cotovelo": [8, 96], "punho": 0, "polo": [[0.25, -1, 0.1], [0.25, -1, 0.1]], "joelho": 24, "tornozelo": 6, "tronco": 72, "lombar": -4, "pescoco": -14, "escapula_retracao": [-12, 16]},
-  "fases": [
-    {"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
-    {"nome": "puxada", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true},
-    {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.45, "esforco": true},
-    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
-    {"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
-  ],
-  "camera": {"azimute": 64, "elevacao": 10}
+  "fases": [{"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}, {"nome": "puxada", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true}, {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.45, "esforco": true}, {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false}, {"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}],
+  "camera": {"azimute": 64, "elevacao": 10},
+  "outro_lado": {"montagem": {"base": "ajoelhado", "joelho_altura": 0.42, "joelho_y": 0.12, "pes_meia_largura": 0.09, "maos": "chao", "mao_ponto": [0.17, -0.35, 0.433], "mao_giro": 0}, "angulos": {"quadril": 92, "joelho": null, "tornozelo": -35, "polo": [[0.6, -0.6, 0.1], [0.6, -0.6, 0.1]], "escapula_retracao": -14}}
 }

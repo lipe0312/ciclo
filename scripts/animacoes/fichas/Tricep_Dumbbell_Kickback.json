@@ -1,0 +1,8 @@
+{
+  "molde": "remada_livre",
+  "montagem": {"maos": "livre"},
+  "angulos": {"ombro_abducao": [14, 14], "ombro_plano": [-70, -70], "cotovelo": [90, 6], "polo": null, "escapula_retracao": 0, "tronco": 75, "toracica": 2, "ombro_rotacao": [-14, -6]},
+  "adaptacao": "A fonte não dá o grau do tronco; o clipe usa 75°, com o braço na linha do tronco. O giro do ombro (que afasta o halter do quadril) é estimativa.",
+  "fontes": [{"titulo": "Dumbbell Tricep Kickback (Your PT)", "url": "https://your-pt.com/exercises/tricep-kickback/", "leitura": "página inteira, por resumo automático", "usado_para": "tronco inclinado, braço ao lado do corpo e parado, cotovelo de 90° até esticar, pausa atrás, 2 s na volta, pegada neutra, erros"}],
+  "pegada": {"polegar": "fechado"}
+}
