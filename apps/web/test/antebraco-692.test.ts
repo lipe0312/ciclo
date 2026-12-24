@@ -94,6 +94,24 @@ test("Terminar: treino só de punho pergunta só o antebraço; com bíceps feito
   assert.deepEqual(await tela([SUPINO], plano), ["Bíceps", "Peito"], "sem punho, pergunta como antes");
 });
 
+test("Terminar: pump escolhido para um músculo que saiu da folha não é enviado", async () => {
+  const item = (exerciseId: string) => { const e = M.C.EXERCISE_BY_ID[exerciseId]; return { exerciseId, nm: e.nm, muscle: e.m, kind: e.kind, sets: 3, reps: e.r, rest: e.rest, alts: [] }; };
+  const enviado = async (feito: string) => {
+    M.S.session = { id: "x", date: M.today, startedAt: Date.now() - 6e5, finishedAt: null, skipped: {}, plan: { name: "Treino", groups: ["sup"], items: [item("Incline_Dumbbell_Curl")] }, logs: { [feito]: [{ kg: 10, reps: 12, done: true }] } };
+    M.S.ui.fb = null;
+    M.setSheetRerender(() => {});
+    M.openFinish();
+    M.S.ui.fb.pump = { biceps: 1, antebraco: 3 }; // marcado antes de o punho chegar pelo Chat
+    const s = M.S.session, r = await monta(M.Folha);
+    r.todos().find((e) => e.attrs["data-uso"] === "concluir_treino")!.click();
+    await tick();
+    M.S.session = null;
+    return s.feedback.pump;
+  };
+  assert.deepEqual(await enviado(PUNHO), { antebraco: 3 });
+  assert.deepEqual(await enviado("Incline_Dumbbell_Curl"), { biceps: 1 }, "sem punho, o do plano vai como antes");
+});
+
 test("grupo do dia no app: a sessão só de punho é pulada", () => {
   const antes = M.S.week.sessions;
   M.S.week.sessions = [{ date: "2020-01-06", groups: ["inf"] }, { date: "2020-01-07", groups: ["sup"], foraDoPlano: true }];
@@ -111,7 +129,8 @@ test("nenhuma lista de escolha ou contagem do app usa todos os músculos registr
 /** Semana montada pelo core para hoje, com `sets` já feitos; `folgaHoje` escolhe os dias de treino em volta. */
 const semanaDeHoje = (sets: Record<string, number>, folgaHoje: boolean) => {
   const { C } = M, hoje = M.today as string, dows = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"], i = C.weekDates(C.mondayOf(hoje)).indexOf(hoje);
-  const profile = { daysUsual: dows.filter((_, k) => (folgaHoje ? k !== i : true) && (k - i) % 2 === (folgaHoje ? k > i ? 1 : -1 : 0)), daysTarget: 4, minutes: 60, priorities: ["biceps"], dayGym: {}, gyms: [{ id: "a1", equipment: C.EQUIPMENT.map((e: any) => e.id) }] };
+  const daysUsual = dows.filter((_, k) => Math.abs(k - i) % 2 === (folgaHoje ? 1 : 0)); // meta = dias escolhidos: com meta maior o core completa com hoje
+  const profile = { daysUsual, daysTarget: daysUsual.length, minutes: 60, priorities: ["biceps"], dayGym: {}, gyms: [{ id: "a1", equipment: C.EQUIPMENT.map((e: any) => e.id) }] };
   const targets = C.weeklyTargets(1, ["biceps"]);
   const inp = (feito: Record<string, number>) => ({ weekStart: C.mondayOf(hoje), today: hoje, sets: Object.keys(feito).length ? { [hoje]: feito } : {}, attendance: Object.keys(feito).length ? { [hoje]: "fui" } : {}, profile, targets });
   const plan = C.planWeek(inp({}));
@@ -142,4 +161,8 @@ test("Hoje, folga com só punho: diz que o treino foi feito, não 'Dia de descan
   assert.match(topo, /Treino feito.*Feito\. Bom descanso\./);
   assert.ok(!/Dia de descanso|Dia livre/.test(topo), topo);
   assert.match((await hojeCom({}, true)).topo, /Dia livre/, "controle: folga sem série");
+  M.S.session = { id: "x", date: M.today, startedAt: Date.now(), finishedAt: null, plan: {}, logs: {} };
+  const aberta = (await hojeCom({ antebraco: 3 }, true)).topo;
+  M.S.session = null;
+  assert.ok(!/Feito/.test(aberta), "sessão ainda aberta não é treino feito");
 });

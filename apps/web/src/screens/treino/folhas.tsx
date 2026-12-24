@@ -101,21 +101,26 @@ export async function fecharSessao(feedback: unknown) {
   if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); // o dia vira "feito" na semana
 }
 async function doFinish() {
-  const joint = S.ui.fb.joint, fb = S.ui.fb; S.ui.fb = null; closeSheet();
+  const joint = S.ui.fb.joint, fb = S.ui.fb, ms = musculosPerguntados(S.session); S.ui.fb = null; closeSheet();
+  fb.pump = Object.fromEntries(Object.entries(fb.pump).filter(([m]) => ms.includes(m as C.MuscleId))); // #692 escolhido e depois tirado da folha não vai
   go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
   await fecharSessao(fb);
+}
+/** #692 Os músculos da pergunta do pump: tudo o que tem série conta, mesmo fora do treino planejado (punho registrado pelo Chat na sessão aberta). */
+function musculosPerguntados(s: any): C.MuscleId[] {
+  const itens: C.PlanItem[] = s.plan.items, feitos: C.Sets = {};
+  for (const [id, ls] of Object.entries(s.logs as Record<string, any[]>)) {
+    const m = EXB[id]?.m ?? S.personalizados[id]?.musculo ?? itens.find((i) => i.exerciseId === id)?.muscle, n = ls.filter((l) => l.done).length;
+    if (m && n) feitos[m] = (feitos[m] ?? 0) + n;
+  }
+  return C.musculosDoPump(itens, feitos); // treino só de punho não pergunta o pump do bíceps
 }
 /** #429 Terminar: a folha cresce do botão e tudo é segmentado (pump em 5 níveis por músculo, esforço, dor articular); o "Salvar e encerrar" fica
  *  preso embaixo, no terço do polegar. Cada exercício mostra a situação como dica (ícone + palavra); sem registro, dá para marcar "Não fiz". */
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
   const plan: C.DayPlan = s.plan, f = S.ui.fb;
-  const feitos: C.Sets = {}; // tudo o que tem série, mesmo fora do treino planejado (#692 punho registrado pelo Chat na sessão aberta)
-  for (const [id, ls] of Object.entries(s.logs as Record<string, any[]>)) {
-    const m = EXB[id]?.m ?? S.personalizados[id]?.musculo ?? plan.items.find((i) => i.exerciseId === id)?.muscle, n = ls.filter((l) => l.done).length;
-    if (m && n) feitos[m] = (feitos[m] ?? 0) + n;
-  }
-  const ms = C.musculosDoPump(plan.items, feitos); // #692 treino só de punho não pergunta o pump do bíceps
+  const ms = musculosPerguntados(s);
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
     <Dica estado="info" texto cls="dica-bloco">15 s. É o que decide séries e cargas da próxima semana.</Dica>
