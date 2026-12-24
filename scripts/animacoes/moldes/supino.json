@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "barra_banco"},
+  "implemento": {"barra": {"meia": 0.78, "anilhas": [[0.175, 0.032], [0.13, 0.022]]}, "banco": {"suporte": 1}},
   "pegada": {"meia_largura": 0.32, "fundo_na_palma": 0.7},
   "montagem": {"base": "supino", "pes_meia_largura": 0.27, "pes_giro": 14, "maos": "barra", "assento_altura": 0.43},
   "quadros": [0, 1],

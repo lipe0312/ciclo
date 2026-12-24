@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "barra_costas"},
+  "implemento": {"barra": {"meia": 0.8, "anilhas": [[0.19, 0.034], [0.15, 0.026]]}},
   "pegada": {"meia_largura": 0.4},
   "montagem": {"base": "em_pe", "pes_meia_largura": 0.19, "pes_giro": 18, "maos": "barra_costas"},
   "quadros": [0, 0.5, 1],

@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "polia_alta"},
+  "implemento": {"polia": {"acessorio": "barra", "topo": [0, -0.07, 2.02]}},
   "pegada": {"meia_largura": 0.165},
   "montagem": {"base": "em_pe", "pes_meia_largura": 0.12, "pes_giro": 8, "maos": "barra"},
   "quadros": [0, 1],

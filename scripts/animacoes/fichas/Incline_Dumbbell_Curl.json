@@ -1,0 +1,11 @@
+{
+  "molde": "rosca",
+  "implemento": {"banco": {"encosto": "costas"}},
+  "montagem": {"base": "sentado", "assento_altura": 0.45, "pes_meia_largura": 0.11, "tornozelo_frente": 0.44},
+  "angulos": {"ombro_abducao": [38, 38, 35], "ombro_plano": [-72, -72, -68], "ombro_rotacao": 0, "cotovelo": [7, 105, 130], "tronco": -35, "pescoco": 8, "joelho": null},
+  "camera": {"azimute": 62},
+  "adaptacao": "O encosto fica a 55° do chão, no meio da faixa da fonte. O destaque na cabeça longa segue o alongamento do ombro para trás.",
+  "fontes": [
+    {"titulo": "Incline Dumbbell Curl (Your PT)", "url": "https://your-pt.com/exercises/incline-dumbbell-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "banco de 45 a 60°, braço pendurado atrás do tronco, cotovelo parado, 2 a 3 s na descida, erros"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "molde": "remada",
+  "implemento": {"polia": null, "assento_remada": null, "maquina": {"assento": "peito", "braco": {"em": "mao", "lado": 1, "eixo": [0.3, -0.6, 1.5]}}},
+  "pegada": {"meia_largura": 0.22},
+  "encosta": [["ombro", "maquina", 5], ["mao", "maquina", 0]],
+  "montagem": {"assento_passadas": 6, "base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.24, "tornozelo_frente": 0.34},
+  "angulos": {"tronco": 6, "lombar": 0, "toracica": 0, "pescoco": 0, "joelho": null, "cotovelo": [14, 108]},
+  "camera": {"azimute": 118},
+  "adaptacao": "A fonte não dá ângulos; o cotovelo passa 8 cm da linha das costas.",
+  "fontes": [
+    {"titulo": "Chest-Supported Row (Your PT)", "url": "https://your-pt.com/exercises/chest-supported-row/", "leitura": "página inteira, por resumo automático", "usado_para": "peito apoiado o tempo todo, braço esticado à frente, cotovelo para trás, descida controlada, erros"}
+  ]
+}
