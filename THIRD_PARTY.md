@@ -10,6 +10,7 @@
 | [Nominatim](https://nominatim.org) (OpenStreetMap) | busca de endereço, chamada pelo Worker com `User-Agent` próprio e limite de 1 req/s (ADR-0010) | ODbL (dados) · [política de uso](https://operations.osmfoundation.org/policies/nominatim/) |
 | [pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | ler o texto do laudo em PDF no aparelho, carregado só na tela de exames (ADR-0009) | Apache-2.0 |
 | [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) | dependência **opcional** do pdf.js, só para Node (fica no lock; não entra no bundle do app nem no Worker) | MIT |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base, alvos de corpo, esqueleto e pesos | base do boneco das animações (#675), baixada por `npm run animacoes:preparo` no commit fixo; não fica no repositório. O código do MakeHuman (AGPL) não é usado. Ver `docs/animacoes/procedencia.md` | CC0 1.0 |
 | Ideia de ajuste de volume por pump/dor (MyFit / RP) | só o conceito; nenhum código copiado | — (MyFit é AGPL: não copiar código) |
 
 Dependências de desenvolvimento (não vão para produção): wrangler, esbuild, typescript, @types/node.
