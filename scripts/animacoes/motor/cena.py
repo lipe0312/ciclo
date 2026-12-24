@@ -12,6 +12,12 @@ def dentro(p, v):
     """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
     if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); return np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
     return np.max(np.abs((v - p["c"]) @ p["R"]) - p["h"], axis=1)
+def afunda(p, v, nor, mao):
+    """quanto o fio entra na pele (m): pontos ao longo dele contra o vertice mais perto, com o sinal pela normal; onde e a mao, nao conta"""
+    a, d = p["a"], p["b"] - p["a"]; L = np.linalg.norm(d); t = np.clip((v - a) @ d / max(L * L, 1e-12), 0, 1); perto = np.linalg.norm(v - a - t[:, None] * d, axis=1) < .2
+    if not perto.any(): return 0.
+    V, N = v[perto], nor[perto]; q = a + d * np.linspace(0, 1, int(L / .008) + 2)[:, None]; D = (q * q).sum(1)[:, None] - 2 * q @ V.T + (V * V).sum(1); i = D.argmin(1)
+    m = np.sqrt(np.maximum(D[np.arange(len(q)), i], 0)); m = np.where(((q - V[i]) * N[i]).sum(1) < 0, -m, m); return float(max(0, np.max(np.where(mao[perto][i], -1, p["r"] - m))))
 def suave5(x): return x * x * x * (x * (x * 6 - 15) + 10)
 def junta(m, f):
     """um nivel so: objeto junta com objeto, o resto f troca"""
@@ -124,13 +130,18 @@ class Cena:
     def implementos(s, P): return [p for nome, o in s.f["implemento"].items() if o is not None for p in IMPLEMENTOS[nome](s, P, o)]
     # ---------- conferencia ----------
     def invasao(s, P, v, prims):
-        """maior profundidade (m) de cada implemento dentro do corpo; mao que segura nao conta no pegador"""
-        mao = s.parte("mao", .25); mx = (0., None)
+        """maior profundidade (m) de cada implemento dentro do corpo; mao que segura nao conta no pegador.
+        Cabo e tira sao finos demais para pegar um vertice: ali conta quanto o fio entra na pele."""
+        mao = s.parte("mao", .25); mx = (0., None); nor = None
         for p in prims:
-            if p["mat"] == "cabo" or p.get("solto"): continue
-            sd = dentro(p, v)
-            if p.get("mao"): sd = np.where(mao, 1, sd)
-            f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
+            if p["t"] == "cabo" and p["mat"] in ("cabo", "borracha"):
+                if nor is None: nor = s.c.normais(v)
+                f = afunda(p, v, nor, mao)
+            elif p["mat"] == "cabo" or p.get("solto"): continue
+            else:
+                sd = dentro(p, v)
+                if p.get("mao"): sd = np.where(mao, 1, sd)
+                f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
             if f > mx[0]: mx = (f, "%s/%s" % (p["t"], p["mat"]))
         return mx
     def parte(s, nome, corte=.5): return s.c.w[:, [k for k, o in enumerate(s.c.ossos) if o.startswith(PARTES[nome])]].sum(1) > corte
@@ -149,7 +160,7 @@ class Cena:
                 v, prims = s.c.malha(P), s.implementos(P); inv, on = s.invasao(P, v, prims)
                 for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e o tronco sao um so
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
-                    for lado in [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x < 0] if so else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
+                    for lado in [x < 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
                 for k, p in enumerate(prims):
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)

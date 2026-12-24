@@ -3,11 +3,11 @@
  "pegada": {"polegar": "fechado"},
  "implemento": {"halteres": null, "polia": {"acessorio": "alca", "so": 1, "topo": [-0.72, -0.56, 0.26]}, "banco": {"y": [-0.14, 0.4]}},
  "montagem": {"base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.15, "tornozelo_frente": 0.42},
- "angulos": {"ombro_abducao": [16, 89], "ombro_plano": [75, 25], "joelho": null, "tronco": 0},
+ "angulos": {"ombro_abducao": [32, 89], "ombro_plano": [97, 25], "cotovelo": 30, "joelho": null, "tronco": 0},
  "outro_lado": {"angulos": {"ombro_abducao": 11, "ombro_plano": 68, "ombro_rotacao": 26, "cotovelo": 56, "pronacao": 165, "punho": -20, "escapula_elevacao": 0}},
  "encosta": [["quadril", "banco", 5]],
  "camera": {"azimute": 24},
- "adaptacao": "Nenhuma fonte diz por onde o cabo passa na versão sentada; ficou à frente das pernas, como na em pé. Altura da roldana, mão de apoio na coxa e graus são estimativa.",
+ "adaptacao": "Nenhuma fonte diz por onde o cabo passa na versão sentada; ficou pela frente, por cima das coxas: a mão começa sobre a coxa do lado que trabalha, mais à frente que na versão em pé. Altura da roldana, mão de apoio na coxa e graus são estimativa.",
  "fontes": [
    {"titulo": "Seated Cable Lateral Raise (Satis Fit)", "url": "https://satis.fit/exercises/seated-cable-lateral-raise", "leitura": "página inteira, por resumo automático", "usado_para": "sentado ao lado da polia baixa, mão de fora, cotovelo macio, até a altura do ombro"},
    {"titulo": "Cable Lateral Raise: Setup, Range and Fixes (Ironstead)", "url": "https://iron-stead.com/en/exercises/cable-lateral-raise", "leitura": "página inteira, por resumo automático", "usado_para": "polia embaixo, cabo pela frente do corpo, tensão desde o começo, cotovelo parado"}
