@@ -1,0 +1,14 @@
+{
+  "molde": "rosca",
+  "implemento": {"halteres": {"so": 1}, "banco": {"y": [-0.12, 0.2]}},
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"base": "sentado", "assento_altura": 0.4, "pes_meia_largura": 0.29, "pes_giro": 22, "tornozelo_frente": 0.3},
+  "angulos": {"ombro_abducao": [47, 47, 47], "ombro_plano": [103, 103, 103], "ombro_rotacao": 0, "cotovelo": [8, 100, 128], "punho": 0, "pronacao": 0, "joelho": null, "quadril_recuo": null, "tronco": 38, "pescoco": -8, "toracica": 3},
+  "encosta": [["quadril", "banco", 5]],
+  "outro_lado": {"pegada": {"polegar": null}, "montagem": {"maos": "chao", "mao_ponto": [0.26, -0.36, 0.603], "mao_giro": -30}, "angulos": {"polo": [[1, -0.2, 0.2], [1, -0.2, 0.2], [1, -0.2, 0.2]]}},
+  "camera": {"azimute": 25},
+  "adaptacao": "A fonte dá o tronco a cerca de 45° (o clipe soma 41°); a abertura das pernas e o ângulo do braço saíram da geometria, para o braço encostar na parte interna da coxa.",
+  "fontes": [
+    {"titulo": "Concentration Curl (Your PT)", "url": "https://your-pt.com/exercises/concentration-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "sentado na frente do banco, pés afastados, parte de trás do braço na parte interna da coxa acima do joelho, outra mão no joelho oposto, tronco inclinado, pausa de 1 s em cima, 2 a 3 s na descida"}
+  ]
+}

@@ -82,7 +82,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | Implemento | Opções | Exercícios |
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
-| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana | 26 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo | 26 |
 | `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
@@ -111,6 +111,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `agachamento` | `Barbell_Full_Squat` | `paralelas` | `Dips_-_Triceps_Version` |
 | `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
 | `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
+| `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 

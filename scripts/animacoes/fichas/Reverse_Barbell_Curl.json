@@ -1,0 +1,8 @@
+{
+  "molde": "rosca_barra",
+  "pegada": {"eixo": [0.9, 0, -0.35], "pronacao": 180},
+  "adaptacao": "A fonte não dá ângulos; a barra para na altura do peito, com o punho alinhado.",
+  "fontes": [
+    {"titulo": "Reverse Curl (Your PT)", "url": "https://your-pt.com/exercises/reverse-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "palma para baixo, mãos na largura dos ombros, punho alinhado, braço junto ao tronco, erros"}
+  ]
+}

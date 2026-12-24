@@ -1,0 +1,15 @@
+{
+  "implemento": {"barra": {"meia": 0.5, "w": 1, "anilhas": [[0.09, 0.03], [0.07, 0.02]]}},
+  "pegada": {"meia_largura": 0.19, "eixo": [-0.9, 0, -0.35], "pronacao": 0, "caminho": "angulos", "polegar": "fechado"},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.12, "pes_giro": 10, "maos": "barra"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [13, 13], "ombro_plano": [80, 84], "ombro_rotacao": 0, "cotovelo": [12, 110], "punho": 0, "joelho": 6, "quadril_recuo": 0, "tronco": 1},
+  "fases": [
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.15, "esforco": true},
+    {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.35, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.55, "esforco": false},
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 45, "elevacao": 7}
+}
