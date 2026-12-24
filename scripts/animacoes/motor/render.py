@@ -23,7 +23,7 @@ mp, bp = MAT["pele"]; nt = mp.node_tree; at = no(nt, "ShaderNodeAttribute", attr
 cinza, verm = [s for s in mix.inputs if s.name == "A" and s.type == "RGBA"][0], [s for s in mix.inputs if s.name == "B" and s.type == "RGBA"][0]
 principal, *secundarias = PORCOES.split(","); pri = reg[principal]; sec = np.zeros(corpo.n)
 for k in secundarias: sec = np.maximum(sec, reg[k])
-if cena.outro and not ficha["outro_lado"].get("trabalha"): esq = np.clip(corpo.v[:, 0] / .02 + .5, 0, 1); pri, sec = pri * esq, sec * esq  # pinta so o lado que trabalha
+if "outro_lado" in ficha and not ficha["outro_lado"].get("trabalha"): esq = np.clip(corpo.v[:, 0] / .02 + .5, 0, 1); pri, sec = pri * esq, sec * esq  # pinta so o lado que trabalha
 me = bpy.data.meshes.new("corpo"); me.from_pydata(cena.v0.tolist(), [], corpo.f.tolist()); me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); atr = me.color_attributes.new("musculo", "FLOAT_COLOR", "POINT"); ob = bpy.data.objects.new("corpo", me); sc.collection.objects.link(ob); me.materials.append(mp)
 def base_z(d): z = nrm(d); a = nrm(np.cross(X if abs(z @ X) < .9 else Y, z)); return np.stack([a, np.cross(z, a), z], 1)
 def forma(p):

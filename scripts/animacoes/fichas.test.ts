@@ -64,7 +64,7 @@ function problemas(id: string, f: Dados): string[] {
     if (!objeto(op)) { p.push(`implemento ${nome} precisa ser objeto ou null`); continue; }
     estranhas(nome, op, OPCOES[nome]!.op); estranhas(`${nome}.braco`, op.braco ?? {}, OPCOES[nome]!.braco);
   }
-  for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (lado === "outro" && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
+  for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (["outro", "este"].includes(lado) && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
   if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
   return p;
 }

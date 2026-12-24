@@ -43,9 +43,11 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
-- `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes.
+- `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes. `pegada.dedos: "aberta"` abre a mão que não segura nada (no peito, no quadril, no ar).
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
-- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `antebraco`, `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`, e com `"este"`, só para o lado que trabalha.
+- Tronco fora do plano, em `angulos`: `giro` roda a coluna no próprio eixo (quase todo no peito) e `lateral` dobra para o lado; + = esquerda. O outro lado recebe o sinal trocado sozinho, então a ficha escreve o movimento uma vez só, mesmo que alterne (`[44, 0, -44]`).
+- `montagem.joelho_fundo: 1`: perna no ar com o joelho perto de 90° ou além; a canela segue a própria frente. Sem isso ela pode virar 180°.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
@@ -67,7 +69,7 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 | Base | Serve para | Exercícios |
 |---|---|---|
 | `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé | 54 |
-| `sentado` | sentado, reclinado, deitado no chão, de bruços e de lado (`rola`) | 41 |
+| `sentado` | sentado, reclinado, deitado no chão, de bruços e de lado (`rola`). `sobe` levanta a bacia ao sentar, `joelhos` tomba os joelhos dobrados para um lado; deitado de lado, `inclina` nos ângulos levanta o quadril girando no tornozelo | 41 |
 | `supino` | deitado no banco | 7 |
 | `pendurado` | mãos presas e corpo que sobe: barra fixa, paralelas, mergulho | 7 |
 | `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
@@ -82,8 +84,8 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | Implemento | Opções | Exercícios |
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
-| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo | 26 |
-| `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento da corda depois da mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado | 26 |
+| `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `rolos` prende as pernas (banco declinado) | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
 | `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão; a mão anda no arco dele | 16 |
@@ -112,6 +114,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
 | `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
 | `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
+| `alternado` | `Dead_Bug` | | |
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 
@@ -121,7 +124,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (10):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up` e `Wall_Push-Up`.
+**Ainda sem peça (9):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up` e `Wall_Push-Up`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 
