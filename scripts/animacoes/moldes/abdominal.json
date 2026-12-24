@@ -1,0 +1,14 @@
+{
+  "implemento": {"colchonete": {}},
+  "montagem": {"base": "sentado", "assento_altura": 0, "pes_meia_largura": 0.12, "tornozelo_frente": 0.44, "maos": "livre", "chao_z": -0.0125},
+  "quadros": [0, 1],
+  "angulos": {"tronco": -90, "lombar": [0, 12], "toracica": [0, 24], "pescoco": [6, 14], "ombro_abducao": [118, 116], "ombro_plano": [24, 28], "ombro_rotacao": [-62, -62], "cotovelo": [138, 138], "punho": 0, "pronacao": 90},
+  "fases": [
+    {"nome": "costas no chão", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.5, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.2, "esforco": false},
+    {"nome": "costas no chão", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 62, "elevacao": 9}
+}

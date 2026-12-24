@@ -172,6 +172,10 @@ class Corpo:
         r["triceps_lateral"] = naoT * faixa(t, .20, .86, .06) * arco(a, 128, 12 + 30 * fus, 7)
         r["triceps_longa"] = naoT * faixa(t, .20, .88, .05) * arco(a, 207, 18 + 24 * fus, 8) * (1 - r["triceps_lateral"])
         tf, af, _ = cil(s.cot, s.pul, FR); r["antebraco"] = sm(wfa, .4, .7) * faixa(tf, .06, .62, .06)
+        # cabecas: a longa do biceps fica por fora e a curta por dentro; no antebraco, frente = lado da palma
+        r["biceps_longa"] = r["biceps"] * sm(a, -7, 3); r["biceps_curta"] = r["biceps"] * (1 - sm(a, -7, 3))
+        r["triceps_medial"] = naoT * faixa(t, .56, .95, .04) * arco(a, 232, 30, 8)
+        _, ap, _ = cil(s.cot, s.pul, s.nr); r["antebraco_frente"] = r["antebraco"] * arco(ap, 0, 82); r["antebraco_tras"] = r["antebraco"] * arco(ap, 180, 82)
         # tronco: poligonos vistos de frente e de costas
         fte, cst = sm(-n[:, 1], .02, .30), sm(n[:, 1], .02, .30); tr = sm(wt - wb * .0, .35, .6); semb = 1 - sm(wa, .30, .60)
         r["peito_medio"] = tr * semb * fte * poli([(.010, 1.352), (.085, 1.372), (.150, 1.362), (.196, 1.335), (.180, 1.272), (.145, 1.222), (.085, 1.200), (.012, 1.222)])

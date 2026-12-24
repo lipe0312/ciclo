@@ -1,0 +1,16 @@
+{
+  "implemento": {"maquina": {"assento": "costas", "braco": {"em": "mao", "lado": 1, "eixo": [0.38, -0.34, 0.16]}}},
+  "pegada": {"meia_largura": 0.29, "eixo": [0.08, 0, -1]},
+  "montagem": {"base": "sentado", "assento_altura": 0.48, "pes_meia_largura": 0.18, "pes_giro": 10, "tornozelo_frente": 0.42, "maos": "neutro"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [62, 80], "ombro_plano": [-16, 74], "ombro_rotacao": 0, "cotovelo": [112, 10], "punho": 0, "polo": [[1, -0.8, -0.7], [1, -0.3, -0.7]], "tronco": -10, "pescoco": 6, "escapula_retracao": [14, 4]},
+  "encosta": [["mao", "maquina", 0], ["ombro", "maquina", 5]],
+  "fases": [
+    {"nome": "pegadores no peito", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "empurrada", "de": 0, "ate": 1, "segundos": 1.15, "esforco": true},
+    {"nome": "braço quase esticado", "de": 1, "ate": 1, "segundos": 0.3, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.7, "esforco": false},
+    {"nome": "pegadores no peito", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 56, "elevacao": 10}
+}

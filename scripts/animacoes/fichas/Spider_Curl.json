@@ -1,0 +1,13 @@
+{
+  "molde": "rosca",
+  "implemento": {"halteres": null, "barra": {"meia": 0.5, "w": 1, "anilhas": [[0.09, 0.03], [0.07, 0.02]]}, "banco": {"encosto": "peito", "assento": 0, "sobe": 0.32, "comp": 0.24}},
+  "pegada": {"meia_largura": 0.15, "eixo": [-0.9, 0, -0.35], "pronacao": 0, "caminho": "angulos"},
+  "montagem": {"maos": "barra"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [50, 50], "ombro_plano": [88, 88], "ombro_rotacao": 0, "cotovelo": [10, 124], "punho": 0, "pronacao": null, "joelho": 10, "tornozelo": 14, "tronco": 45, "pescoco": -6},
+  "camera": {"azimute": 28},
+  "adaptacao": "A fonte pede inclinação moderada, sem grau; o encosto ficou a 45°.",
+  "fontes": [
+    {"titulo": "Spider Curl (Your PT)", "url": "https://your-pt.com/exercises/spider-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "peito apoiado no banco inclinado, braço pendurado, pausa em cima, parar com a mão perto do ombro, erros"}
+  ]
+}

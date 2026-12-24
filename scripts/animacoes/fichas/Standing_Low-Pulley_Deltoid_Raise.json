@@ -1,0 +1,10 @@
+{
+  "molde": "elevacao",
+  "implemento": {"halteres": null, "polia": {"acessorio": "alca", "so": 1, "topo": [-0.62, -0.1, 0.34], "coluna": -0.16}},
+  "angulos": {"ombro_abducao": [16, 88], "ombro_plano": [75, 28]},
+  "outro_lado": {"angulos": {"ombro_abducao": 12, "ombro_plano": 0}},
+  "adaptacao": "A polia baixa fica do lado oposto e o cabo passa na frente do corpo; a outra mão fica parada ao lado.",
+  "fontes": [
+    {"titulo": "Cable Lateral Raise (Your PT)", "url": "https://your-pt.com/exercises/cable-lateral-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "polia entre o meio da canela e o joelho, 30° à frente, até a altura do ombro, 2 a 3 s na descida, erros"}
+  ]
+}

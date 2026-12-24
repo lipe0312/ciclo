@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "halteres"},
+  "implemento": {"halteres": {}},
   "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 10, "maos": "livre"},
   "quadros": [0, 1],
   "angulos": {"ombro_abducao": [13, 88], "ombro_plano": [12, 20], "ombro_rotacao": 0, "cotovelo": 12, "punho": 0, "pronacao": 90, "joelho": 6, "quadril_recuo": 0, "tronco": 2, "escapula_elevacao": [0, 9]},

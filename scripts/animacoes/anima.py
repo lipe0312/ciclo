@@ -11,8 +11,8 @@ def escolhe(pedidos):
     porcao = {i: p[0] for i, p in sorted(PORCOES.items())}
     if not pedidos: return list(porcao)
     for p in pedidos:
-        if p not in porcao and p not in porcao.values(): sys.exit("Sem ficha para '%s'. IDs: %s. Porcoes: %s." % (p, ", ".join(porcao), ", ".join(sorted(set(porcao.values())))))
-    return [i for i in porcao if i in pedidos or porcao[i] in pedidos]
+        if p not in porcao and not any(v.startswith(p) for v in porcao.values()): sys.exit("Sem ficha para '%s'. IDs: %s. Porcoes: %s." % (p, ", ".join(porcao), ", ".join(sorted(set(porcao.values())))))
+    return [i for i in porcao if any(i == p or porcao[i].startswith(p) for p in pedidos)]
 def codifica(q, d, n):
     """quadros PNG -> WebM, MP4 e capa de cada tema, com o fundo do cartao; mesma entrada -> mesmos bytes"""
     m = dict(kb={}, md5={}); bx = ["-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-an", "-threads", "1"]; tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]

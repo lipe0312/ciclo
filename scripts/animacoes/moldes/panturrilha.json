@@ -1,5 +1,5 @@
 {
-  "implemento": {"tipo": "maquina_panturrilha"},
+  "implemento": {"maquina_panturrilha": {}},
   "montagem": {"base": "panturrilha", "bloco_altura": 0.13, "pes_meia_largura": 0.1, "maos": "alca_ombro"},
   "quadros": [0, 1],
   "angulos": {"tornozelo": [17, -29], "joelho": 4, "tronco": 1},

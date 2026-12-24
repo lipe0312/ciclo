@@ -1,0 +1,9 @@
+{
+  "molde": "elevacao",
+  "implemento": {"halteres": null, "elastico": {}},
+  "adaptacao": "A fonte não dá o ângulo do cotovelo; ficou em 12°, como na versão com halteres.",
+  "fontes": [
+    {"titulo": "Band Lateral Raise (Lift Manual)", "url": "https://liftmanual.com/band-lateral-raise/", "leitura": "trecho no resultado de busca", "usado_para": "pausa curta em cima e 2 s na descida"},
+    {"titulo": "Lateral Raise (Your PT)", "url": "https://your-pt.com/exercises/lateral-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "cotovelo levemente dobrado, mãos um pouco à frente, até a altura do ombro, erros"}
+  ]
+}

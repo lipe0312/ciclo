@@ -1,0 +1,13 @@
+{
+  "molde": "extensao",
+  "implemento": {"polia": {"acessorio": "corda", "topo": [0, -0.07, 2.02]}},
+  "pegada": {"meia_largura": 0.07, "caminho": "angulos"},
+  "montagem": {"maos": "neutro"},
+  "quadros": [0, 0.6, 1],
+  "angulos": {"cotovelo": [97, 38, 4], "meia_largura": [0.07, 0.08, 0.15], "polo": [[0.35, -1, -0.6], [0.35, -1, -0.6], [0.35, -1, -0.6]], "eixo": [[0, 0.25, -1], [0, 0.7, -0.6], [0, 1, -0.35]]},
+  "camera": {"azimute": 58},
+  "adaptacao": "A fonte não dá a abertura; as mãos vão de 7 para 15 cm do meio no fim da descida.",
+  "fontes": [
+    {"titulo": "Tricep Pushdown (Your PT)", "url": "https://your-pt.com/exercises/tricep-pushdown/", "leitura": "página inteira, por resumo automático", "usado_para": "mãos na altura do cotovelo até o braço esticado, cotovelo ao lado do tronco, tronco pouco inclinado, erros"}
+  ]
+}

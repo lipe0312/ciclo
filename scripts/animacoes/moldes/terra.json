@@ -1,0 +1,16 @@
+{
+  "implemento": {"barra": {"meia": 0.78, "anilhas": [[0.19, 0.034], [0.15, 0.026]]}},
+  "pegada": {"meia_largura": 0.27, "caminho": "angulos"},
+  "encosta": [["perna", "barra", 20]],
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.11, "pes_giro": 6, "maos": "barra"},
+  "quadros": [0, 0.2, 0.4, 0.6, 0.8, 1],
+  "angulos": {"ombro_abducao": [14.4, 19.8, 26.4, 34.1, 45.8, 59], "ombro_plano": 88, "ombro_rotacao": 0, "cotovelo": 4, "punho": 0, "joelho": [8, 11.2, 14.4, 17.6, 20.8, 24], "tornozelo": [3, 2, 1, 0, -1, -2], "quadril_recuo": [0, 0.007, 0.014, 0.021, 0.028, 0.035], "tronco": [2, 17.2, 32.4, 47.6, 62.8, 78], "lombar": [0, -0.6, -1.2, -1.8, -2.4, -3], "pescoco": [0, -3.2, -6.4, -9.6, -12.8, -16], "escapula_retracao": 3},
+  "fases": [
+    {"nome": "em pé", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false},
+    {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.8, "esforco": false},
+    {"nome": "alongamento embaixo", "de": 1, "ate": 1, "segundos": 0.25, "esforco": true},
+    {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.25, "esforco": true},
+    {"nome": "em pé", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 116, "elevacao": 8}
+}
