@@ -1,0 +1,12 @@
+{
+ "molde": "elevacao",
+ "implemento": {"halteres": null, "polia": {"acessorio": "barra", "topo": [0, 0.6, 0.14], "coluna": 0.52}},
+ "pegada": {"meia_largura": 0.17, "caminho": "angulos"},
+ "montagem": {"pes_meia_largura": 0.2, "maos": "barra"},
+ "angulos": {"ombro_abducao": [15, 106], "ombro_plano": 90, "escapula_elevacao": [0, 8]},
+ "camera": {"azimute": 60},
+ "adaptacao": "Barra reta na polia baixa atrás, com o cabo entre as pernas. A distância da roldana e os graus são estimativa.",
+ "fontes": [
+   {"titulo": "Cable front raise (Adapt)", "url": "https://adapt-hub.com/exercises/cable-front-raise", "leitura": "página inteira, por resumo automático", "usado_para": "de costas, cabo entre as pernas, palmas para baixo na largura dos ombros, até a altura dos olhos, cotovelo pouco dobrado, erros"}
+ ]
+}

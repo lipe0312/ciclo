@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):
@@ -43,7 +43,7 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
-- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`.
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
@@ -71,7 +71,7 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 | `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
 | `panturrilha` | ponta do pé no degrau | 5 |
 | `ajoelhado` | joelho no chão ou no banco | 3 |
-| `prancha` / `remada` / `leg_press` | flexão / remada baixa / leg press | 2 / 2 / 1 |
+| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V) / remada baixa / leg press | 3 / 2 / 1 |
 
 Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
 
@@ -81,7 +81,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
 | `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana | 26 |
-| `banco` | reto ou com encosto nas costas ou no peito; o ângulo vem do tronco | 24 |
+| `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
 | `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão; a mão anda no arco dele | 16 |
@@ -108,7 +108,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `remada_livre` | `One-Arm_Dumbbell_Row` | `flexao` | `Pushups` |
 | `agachamento` | `Barbell_Full_Squat` | `paralelas` | `Dips_-_Triceps_Version` |
 | `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
-| `terra` | `Romanian_Deadlift` | | |
+| `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 
@@ -118,7 +118,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (11):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up`, `Wall_Push-Up` e `Pike_Push-Up`.
+**Ainda sem peça (10):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up` e `Wall_Push-Up`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 

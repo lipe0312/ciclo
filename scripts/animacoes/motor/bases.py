@@ -46,19 +46,20 @@ def panturrilha(s, q):
     return Q - o, pe, FR
 
 def prancha(s, q):
-    """corpo rigido girando nas pontas dos pes; a inclinacao sai do cotovelo da ficha"""
+    """corpo rigido girando nas pontas dos pes; a inclinacao sai do cotovelo da ficha.
+    dobra: flexao do quadril em graus, com as pernas na mesma reta e o tronco caido para as maos (corpo em V)"""
     c = s.c; w, _ = pes(s); bola = np.array([w, 0, c.dedo[2]]); D = s.dist(2)
-    def monta(inc):
-        th = 90 - inc; Rb, o = coxa(s, dict(tronco=th)); up = Rb @ Z; fd = Rb @ FR; de = np.radians(q["tornozelo"]); f2 = np.cos(de) * fd + np.sin(de) * up; ci = np.cross(X, f2); ci = -ci if ci @ up < 0 else ci
-        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); Q = tor + up * D; Q[0] = o[0]; return Q - o, dict(tor=tor, frente=f2, cima=ci, dedo_R=fr(FR, Z)), fd, th
+    def monta(inc, dobra):
+        th = 90 - inc; Rl = rot(X, th); Rb, o = coxa(s, dict(tronco=th + dobra)); up = Rl @ Z; fd = Rl @ FR; de = np.radians(q["tornozelo"]); f2 = np.cos(de) * fd + np.sin(de) * up; ci = np.cross(X, f2); ci = -ci if ci @ up < 0 else ci
+        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); Q = tor + up * D; Q[0] = o[0]; return Q - o, dict(tor=tor, frente=f2, cima=ci, dedo_R=fr(FR, Z)), fd, th + dobra
     def busca(ang, lo, mao):
         """inclinacao em que ombro e punho ficam a distancia que o cotovelo pede; mao(ombro) da o ponto no chao"""
-        alvo = np.sqrt(c.L1**2 + c.L2**2 + 2*c.L1*c.L2*np.cos(np.radians(ang["cotovelo"]))); hi = 45.
+        alvo = np.sqrt(c.L1**2 + c.L2**2 + 2*c.L1*c.L2*np.cos(np.radians(ang["cotovelo"]))); dobra = ang.get("dobra", 0); hi = 45. + dobra / 3
         for _ in range(40):
-            md = (lo + hi) / 2; raiz, _, _, th = monta(md); S = c.tronco(dict(ang, tronco=th), raiz)[3]; G = mao(S); lo, hi = (lo, md) if np.linalg.norm(S - punho_chao(s, G)) > alvo else (md, hi)
+            md = (lo + hi) / 2; raiz, _, _, th = monta(md, dobra); S = c.tronco(dict(ang, tronco=th), raiz)[3]; G = mao(S); lo, hi = (lo, md) if np.linalg.norm(S - punho_chao(s, G)) > alvo else (md, hi)
         return (lo + hi) / 2, G
     if "mao" not in s.cache: s.cache["mao"] = busca(s.q(0), 0., lambda S: np.array([s.meia, S[1] + s.m["mao_recuo"], 0]))[1]
-    raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0]); q["tronco"] = th; return raiz, pe, fd
+    raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0], q.get("dobra", 0)); q["tronco"] = th; return raiz, pe, fd
 def punho_chao(s, G): g = np.radians(s.m["mao_giro"]); dh = np.array([np.sin(g), -np.cos(g), 0]); return G - fr(dh, -Z) @ s.c.palma
 
 def pendurado(s, q):

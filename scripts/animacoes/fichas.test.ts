@@ -64,7 +64,7 @@ function problemas(id: string, f: Dados): string[] {
     if (!objeto(op)) { p.push(`implemento ${nome} precisa ser objeto ou null`); continue; }
     estranhas(nome, op, OPCOES[nome]!.op); estranhas(`${nome}.braco`, op.braco ?? {}, OPCOES[nome]!.braco);
   }
-  for (const [parte, nome, mm] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(mm >= 0)) p.push(`encosta ${parte}/${nome} inválido`);
+  for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (lado === "outro" && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
   if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
   return p;
 }
@@ -84,7 +84,7 @@ test("#675 a conferência pega ID, porção, molde, fonte e repetição errados"
     [{ outro_lado: { angulos: { cotovelo: [1, 2, 3] } } }, /precisa de 2/],
     [{ cabeca: "longa" }, /ficha\.cabeca não existe/], [{ angulos: { troncoo: 1 } }, /angulos\.troncoo/], [{ montagem: { pes: 1 } }, /montagem\.pes /], [{ camera: { zoom: 1 } }, /camera\.zoom/],
     [{ implemento: { banco: { encostoo: "peito" } } }, /banco\.encostoo/], [{ implemento: { nada: false } }, /implemento nada/], [{ implemento: { banco: false } }, /precisa ser objeto ou null/],
-    [{ implemento: { maquina: { braco: { emm: "mao" } } } }, /maquina\.braco\.emm/], [{ encosta: [["nada", "halteres", 5]] }, /encosta nada/], [{ outro_lado: { angulos: { joelhoo: 1 } } }, /angulos\.joelhoo/]] as const)
+    [{ implemento: { maquina: { braco: { emm: "mao" } } } }, /maquina\.braco\.emm/], [{ encosta: [["nada", "halteres", 5]] }, /encosta nada/], [{ encosta: [["mao", "halteres", null]] }, /encosta mao/], [{ encosta: [["mao", "halteres", 5, "outro"]] }, /encosta mao/], [{ outro_lado: { angulos: { joelhoo: 1 } } }, /angulos\.joelhoo/]] as const)
     assert.match(problemas(id, { ...f, ...troca }).join("; "), erro);
 });
 

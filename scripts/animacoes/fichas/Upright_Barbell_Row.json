@@ -1,0 +1,14 @@
+{
+ "molde": "elevacao",
+ "implemento": {"halteres": null, "barra": {"meia": 0.66, "anilhas": [[0.1, 0.028], [0.08, 0.02]]}},
+ "pegada": {"meia_largura": 0.19},
+ "montagem": {"maos": "barra"},
+ "quadros": [0, 0.33, 0.67, 1],
+ "angulos": {"ombro_abducao": [10, 35, 60, 82], "ombro_plano": [70, 15, 10, 14], "cotovelo": [8, 100, 137, 147], "ombro_rotacao": [0, 79, 70, 55], "punho": [0, 8, 14, 18], "escapula_elevacao": [0, 4, 8, 12]},
+ "encosta": [["tronco", "barra", 40]],
+ "camera": {"azimute": 44},
+ "adaptacao": "A barra para no meio do peito e os braços na altura do ombro. Os graus são estimativa; a distância da barra ao corpo saiu da conferência, que cobra até 40 mm.",
+ "fontes": [
+   {"titulo": "Barbell upright row: grip and comfortable range (RepCount)", "url": "https://www.repcountapp.com/exercises/upright-row", "leitura": "página inteira, por resumo automático", "usado_para": "pegada na largura dos ombros, barra junto do corpo, cotovelo para fora sem passar do ombro, altura da puxada"}
+ ]
+}
