@@ -4,12 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { CABECA } from "../packages/core/src/catalog-info.ts";
 import { EXERCISES, MUSCLES, SUB_MUSCLES, SUB_MUSCLE_IDS } from "../packages/core/src/catalog.ts";
 
-const TIPOS = ["Barra", "Halter", "Halter + banco", "Máquina", "Polia", "Peso do corpo", "Elástico e outros"];
+const TIPOS = ["Barra", "Halter", "Halter + banco", "Máquina", "Polia", "Peso do corpo, sem aparelho", "Peso do corpo, com aparelho", "Elástico e outros"];
 const BANCOS = ["banco", "bancoreto", "bancodecl"], BARRAS = ["barra", "ez", "trapbar"];
 const tipoDe = (e) => {
   if (e.kind === "maquina") return "Máquina";
   if (e.kind === "cabo") return "Polia";
-  if (e.kind === "corpo") return "Peso do corpo";
+  if (e.kind === "corpo") return e.eq.length ? "Peso do corpo, com aparelho" : "Peso do corpo, sem aparelho"; // barra fixa, paralelas, roda, banco…
   if (e.eq.includes("halteres")) return e.eq.some((q) => BANCOS.includes(q)) ? "Halter + banco" : "Halter";
   return e.eq.some((q) => BARRAS.includes(q)) ? "Barra" : "Elástico e outros";
 };

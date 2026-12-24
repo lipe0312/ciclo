@@ -1,6 +1,6 @@
 // #81 Ferramentas de treino, personalização e leitura do MCP. Só chamam a lógica que o app já usa (semana.ts, saveProfile,
 // alternativas da #74, planDay): nenhuma regra nova aqui. Respostas compactas (IDs + números) e paginadas.
-import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
+import { EXERCISE_BY_ID, musculoDoVolume, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
 import type { MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { GYM_ID, HttpError, date, int, str } from "./http.ts";
@@ -116,7 +116,7 @@ async function treinoRegistrar(a: Args, env: Env, uid: string) {
   const ini = max?.n ?? 0;
   if (ini + series.length > 12) throw new HttpError(400, "no máximo 12 séries por exercício na sessão");
   await env.DB.batch(series.map((s, i) => env.DB.prepare(`INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, rir, created_at, segundos) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-    ON CONFLICT(user_id, session_id, exercise_id, set_no) DO UPDATE SET kg = ?6, reps = ?7, rir = ?8, segundos = ?10`).bind(uid, sess!.id, ex, e.m, ini + i + 1, s.kg ?? null, s.reps ?? null, s.rir ?? null, now + i, s.segundos ?? null)));
+    ON CONFLICT(user_id, session_id, exercise_id, set_no) DO UPDATE SET kg = ?6, reps = ?7, rir = ?8, segundos = ?10`).bind(uid, sess!.id, ex, musculoDoVolume(ex, e.m), ini + i + 1, s.kg ?? null, s.reps ?? null, s.rir ?? null, now + i, s.segundos ?? null)));
   await resumirSeTerminada(env, uid, sess.id); // #123 terminada: o resumo (volume, PRs) inclui o que entrou
   return {
     registrado: series.length, sessao: sess.id, date: d, exercicio: "cus" in e ? { id: ex, nome: dado(e.nm) } : `${ex} (${e.nm})`, medida: medidaDe(ex),

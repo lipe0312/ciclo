@@ -67,7 +67,7 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
   const feitos: Record<string, Record<string, number>> = {};
   for (const r of porEx.results as { date: string; ex: string; n: number }[]) (feitos[r.date] ??= {})[r.ex] = r.n;
   const setsBy: Record<string, Sets> = {};
-  for (const r of sets.results as { date: string; muscle: MuscleId; n: number }[]) if (MUSCLE_IDS.includes(r.muscle)) (setsBy[r.date] ??= {})[r.muscle] = r.n;
+  for (const r of sets.results as { date: string; muscle: MuscleId; n: number }[]) if (MUSCLE_IDS.includes(r.muscle) || (r.muscle as string) === "antebraco") (setsBy[r.date] ??= {})[r.muscle] = r.n; // #677 antebraço: fora do orçamento, mas é dia treinado
   const lr = (latest.results as { version: number; plan_json: string; created_at: number }[])[0];
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   const p = profile;

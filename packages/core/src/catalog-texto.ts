@@ -197,7 +197,7 @@ const MUDA: Record<string, string> = {
   "Cable_Rope_Overhead_Triceps_Extension": "Braço acima da cabeça: a cabeça longa trabalha mais alongada que no pulley.",
   "Standing_Dumbbell_Triceps_Extension": "Acima da cabeça como na polia, mas o peso alivia no alto e pede mais estabilidade do ombro.",
   "Standing_Overhead_Barbell_Triceps_Extension": "Acima da cabeça com as duas mãos na barra W: mais carga que com um halter, e o tronco precisa ficar firme.",
-  "EZ-Bar_Skullcrusher": "Deitado, o braço fica a 90° do tronco: meio-termo entre o francês e o pulley, e o que mais pede do cotovelo.",
+  "EZ-Bar_Skullcrusher": "Deitado, o braço fica a 90° do tronco: meio-termo entre o francês e o pulley, e pede bastante do cotovelo.",
   "Lying_Dumbbell_Tricep_Extension": "Testa com halteres: pegada livre, que costuma incomodar menos o cotovelo que a barra.",
   "Triceps_Pushdown": "Braço ao lado do tronco: a cabeça longa alonga pouco; a barra permite mais carga que a corda.",
   "Triceps_Pushdown_-_Rope_Attachment": "A corda deixa abrir as mãos embaixo e o punho solto; costuma ir com menos carga que a barra.",

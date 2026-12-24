@@ -99,6 +99,10 @@ test("semana idêntica com e sem os exercícios novos: nada troca e o volume de 
   for (const id of ANTEBRACO) assert.ok(!itens.includes(id), `${id} entrou na semana`);
 });
 
+test("quem ativa o flexor do quadril marca dor no quadril", () => {
+  for (const id of ["Sit-Up", "Jackknife_Sit-Up", "Russian_Twist", "Knee_Hip_Raise_On_Parallel_Bars"]) assert.ok(EXERCISE_BY_ID[id].joints.quadril, id);
+});
+
 // ---------- ênfase por cabeça ----------
 test("ênfase por cabeça: só em bíceps e tríceps, com a cabeça certa; no tríceps bate com a subparte principal", () => {
   const marcados = EXERCISES.filter((e) => e.cabeca);

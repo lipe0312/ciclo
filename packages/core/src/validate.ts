@@ -1,7 +1,7 @@
 // Validador: o Claude (ou você, na edição manual) propõe; o código confere e "hidrata".
 // Barato de propósito: o Claude devolve só IDs e números; nome, imagem, mídia e alternativas vêm daqui.
 
-import { EXERCISE_BY_ID, MUSCLES } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, musculoDoVolume } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { candidates, item, painBlocks, resumirDia } from "./plan-day.ts";
 import { ehIdPersonalizado, tipoPersonalizado } from "./exercicio-personalizado.ts";
@@ -55,7 +55,8 @@ export function validateItems(items: PlanItem[], inp: DayInput): Issue[] {
   items.forEach((it, index) => {
     if (it.prehab) return;
     total += it.sets;
-    perMuscle[it.muscle] = (perMuscle[it.muscle] ?? 0) + it.sets;
+    const m = musculoDoVolume(it.exerciseId, it.muscle);
+    if (m !== "antebraco") perMuscle[m] = (perMuscle[m] ?? 0) + it.sets;
     if (!Number.isInteger(it.sets) || it.sets < 1 || it.sets > 8) issues.push({ severity: "erro", code: "series", msg: `${it.nm}: séries devem ficar entre 1 e 8.`, index });
     if (seen.has(it.exerciseId)) issues.push({ severity: "info", code: "duplicado", msg: `${it.nm} aparece duas vezes.`, index });
     seen.add(it.exerciseId);

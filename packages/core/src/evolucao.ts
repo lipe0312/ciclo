@@ -281,7 +281,7 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const dias = serie((iv) => { const r = regT(iv); return { v: conta(treinou, iv), reg: r, media: r }; });
   const pct2 = (seg: string) => {
     const fim = addDays(seg, 6), por = new Map<string, Set<string>>();
-    for (const x of R.sets) if (x.date >= seg && x.date <= fim && x.n > 0) { const s = por.get(x.muscle) ?? new Set<string>(); s.add(x.date); por.set(x.muscle, s); }
+    for (const x of R.sets) if (x.date >= seg && x.date <= fim && x.n > 0 && (MUSCLE_IDS as readonly string[]).includes(x.muscle)) { const s = por.get(x.muscle) ?? new Set<string>(); s.add(x.date); por.set(x.muscle, s); }
     return Math.round(([...por.values()].filter((s) => s.size >= 2).length / MUSCLE_IDS.length) * 100);
   };
   const freq2 = serie((iv) => {

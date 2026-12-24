@@ -283,7 +283,7 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 | Bicicleta, elevação de pernas deitado, canivete, cruzado, oblíquo no chão, declinado, giro russo e Pallof press | Critério do movimento, sem estudo direto lido. Entre os isométricos, crunch, V-up e variações no TRX e na roda deram EMG de reto abdominal e oblíquo externo sem diferença | [Schoffstall et al. 2010, PubMed 21088553](https://pubmed.ncbi.nlm.nih.gov/21088553/) (resumo) |
 | Rosca de punho (barra, invertida e halteres) e caminhada do fazendeiro | Critério do movimento: não achamos estudo de hipertrofia do antebraço com eles | — |
 
-**Antebraço no volume:** a subparte `antebraco` conta no orçamento do bíceps (`SUB_MUSCLES`). Por isso os quatro ficam fora da montagem. Quem os registra à mão soma série de bíceps na semana, como qualquer exercício do músculo `biceps`; separar pede um músculo próprio no orçamento.
+**Antebraço no volume:** exercício com foco no antebraço não conta no orçamento de nenhum músculo, nem no do bíceps (`musculoDoVolume` em `catalog.ts`; a série é gravada com `muscle = antebraco`). Continua sendo dia treinado e pintando o antebraço no mapa. Ter alvo semanal de antebraço pede um músculo próprio no orçamento.
 
 ## Ênfase por cabeça
 
@@ -295,5 +295,6 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 | Tríceps longa: testa | **Moderada**: a extensão deitada com barra cresceu mais a cabeça longa que o supino (halteres por extrapolação) | [Brandão et al. 2020, PubMed 32149887](https://pubmed.ncbi.nlm.nih.gov/32149887/) (resumo) |
 | Tríceps lateral: supino fechado, mergulhos, flexão fechada | **Fraca a moderada**: o supino com barra cresceu mais a cabeça lateral que a extensão deitada; o resto é extrapolação | o mesmo estudo |
 | Tríceps lateral: pulley, corda, máquina, coice, unilateral | **Critério do movimento** | — |
+| Ressalva sobre "lateral" | No Maeo 2023 a extensão acima da cabeça também cresceu mais as cabeças lateral e medial que o pulley (+14,6% × +10,5%). "Pulley = lateral" diz que cabeça o exercício mais usa, não que ele é o melhor para ela | [Maeo et al. 2023, PubMed 35819335](https://pubmed.ncbi.nlm.nih.gov/35819335/) |
 | Tríceps medial | **Nenhum exercício marcado**: a cabeça medial trabalha em toda extensão e o que há é EMG com modelo, que não sustenta escolher um exercício | [Kholinne et al. 2018, PubMed 29503079](https://pubmed.ncbi.nlm.nih.gov/29503079/) (resumo) |
 | Bíceps longa (inclinada) e curta (Scott, spider, concentrada) | **Fraca, critério do movimento** (comprimento pelo ângulo do ombro). Em 12 semanas, a inclinada cresceu um pouco mais o bíceps inteiro e a Scott mais o braquial e o braquiorradial; o resumo não separa as cabeças. O EMG mediu só a cabeça longa | [Kobayashi et al. 2026, PubMed 42829982](https://pubmed.ncbi.nlm.nih.gov/42829982/) e [Oliveira et al. 2009, PubMed 24150552](https://pubmed.ncbi.nlm.nih.gov/24150552/) (resumos) |
