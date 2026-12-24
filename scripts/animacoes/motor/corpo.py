@@ -26,7 +26,7 @@ esq = json.load(open(os.path.join(MH, "default.mhskel")))
 W = json.load(open(os.path.join(MH, "default_weights.mhw")))["weights"]
 J = {k: V[v].mean(0) for k, v in esq["joints"].items()}
 ossos = list(esq["bones"])
-cab = np.array([J[esq["bones"][b]["head"]] for b in ossos]); cau = np.array([J[esq["bones"][b]["tail"]] for b in ossos])
+cab = np.array([J[esq["bones"][b]["head"]] for b in ossos])
 pai = [ossos.index(esq["bones"][b]["parent"]) if esq["bones"][b]["parent"] else -1 for b in ossos]
 P = np.zeros((N_CORPO, len(ossos)))
 for b, lst in W.items():
@@ -34,7 +34,7 @@ for b, lst in W.items():
         for i, w in lst:
             if i < N_CORPO: P[i, ossos.index(b)] = w
 P /= np.maximum(P.sum(1, keepdims=True), 1e-9)
-z0 = V[:N_CORPO, 2].min(); V[:, 2] -= z0; cab[:, 2] -= z0; cau[:, 2] -= z0
+z0 = V[:N_CORPO, 2].min(); V[:, 2] -= z0; cab[:, 2] -= z0
 # cabeca: tira o rosto (tudo que e do osso "head" e descendentes) e poe um ovoide liso no lugar
 def desc(i):
     while i >= 0:
@@ -44,14 +44,13 @@ def desc(i):
 hb = [i for i in range(len(ossos)) if desc(i)]
 wh = P[:, hb].sum(1)
 B = V[:N_CORPO]
-hi = wh > .5; topo = B[hi, 2].max(); print("altura", topo, "cabeca", B[hi].min(0), B[hi].max(0))
 def ovoide(D):  # raio do ovoide (com queixo mais estreito) na direcao D
     r = np.array([.0745, .0955, .1165]); D = D / np.linalg.norm(D, axis=1, keepdims=True); p = D.copy()
     for _ in range(30):  # inverte a forma por ponto fixo
         q = np.maximum(0, -p[:, 2]); alvo = np.stack([p[:, 0]*r[0]*(1-.30*q**1.5), (p[:, 1]*(1-.18*q) - .20*q**1.6)*r[1], p[:, 2]*r[2]], 1)
         t = (alvo * D).sum(1, keepdims=True); p = p + .5 * ((D * t - alvo) / r); p /= np.linalg.norm(p, axis=1, keepdims=True)
     return D * t
-CC = np.array([0, -.050, 1.620]); lis = lambda x: x * x * (3 - 2 * x); k = lis(np.clip((wh - .02) / .55, 0, 1))[:, None]; Bo = B.copy(); proj = CC + ovoide(B - CC); B = B * (1 - k) + proj * k; V[:N_CORPO] = B
+CC = np.array([0, -.050, 1.620]); lis = lambda x: x * x * (3 - 2 * x); k = lis(np.clip((wh - .02) / .55, 0, 1))[:, None]; proj = CC + ovoide(B - CC); B = B * (1 - k) + proj * k; V[:N_CORPO] = B
 def fora(f):  # descarta o que era cavidade (boca, orbitas, orelha): normal virada para dentro depois da projecao
     if min(wh[i] for i in f) < .5: return True
     a, b_, c, d = (B[i] for i in (f[0], f[1], f[2], f[-1])); n = np.cross(c - a, d - b_); m = (a + c) / 2 - CC; return n @ m > 0
@@ -72,7 +71,4 @@ for v in me2.vertices:
     for g in v.groups: Wn[v.index, ossos.index(nomes[g.group])] = g.weight
 Wn /= np.maximum(Wn.sum(1, keepdims=True), 1e-9)
 F = np.array([list(p.vertices) for p in me2.polygons if len(p.vertices) == 4])
-print("verts", n, "quads", len(F), "poligonos", len(me2.polygons))
-np.savez_compressed(os.path.join(RAIZ, ".saida", "corpo.npz"), v=co, f=F, w=Wn, ossos=np.array(ossos), cab=cab, cau=cau, pai=np.array(pai), cabeca_min=B[hi].min(0), cabeca_max=B[hi].max(0))
-for b in ("clavicle.L","shoulder01.L","upperarm01.L","lowerarm01.L","wrist.L","finger3-1.L","upperleg01.L","lowerleg01.L","foot.L","toe1-1.L","spine05","spine03","spine01","neck01","head"):
-    if b in ossos: i = ossos.index(b); print(b, cab[i].round(3), cau[i].round(3))
+np.savez_compressed(os.path.join(RAIZ, ".saida", "corpo.npz"), v=co, f=F, w=Wn, ossos=np.array(ossos), cab=cab, pai=np.array(pai))

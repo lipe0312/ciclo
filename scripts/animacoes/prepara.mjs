@@ -20,5 +20,5 @@ await Promise.all(Object.entries(arquivos).map(async ([caminho, sha]) => {
   writeFileSync(destino, dados);
 }));
 const r = spawnSync("blender", ["-b", "--factory-startup", "--python-exit-code", "1", "--python", join(aqui, "motor/corpo.py")], { stdio: ["ignore", "ignore", "inherit"] });
-if (r.error || r.status) throw r.error ?? new Error("o Blender não gerou o boneco");
+if (r.status !== 0) throw r.error ?? new Error("o Blender não gerou o boneco");
 console.log("Boneco pronto. Agora: npm run animacoes -- <ids ou porção>");

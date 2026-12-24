@@ -2,13 +2,13 @@
 Confere, renderiza, codifica e monta a galeria em .saida/index.html. Tudo local, custo zero. --prova: so 4 quadros de cada, sem video."""
 import subprocess, sys, os, json, time, hashlib, shutil, argparse
 from concurrent.futures import ThreadPoolExecutor
-R = os.path.dirname(os.path.abspath(__file__)); S = os.path.join(R, ".saida"); FICHAS = os.path.join(R, "fichas")
+R = os.path.dirname(os.path.abspath(__file__)); S = os.path.join(R, ".saida"); NODE = ["node", "--no-warnings"]
 le = lambda *p: json.load(open(os.path.join(*p), encoding="utf-8")); TEMAS = le(R, "temas.json")
 def ff(*c): subprocess.run(["ffmpeg", "-v", "error", "-y", *c], check=True)
 def md5(p): return hashlib.md5(open(p, "rb").read()).hexdigest()
 def escolhe(pedidos):
     """cada pedido e um ID de ficha ou uma porcao principal (ex.: ombro_lat)"""
-    porcao = {f[:-5]: le(FICHAS, f)["porcao_principal"] for f in sorted(os.listdir(FICHAS)) if f.endswith(".json")}
+    porcao = {i: p[0] for i, p in sorted(PORCOES.items())}
     if not pedidos: return list(porcao)
     for p in pedidos:
         if p not in porcao and p not in porcao.values(): sys.exit("Sem ficha para '%s'. IDs: %s. Porcoes: %s." % (p, ", ".join(porcao), ", ".join(sorted(set(porcao.values())))))
@@ -26,7 +26,7 @@ def codifica(q, d, n):
     return m
 def um(id, prova):
     t0 = time.time(); q = os.path.join(S, "quadros", id); shutil.rmtree(q, ignore_errors=True); os.makedirs(q)
-    r = subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(R, "motor", "render.py"), "--", id, q] + ["--prova"] * prova, capture_output=True, text=True)
+    r = subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(R, "motor", "render.py"), "--", id, q, ",".join(PORCOES[id])] + ["--prova"] * prova, capture_output=True, text=True)
     if r.returncode: return print(id, "ERRO", (r.stdout + r.stderr)[-900:], flush=True)
     m = le(q, "render.json")
     if not prova: d = os.path.join(S, "clipes", id); os.makedirs(d, exist_ok=True); m.update(codifica(q, d, m["quadros"]), total_s=round(time.time() - t0, 1)); json.dump(m, open(os.path.join(d, "medidas.json"), "w"), ensure_ascii=False, indent=1)
@@ -36,6 +36,7 @@ a = argparse.ArgumentParser(); a.add_argument("pedidos", nargs="*"); a.add_argum
 falta = [x for x in ("blender", "ffmpeg", "cwebp") if not shutil.which(x)]
 if falta: sys.exit("Falta instalar: " + ", ".join(falta))
 if not os.path.exists(os.path.join(S, "corpo.npz")): sys.exit("Falta o boneco. Rode antes: npm run animacoes:preparo")
+PORCOES = json.loads(subprocess.run([*NODE, os.path.join(R, "porcoes.mjs")], check=True, stdout=subprocess.PIPE).stdout)
 with ThreadPoolExecutor(a.par) as ex: ok = list(ex.map(lambda i: um(i, a.prova), escolhe(a.pedidos)))
-if not a.prova: subprocess.run(["node", "--no-warnings", os.path.join(R, "galeria.mjs")], check=True)
+if not a.prova: subprocess.run([*NODE, os.path.join(R, "galeria.mjs")], check=True)
 sys.exit(not all(ok))

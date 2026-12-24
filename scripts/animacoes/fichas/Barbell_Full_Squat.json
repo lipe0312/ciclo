@@ -1,30 +1,8 @@
 {
   "molde": "agachamento",
-  "nome": "Agachamento livre",
-  "porcao_principal": "quad",
-  "porcoes_secundarias": [
-    "gluteo",
-    "isquio",
-    "lombar"
-  ],
-  "implemento": {"detalhe": "barra com anilhas apoiada no trapézio"},
-  "pegada": {"tipo": "pronada", "detalhe": "mãos fora dos ombros, segurando a barra nas costas"},
-  "posicao_inicial": "Em pé, barra sobre o trapézio, pés na largura dos ombros e pontas levemente para fora.",
-  "quadros_descricao": {"em pé": "Quadril e joelhos estendidos, sem travar.", "meio": "Quadril vai para trás e joelhos avançam juntos.", "paralela": "Coxas paralelas ao chão, tronco e canela com inclinação parecida, calcanhar no chão."},
-  "tempo_recomendado": "descida em 2 a 3 s e subida firme",
-  "como_fazer": [
-    "Barra no trapézio, pés na largura dos ombros.",
-    "Desça com o quadril para trás até as coxas ficarem paralelas ao chão.",
-    "Suba empurrando o chão com o pé inteiro."
-  ],
-  "erros_comuns": [
-    "Deixar os joelhos caírem para dentro.",
-    "Arredondar as costas.",
-    "Tirar os calcanhares do chão."
-  ],
   "adaptacao": "O tornozelo ficou em 27°, 2° acima da faixa da revisão, para manter a barra sobre o meio do pé com as proporções deste boneco.",
   "fontes": [
-    {"titulo": "The Use of Free Weight Squats in Sports: A Narrative Review (Applied Sciences, 2024)", "url": "https://www.mdpi.com/2076-3417/14/5/1977", "leitura": "texto completo (primeira parte)", "usado_para": "paralelo com joelho a 110 a 120° de flexão, tornozelo a 20 a 25°, quadril de 85 a 110°, barra alta abaixo da C7, largura dos pés"},
+    {"titulo": "The Use of Free Weight Squats in Sports: A Narrative Review (Applied Sciences, 2024)", "url": "https://www.mdpi.com/2076-3417/14/5/1977", "leitura": "leitura parcial (primeira parte)", "usado_para": "paralelo com joelho a 110 a 120° de flexão, tornozelo a 20 a 25°, quadril de 85 a 110°, barra alta abaixo da C7, largura dos pés"},
     {"titulo": "The back squat: A proposed assessment of functional deficits and technical factors that limit performance", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4262933/", "leitura": "trecho no resultado de busca", "usado_para": "tronco paralelo à canela, coxa paralela ao chão"},
     {"titulo": "A Biomechanical Review of the Squat Exercise: Implications for Clinical Practice (IJSPT)", "url": "https://ijspt.org/wp-content/uploads/2024/03/11-Straub.pdf", "leitura": "trecho no resultado de busca", "usado_para": "faixas de profundidade em graus"}
   ]

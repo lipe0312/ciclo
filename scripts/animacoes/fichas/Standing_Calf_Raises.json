@@ -1,23 +1,5 @@
 {
   "molde": "panturrilha",
-  "nome": "Panturrilha em pé",
-  "porcao_principal": "pant",
-  "porcoes_secundarias": [],
-  "implemento": {"detalhe": "plataforma e almofadas nos ombros"},
-  "pegada": {"tipo": "apoio", "detalhe": "mãos nas alças das almofadas"},
-  "posicao_inicial": "Ombros sob as almofadas, pontas dos pés na plataforma, calcanhares abaixo dela, joelhos estendidos.",
-  "quadros_descricao": {"alongada": "Calcanhar abaixo da plataforma.", "em cima": "Calcanhar o mais alto possível."},
-  "tempo_recomendado": "aperto de 1 a 2 s em cima, descida em 2 a 3 s e 1 s de alongamento",
-  "como_fazer": [
-    "Pontas dos pés na plataforma, ombros sob as almofadas.",
-    "Suba o calcanhar o máximo possível e segure.",
-    "Desça até o calcanhar passar abaixo da plataforma."
-  ],
-  "erros_comuns": [
-    "Quicar embaixo.",
-    "Dobrar os joelhos.",
-    "Fazer só metade do movimento por excesso de carga."
-  ],
   "adaptacao": "A amplitude de 17° a -29° segue o estudo com 2° e 1° de diferença.",
   "fontes": [
     {"titulo": "Knee position affects medial gastrocnemius and soleus activation during dynamic plantarflexion", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11708772/", "leitura": "texto completo", "usado_para": "de 15° de dorsiflexão a 30° de flexão plantar; joelho estendido ativa mais o gastrocnêmio"},

@@ -1,27 +1,5 @@
 {
   "molde": "supino",
-  "nome": "Supino reto com barra",
-  "porcao_principal": "peito_medio",
-  "porcoes_secundarias": [
-    "triceps_lateral",
-    "ombro_ant"
-  ],
-  "implemento": {"detalhe": "barra com anilhas, banco reto e suporte"},
-  "pegada": {"tipo": "pronada", "detalhe": "1,5 vez a largura dos ombros"},
-  "posicao_inicial": "Deitado no banco, pés no chão, escápulas juntas, barra acima dos ombros com os braços estendidos.",
-  "quadros_descricao": {"em cima": "Barra acima da linha dos ombros.", "no peito": "Barra encosta na linha do mamilo; cotovelos a cerca de 65° do tronco, antebraço quase vertical."},
-  "tempo_recomendado": "descida controlada, pausa curta no peito e subida firme",
-  "como_fazer": [
-    "Deite com os pés firmes e as escápulas juntas.",
-    "Desça a barra até a linha do mamilo, cotovelos a uns 60° do tronco.",
-    "Empurre para cima até a barra ficar sobre os ombros."
-  ],
-  "erros_comuns": [
-    "Quicar a barra no peito.",
-    "Abrir os cotovelos a 90° do tronco.",
-    "Tirar o glúteo do banco.",
-    "Soltar as escápulas."
-  ],
   "adaptacao": "Nenhuma fonte lida deu o ângulo do cotovelo no peito. Os 137° foram resolvidos pela geometria: barra encostada no peito, 12 cm abaixo dos ombros, antebraço a 7° da vertical. Neste boneco o braço é longo para a espessura do peito, então o ângulo sai maior que em muita gente.",
   "fontes": [
     {"titulo": "Effects of bench press technique variations on musculoskeletal shoulder loads and potential injury risk", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11224528/", "leitura": "texto completo (via API aberta do Europe PMC)", "usado_para": "pegada de 1,5 distância biacromial, abdução de 45 a 70°, escápulas retraídas"},

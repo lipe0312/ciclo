@@ -16,7 +16,7 @@ class Cena:
         s.f, s.c = ficha, corpo; s.m = ficha["montagem"]; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
         # angulo: uma lista tem um valor por quadro-chave; um numero sozinho vale em todos
         s.ang = {k: np.array(v if isinstance(v, list) else [v] * len(s.us), float) for k, v in ficha["angulos"].items()}
-        s.meia = ficha["pegada"].get("meia_largura"); corpo.garra = corpo.pegar(ficha["pegada"].get("fundo_na_palma", .86)); s.raiz_z = None; s.cache = {}; s.prepara()
+        pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = None; s.cache = {}; s.prepara()
     # ---------- tempo ----------
     def quadros(s): return int(round(s.dur * FPS))
     def instante(s, i):
@@ -98,11 +98,14 @@ class Cena:
             f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
             if f > mx[0]: mx = (f, "%s/%s" % (p["t"], p["mat"]))
         return mx
-    def confere(s, n=15):
-        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, erro_contato_mm=0); us = np.linspace(0, 1, n); equil = 0
-        for u in us:
-            P = s.pose(u); v = s.c.malha(P); inv, on = s.invasao(P, v, s.implementos(P))
-            if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
+    def confere(s):
+        """olha os mesmos quadros que viram video, mais os quadros-chave: angulos e contato em todos; invasao, que e lenta, em um a cada dois"""
+        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, erro_contato_mm=0); equil = 0; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
+        for k, u in enumerate(us):
+            P = s.pose(u)
+            if k % 2 == 0 or u in s.us:
+                inv, on = s.invasao(P, s.c.malha(P), s.implementos(P))
+                if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
             r["erro_contato_mm"] = max(r["erro_contato_mm"], round(P["erro"] * 1000, 2))
             for k, x in P["med"].items(): a = r["faixas"].setdefault(k, [x, x]); a[0], a[1] = min(a[0], x), max(a[1], x)
             for k in ("cotovelo", "joelho", "tornozelo"):

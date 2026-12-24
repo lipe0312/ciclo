@@ -20,15 +20,25 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 ## Criar um exercício
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
-2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com `molde`, os textos, as fontes e **só o que muda**. Use uma ficha existente como modelo.
-3. Rode `npm test` (ID, porções, molde, fontes, nada repetido) e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa, implemento dentro do corpo (mais de 12 mm) ou mão fora do lugar (mais de 5 mm).
+2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa, implemento dentro do corpo (mais de 12 mm) ou mão fora do lugar (mais de 5 mm).
 4. Gere o clipe e revise na galeria.
 
-A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha troca inteiro. Exemplo de diferença:
+Uma ficha inteira (os números são só de exemplo):
 
 ```json
-{ "molde": "rosca", "angulos": { "ombro_plano": [-20, -20, -10], "tronco": -30 }, "camera": { "azimute": 50 } }
+{
+  "molde": "rosca",
+  "angulos": { "ombro_plano": [-20, -20, -10] },
+  "camera": { "azimute": 50 },
+  "adaptacao": "O que não veio das fontes e foi decidido pela geometria.",
+  "fontes": [{ "titulo": "Nome do artigo", "url": "https://...", "leitura": "texto completo", "usado_para": "ângulo do ombro" }]
+}
 ```
+
+Nome, como fazer, erros comuns e porções pintadas **vêm do catálogo** pelo ID; não repita na ficha. Só se o destaque precisar ser outro, use `"porcoes": ["principal", "secundária", ...]`.
+
+A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha troca inteiro.
 
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.

@@ -1,26 +1,5 @@
 {
   "molde": "puxada",
-  "nome": "Puxada aberta na frente",
-  "porcao_principal": "dorsal",
-  "porcoes_secundarias": [
-    "biceps",
-    "costas_meio"
-  ],
-  "implemento": {"detalhe": "polia alta com barra longa, assento e apoio de coxas"},
-  "pegada": {"tipo": "pronada", "detalhe": "aberta, cerca de 1,6 vez a largura dos ombros"},
-  "posicao_inicial": "Sentado, coxas presas, braços estendidos para cima segurando a barra, leve inclinação para trás.",
-  "quadros_descricao": {"em cima": "Braços estendidos, dorsal alongado.", "embaixo": "Barra na altura da clavícula, cotovelos para baixo."},
-  "tempo_recomendado": "2 s puxando e 2 s voltando",
-  "como_fazer": [
-    "Prenda as coxas e segure a barra com a pegada aberta.",
-    "Puxe até a clavícula, levando os cotovelos para baixo.",
-    "Volte devagar até alongar as costas."
-  ],
-  "erros_comuns": [
-    "Puxar atrás da nuca.",
-    "Balançar o tronco para ganhar impulso.",
-    "Encolher os ombros no fim."
-  ],
   "adaptacao": "O tronco inclina 8 a 16° para trás: menos que os 30° do estudo, porque o catálogo pede 'leve inclinação'.",
   "fontes": [
     {"titulo": "Electromyographic Analysis of Back Muscle Activation During Lat Pulldown Exercise: Effects of Grip Variations and Forearm Orientation", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12452428/", "leitura": "texto completo (via API aberta do Europe PMC)", "usado_para": "pegada aberta de 1,5 distância biacromial, tronco vertical ou a 30°, 2 s puxando e 2 s voltando"},

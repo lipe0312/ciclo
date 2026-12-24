@@ -1,8 +1,9 @@
-"""blender -b --factory-startup --python motor/render.py -- <id> <pasta> [--prova]   (quem chama e o anima.py)
-Confere a ficha e grava <pasta>/<tema>/NNN.png com fundo transparente. Mesma ficha -> mesmos quadros. --prova: so 4 quadros."""
+"""blender -b --factory-startup --python motor/render.py -- <id> <pasta> <porcoes> [--prova]   (quem chama e o anima.py)
+Confere a ficha e grava <pasta>/<tema>/NNN.png com fundo transparente. Mesma ficha -> mesmos quadros. --prova: so 4 quadros.
+<porcoes>: a principal e as secundarias, separadas por virgula."""
 import bpy, sys, os, json, time, math, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from boneco import *; from cena import *
-ID, SAI, *resto = sys.argv[sys.argv.index("--") + 1:]; PROVA = "--prova" in resto; TAM = 480
+ID, SAI, PORCOES, *resto = sys.argv[sys.argv.index("--") + 1:]; PROVA = "--prova" in resto; TAM = 480
 hexa = lambda h: [int(h[i:i+2], 16) / 255 for i in (1, 3, 5)]; lin = lambda c: [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 # o tema e so esta tabela. vermelho = token --bad; cinzas partem de --sub/--borda-ctrl/--sup-3 (apps/web/src/app.css, tema Reishi)
 COR = json.load(open(os.path.join(os.path.dirname(AQUI), "temas.json")))
@@ -19,13 +20,13 @@ def material(nome, rug, metal=0):
 MAT = {k: material(k, r, me) for k, r, me in (("metal", .34, .35), ("borracha", .62, 0), ("estofado", .70, 0), ("estrutura", .5, .1), ("cabo", .5, 0), ("pele", .60, 0))}
 mp, bp = MAT["pele"]; nt = mp.node_tree; at = no(nt, "ShaderNodeAttribute", attribute_name="musculo"); sp = no(nt, "ShaderNodeSeparateColor"); nt.links.new(at.outputs["Color"], sp.inputs[0]); mix = no(nt, "ShaderNodeMix", data_type="RGBA"); nt.links.new(sp.outputs[0], mix.inputs["Factor"]); nt.links.new(mix.outputs["Result"], bp.inputs["Base Color"])
 cinza, verm = [s for s in mix.inputs if s.name == "A" and s.type == "RGBA"][0], [s for s in mix.inputs if s.name == "B" and s.type == "RGBA"][0]
-pri = reg[ficha["porcao_principal"]]; sec = np.zeros(corpo.n)
-for k in ficha["porcoes_secundarias"]: sec = np.maximum(sec, reg[k])
+principal, *secundarias = PORCOES.split(","); pri = reg[principal]; sec = np.zeros(corpo.n)
+for k in secundarias: sec = np.maximum(sec, reg[k])
 me = bpy.data.meshes.new("corpo"); me.from_pydata(cena.v0.tolist(), [], corpo.f.tolist()); me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); atr = me.color_attributes.new("musculo", "FLOAT_COLOR", "POINT"); ob = bpy.data.objects.new("corpo", me); sc.collection.objects.link(ob); me.materials.append(mp)
 def base_z(d): z = nrm(d); a = nrm(np.cross(X if abs(z @ X) < .9 else Y, z)); return np.stack([a, np.cross(z, a), z], 1)
 def forma(p):
     import bmesh; bm = bmesh.new()
-    if p["t"] == "cx": bmesh.ops.create_cube(bm, size=2); [setattr(v, "co", v.co * 1) for v in bm.verts]; bmesh.ops.scale(bm, vec=[float(x) for x in p["h"]], verts=bm.verts); bv = min(.014, .45 * float(min(p["h"])) * 1.6)
+    if p["t"] == "cx": bmesh.ops.create_cube(bm, size=2); bmesh.ops.scale(bm, vec=[float(x) for x in p["h"]], verts=bm.verts); bv = min(.014, .45 * float(min(p["h"])) * 1.6)
     else: L = 1. if p["t"] == "cabo" else float(np.linalg.norm(p["b"] - p["a"])); bmesh.ops.create_cone(bm, cap_ends=True, segments=40, radius1=p["r"], radius2=p["r"], depth=L); bv = 0 if p["t"] == "cabo" else min(.007, L * .3, p["r"] * .35)
     if bv: ed = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .6]; bmesh.ops.bevel(bm, geom=ed, offset=bv, segments=3, profile=.5, affect="EDGES")
     m = bpy.data.meshes.new("p"); bm.to_mesh(m); bm.free(); m.materials.append(MAT[p["mat"]][0]); m.shade_smooth() if p["t"] != "cx" else None

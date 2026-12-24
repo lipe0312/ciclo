@@ -8,7 +8,10 @@ Como os clipes são feitos e de onde vem cada parte. Origem: #674 e #675. Data: 
 - Cada ficha em `scripts/animacoes/fichas/` lista suas fontes, com título, endereço e para que foi usada.
 - O campo `leitura` diz o quanto foi lido:
   - `texto completo`: a página ou o artigo foi aberto e lido;
+  - `leitura parcial (primeira parte)`: a página foi aberta, mas só a primeira parte foi lida;
   - `trecho no resultado de busca`: só um trecho foi visto. Serve de apoio, não de prova.
+- **Quem fez:** a pesquisa e as fichas foram feitas por um agente de IA. O dono aprovou o visual dos clipes, mas não conferiu fonte por fonte.
+- Duas fontes são da Wikipedia (CC BY-SA). Delas se usaram só fatos; nenhum texto ou imagem foi copiado.
 - O campo `adaptacao` diz o que **não** veio das fontes e foi decidido pela geometria do boneco.
 
 ## 2. O que não é usado
@@ -24,7 +27,7 @@ Como os clipes são feitos e de onde vem cada parte. Origem: #674 e #675. Data: 
 2. O motor calcula a pose, a malha e os implementos em cada quadro.
 3. O Blender desenha os quadros; `ffmpeg` e `cwebp` geram WebM, MP4 e capa.
 
-No mesmo Mac e com as mesmas versões, a mesma ficha dá os mesmos arquivos finais. Medido em 23/12/2026: os 60 arquivos dos 10 exercícios saíram iguais byte a byte em dois lotes. Nos quadros soltos, a placa de vídeo pode variar 1 pixel em 1 nível de 255.
+No mesmo Mac e com as mesmas versões, a mesma ficha dá os mesmos arquivos finais. Prova de 23/12/2026: ao entrar no repositório, os 10 exercícios foram renderizados de novo e os 60 arquivos (WebM, MP4 e capa, nos dois temas) saíram iguais, byte a byte, aos clipes que o dono aprovou na #674. Nos quadros soltos, a placa de vídeo pode variar 1 pixel em 1 nível de 255.
 
 ## 4. Licenças
 

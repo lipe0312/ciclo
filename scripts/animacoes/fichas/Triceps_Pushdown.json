@@ -1,25 +1,5 @@
 {
   "molde": "extensao",
-  "nome": "Tríceps na polia",
-  "porcao_principal": "triceps_lateral",
-  "porcoes_secundarias": [
-    "triceps_longa"
-  ],
-  "implemento": {"detalhe": "polia alta com barra reta curta"},
-  "pegada": {"tipo": "pronada", "detalhe": "palmas para baixo, mãos na largura dos ombros ou um pouco menos"},
-  "posicao_inicial": "Em pé de frente para a polia, leve inclinação à frente, cotovelos junto ao corpo e dobrados a 90°.",
-  "quadros_descricao": {"em cima": "Cotovelos a cerca de 90°, barra na altura do peito baixo.", "embaixo": "Braços totalmente estendidos, barra perto das coxas."},
-  "tempo_recomendado": "aperto de 1 s embaixo e volta em 2 a 3 s",
-  "como_fazer": [
-    "De frente para a polia, cotovelos colados ao corpo.",
-    "Empurre a barra para baixo até estender os braços.",
-    "Volte devagar até os cotovelos chegarem a 90°."
-  ],
-  "erros_comuns": [
-    "Deixar os cotovelos irem para a frente.",
-    "Empurrar com o peso do corpo.",
-    "Não estender até o fim."
-  ],
   "adaptacao": "A câmera fica atrás e de lado porque o tríceps só aparece por trás.",
   "fontes": [
     {"titulo": "Triceps Pushdown: Complete Form and Technique Guide (Triceps Atlas)", "url": "https://triceps.info/exercises/triceps-pushdown-form-technique/", "leitura": "texto completo", "usado_para": "90° no início, extensão completa, braço parado, volta em 2 a 3 s, erros"},

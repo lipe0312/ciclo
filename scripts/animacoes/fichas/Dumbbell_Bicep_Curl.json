@@ -1,27 +1,5 @@
 {
   "molde": "rosca",
-  "nome": "Rosca direta com halteres",
-  "porcao_principal": "biceps",
-  "porcoes_secundarias": [
-    "braquial",
-    "antebraco"
-  ],
-  "implemento": {"detalhe": "um halter em cada mão"},
-  "pegada": {"tipo": "supinada", "detalhe": "palma para a frente, girando para cima na subida"},
-  "posicao_inicial": "Em pé, braços estendidos ao lado do corpo, palmas quase para a frente, cotovelos junto às costelas.",
-  "quadros_descricao": {"embaixo": "Braço estendido sem travar.", "quase no topo": "Cotovelo parado ao lado do corpo.", "em cima": "Antebraço quase vertical, palma para o ombro; o cotovelo avança só um pouco."},
-  "tempo_recomendado": "2 s subindo, 1 s de aperto, 2 a 3 s descendo",
-  "como_fazer": [
-    "Em pé, halteres ao lado do corpo, palmas para a frente.",
-    "Dobre os cotovelos sem tirá-los do lado do corpo.",
-    "Aperte em cima e desça devagar até estender."
-  ],
-  "erros_comuns": [
-    "Balançar o tronco.",
-    "Levar os cotovelos para a frente desde o começo.",
-    "Não estender o braço embaixo.",
-    "Não girar a palma para cima."
-  ],
   "adaptacao": "Nenhuma fonte deu o ângulo final em graus; 134° foi escolhido para bater com 'antebraço quase vertical' e fica abaixo do máximo articular.",
   "fontes": [
     {"titulo": "Standing Bicep Curl: Proper Dumbbell Curl Form Guide (eBicep)", "url": "https://ebicep.com/exercises/standing-bicep-curl/", "leitura": "texto completo", "usado_para": "cotovelo parado em ~80% do trajeto, antebraço quase vertical em cima, giro da palma, tempo 2-1-2, erros"},
