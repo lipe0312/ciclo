@@ -157,7 +157,7 @@ const RAW: Record<string, T> = {
   "Trail_Running_Walking": [["Aqueça 5 min caminhando.","Corra ou caminhe no ritmo da intensidade.","Desacelere nos últimos minutos."], ["Zona 2: conversa em frases.","Tênis certo reduz lesões."], ["Aumentar volume rápido demais.","Passada muito longa."]],
   "Rope_Jumping": [["Corda na altura do quadril.","Pule baixo, só com a ponta dos pés.","Gire com os punhos."], ["Intervalos: 30 s pulando, 30 s descansando.","Pise leve."], ["Pular muito alto.","Girar com os braços."]],
   "HIIT": [["Aqueça 5 min.","Faça rounds de 20–40 s fortes por 20–40 s leves.","Termine com 3–5 min de volta à calma."], ["Faça no máximo 2 vezes por semana.","Não faça no dia anterior a perna pesada."], ["Começar sem aquecer.","Não respeitar o descanso."]],
-  // #677 abdômen, oblíquos e antebraço
+  // #677 abdômen e oblíquos
   "Air_Bike": [["Deite de costas, mãos ao lado da cabeça, quadris e joelhos a 90°.","Estenda uma perna enquanto leva o cotovelo oposto em direção ao outro joelho.","Troque de lado em movimento contínuo e controlado; as reps são por lado."],["Gire o tronco, não só o cotovelo.","Lombar encostada no chão."],["Pedalar rápido com embalo.","Puxar a cabeça com as mãos."]],
   "Flat_Bench_Lying_Leg_Raise": [["Deite de costas (no chão ou num banco reto), mãos ao lado ou segurando atrás da cabeça.","Com as pernas quase estendidas, suba até perto de 90°.","Desça devagar e pare antes de a lombar arquear."],["Difícil demais? Dobre os joelhos.","No alto, tire um pouco o quadril do apoio."],["Deixar a lombar arquear na descida.","Usar embalo das pernas."]],
   "Knee_Hip_Raise_On_Parallel_Bars": [["Apoie os antebraços ou as mãos nas paralelas, ombros baixos, pernas soltas.","Suba os joelhos em direção ao peito, enrolando o quadril para cima.","Desça devagar até quase estender as pernas."],["Enrole o quadril: só levantar a coxa pega pouco o abdômen.","Ficou fácil? Estenda as pernas."],["Balançar o corpo.","Deixar os ombros subirem até as orelhas."]],
@@ -168,13 +168,10 @@ const RAW: Record<string, T> = {
   "Decline_Crunch": [["Prenda os pés no banco declinado e deite, mãos no peito.","Enrole o tronco para cima, aproximando as costelas do quadril.","Desça devagar sem relaxar o abdômen."],["Quando ficar fácil, segure uma anilha no peito.","Solte o ar na subida."],["Puxar a cabeça.","Despencar na descida."]],
   "Russian_Twist": [["Sentado, joelhos dobrados, tronco um pouco inclinado para trás.","Gire o tronco levando as mãos para um lado do quadril.","Gire para o outro lado com controle; as reps são por lado."],["Pés no chão deixam mais fácil.","Os ombros giram junto, não só os braços."],["Arredondar a lombar.","Balançar rápido."]],
   "Pallof_Press": [["Polia na altura do peito; fique de lado para ela, segurando o puxador com as duas mãos junto ao peito.","Estenda os braços à frente sem deixar o tronco girar.","Segure 1–2 s, volte ao peito; faça as reps e troque de lado."],["Quanto mais longe da polia e do peito, mais difícil.","Joelhos levemente dobrados, abdômen firme."],["Girar o quadril em direção à polia.","Peso demais, que obriga a inclinar o corpo."]],
-  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": [["Apoie os antebraços no banco, palmas para cima, punhos fora da borda.","Deixe a barra descer estendendo os punhos.","Flexione os punhos subindo a barra, sem tirar os antebraços do banco."],["Comece leve: o punho é pequeno.","Amplitude inteira, sem pressa."],["Levantar os antebraços para ajudar.","Peso que faz o punho doer."]],
-  "Palms-Down_Wrist_Curl_Over_A_Bench": [["Apoie os antebraços no banco, palmas para baixo, punhos fora da borda.","Deixe a barra descer dobrando os punhos.","Estenda os punhos subindo o dorso das mãos."],["Use bem menos carga que na rosca de punho com a palma para cima.","Barra W ou halteres se a barra reta incomodar."],["Mexer os cotovelos.","Subir com tranco."]],
-  "Seated_Dumbbell_Palms-Up_Wrist_Curl": [["Sentado, apoie os antebraços nas coxas ou no banco, palmas para cima, um halter em cada mão.","Deixe os punhos descerem com controle.","Flexione os punhos até o alto e pause."],["Cada braço trabalha sozinho: compare os dois lados.","Movimento só no punho."],["Levantar os antebraços do apoio.","Abrir a mão a ponto de o halter escapar."]],
-  "Farmers_Walk": [["Pegue um halter pesado em cada mão, ao lado do corpo.","Caminhe com passos curtos, ombros para trás e tronco firme.","Ao fim do tempo, abaixe os halteres dobrando o quadril e os joelhos."],["O que cansa primeiro é a mão: é o esperado.","Precisa de um corredor livre."],["Inclinar para os lados ou para a frente.","Largar os halteres de qualquer jeito."]],
 };
 /** #677 O que muda entre variações parecidas (roscas, tríceps, supinos, elevações laterais, remadas e puxadas). Uma frase. */
 const MUDA: Record<string, string> = {
+  "Face_Pull": "Puxada até o rosto, cotovelos abertos: pega o ombro posterior e o meio das costas, não o dorsal como as puxadas de cima.",
   "Incline_Dumbbell_Curl": "Com o banco inclinado o braço fica atrás do tronco: o bíceps começa mais alongado e você aguenta menos carga que em pé.",
   "Dumbbell_Bicep_Curl": "Em pé, braço ao lado do tronco: aguenta mais carga que na inclinada e cada braço trabalha sozinho.",
   "EZ-Bar_Curl": "A barra W deixa as palmas um pouco viradas para dentro e costuma poupar o punho em relação à barra reta.",
@@ -191,9 +188,6 @@ const MUDA: Record<string, string> = {
   "Cable_Hammer_Curls_-_Rope_Attachment": "Martelo na corda: mesma pegada neutra dos halteres, com tensão constante do cabo.",
   "Zottman_Curl": "Sobe com a palma para cima e desce com a palma para baixo: a descida pega o antebraço.",
   "Reverse_Barbell_Curl": "Pegada com a palma para baixo: passa o esforço para o braquiorradial e o antebraço, com menos carga que a rosca direta.",
-  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": "Só o punho se mexe, palma para cima: trabalha os flexores do antebraço.",
-  "Palms-Down_Wrist_Curl_Over_A_Bench": "Palma para baixo: trabalha os extensores, a parte de cima do antebraço, com bem menos carga.",
-  "Seated_Dumbbell_Palms-Up_Wrist_Curl": "Igual à rosca de punho com barra, mas cada punho se ajeita no próprio ângulo.",
   "Cable_Rope_Overhead_Triceps_Extension": "Braço acima da cabeça: a cabeça longa trabalha mais alongada que no pulley.",
   "Standing_Dumbbell_Triceps_Extension": "Acima da cabeça como na polia, mas o peso alivia no alto e pede mais estabilidade do ombro.",
   "Standing_Overhead_Barbell_Triceps_Extension": "Acima da cabeça com as duas mãos na barra W: mais carga que com um halter, e o tronco precisa ficar firme.",

@@ -246,9 +246,8 @@ Nada de diagnóstico. Os avisos só levam a um profissional (`saude` no perfil d
 | Prancha (`Plank`) | só tempo | tempo |
 | Prancha lateral (`Side_Bridge`, novo) | só tempo | tempo |
 | Polichinelo (`Star_Jump`, novo; imagem do *star jump* do free-exercise-db) | tempo ou reps | tempo |
-| Caminhada do fazendeiro (`Farmers_Walk`, #677) | só tempo (a carga não é registrada) | tempo |
 
-Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping e burpee. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
+Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping, farmer walk e burpee. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
 
 Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.webp`, `Star_Jump.webp`, `Star_Jump-1.webp`): free-exercise-db (github.com/yuhonas/free-exercise-db), licença Unlicense (domínio público), mesma origem das outras do catálogo. Foram geradas por `scripts/catalogo-imagens.mjs`.
 
@@ -272,7 +271,7 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 - **Dor no ombro:** flexões, flexão em V e elevações de bruços carregam o ombro. No treino do dia, dor leve só tira a flexão em V; dor forte tira todas, e o dia de superior em casa fica vazio, com a explicação na tela. No gerador (#604), qualquer dor tira tudo o que carrega o ombro: o dia de superior em casa não sai, a semana cai no `planWeek` e o "Gerar treino" de um dia de superior recusa falando da dor.
 - **Dor no cotovelo:** todas as flexões carregam o cotovelo; no gerador, qualquer dor nele tira todas.
 
-## Abdômen e antebraço
+## Abdômen
 
 #677. Todos os novos ficam fora da montagem automática e do Trocar (`planOff`): aparecem na busca e podem ser escolhidos à mão. Assim a semana de quem já usa o app não muda (há teste em `packages/core/test/catalogo-abdomen-antebraco-677.test.ts`).
 
@@ -281,9 +280,6 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 | Elevação de joelhos nas paralelas | Por extrapolação: a elevação de joelhos suspensa em alças esteve entre as de maior EMG de reto abdominal e oblíquos. Não testou as paralelas | [Escamilla et al. 2006, PubMed 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/) (resumo) |
 | Abdominal completo | O abdominal com joelhos dobrados ativou bastante o reto femoral (flexor do quadril), e os autores alertam que pode ser problemático para quem tem dor lombar | o mesmo estudo |
 | Bicicleta, elevação de pernas deitado, canivete, cruzado, oblíquo no chão, declinado, giro russo e Pallof press | Critério do movimento, sem estudo direto lido. Entre os isométricos, crunch, V-up e variações no TRX e na roda deram EMG de reto abdominal e oblíquo externo sem diferença | [Schoffstall et al. 2010, PubMed 21088553](https://pubmed.ncbi.nlm.nih.gov/21088553/) (resumo) |
-| Rosca de punho (barra, invertida e halteres) e caminhada do fazendeiro | Critério do movimento: não achamos estudo de hipertrofia do antebraço com eles | — |
-
-**Antebraço no volume:** exercício com foco no antebraço não conta no orçamento de nenhum músculo, nem no do bíceps (`musculoDoVolume` em `catalog.ts`; a série é gravada com `muscle = antebraco`). Continua sendo dia treinado e pintando o antebraço no mapa. Ter alvo semanal de antebraço pede um músculo próprio no orçamento.
 
 ## Ênfase por cabeça
 

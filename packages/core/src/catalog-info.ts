@@ -147,7 +147,7 @@ export const INFO: Record<string, Info> = {
   "Ab_Crunch_Machine": m(["abdomen"], [], ["abdominal na máquina"]),
   "Reverse_Crunch": m(["abdomen"], ["obliquos"], ["abdominal infra","abdominal inverso"]),
   "Ab_Roller": m(["abdomen"], ["dorsal","ombro_ant"], ["roda abdominal"]),
-  // #677 abdômen, oblíquos e antebraço
+  // #677 abdômen e oblíquos
   "Air_Bike": m(["abdomen"], ["obliquos"], ["bicicleta no chão","abdominal bike"]),
   "Flat_Bench_Lying_Leg_Raise": m(["abdomen"], ["obliquos"], ["elevação de pernas no chão","leg raise"]),
   "Knee_Hip_Raise_On_Parallel_Bars": m(["abdomen"], ["obliquos"], ["elevação de joelhos","cadeira romana abdominal"]),
@@ -158,10 +158,6 @@ export const INFO: Record<string, Info> = {
   "Decline_Crunch": m(["abdomen"], ["obliquos"], ["abdominal no banco declinado"]),
   "Russian_Twist": m(["obliquos"], ["abdomen"], ["russian twist","rotação russa"]),
   "Pallof_Press": m(["obliquos"], ["abdomen"], ["pallof","antirrotação na polia"]),
-  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["rosca punho","flexão de punho","wrist curl"]),
-  "Palms-Down_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["extensão de punho","rosca punho invertida"]),
-  "Seated_Dumbbell_Palms-Up_Wrist_Curl": m(["antebraco"], [], ["flexão de punho com halter"]),
-  "Farmers_Walk": m(["antebraco"], ["trapezio","abdomen"], ["farmer walk","farmers walk","caminhada com halteres"]),
 };
 
 export const CARDIO_INFO: Record<string, Info> = {

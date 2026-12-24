@@ -36,7 +36,7 @@ const n = (v?: number) => v ?? 0;
 
 /** Feito no dia: séries registradas ou, no "treinei" sem registro, o planejado (a mesma conta da semana). */
 const feitoNoDia = (inp: Entrada, d: WeekDay): Sets =>
-  sum(inp.sets[d.date]) > 0 ? somar([inp.sets[d.date]]) : inp.attendance[d.date] === "fui" ? d.plan?.perMuscle ?? {} : {};
+  sum(inp.sets[d.date]) > 0 ? inp.sets[d.date] : inp.attendance[d.date] === "fui" ? d.plan?.perMuscle ?? {} : {};
 
 /** O que o dia pede: o feito + o que faltou do planejado, sem passar do tamanho do treino (falta não baixa a meta, troca não a aumenta).
  *  `perdido`: o dia fechou sem o treino inteiro. */

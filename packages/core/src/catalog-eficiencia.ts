@@ -176,7 +176,7 @@ export const EFICIENCIA_POP: Record<string, [Eficiencia, Popularidade]> = {
   Single_Leg_Bodyweight_Calf_Raise: [{ pant: 2 }, 1],
   Bodyweight_Calf_Raise: [{ pant: 2 }, 1],
 
-  // ---------- #677 abdômen, oblíquos e antebraço ----------
+  // ---------- #677 abdômen e oblíquos ----------
   Air_Bike: [{ abdomen: 2, obliquos: 2 }, 2],
   Flat_Bench_Lying_Leg_Raise: [{ abdomen: 2, obliquos: 1 }, 2],
   Knee_Hip_Raise_On_Parallel_Bars: [{ abdomen: 3, obliquos: 1 }, 1],
@@ -187,8 +187,4 @@ export const EFICIENCIA_POP: Record<string, [Eficiencia, Popularidade]> = {
   Decline_Crunch: [{ abdomen: 3, obliquos: 1 }, 1],
   Russian_Twist: [{ obliquos: 2, abdomen: 1 }, 1],
   Pallof_Press: [{ obliquos: 2, abdomen: 1 }, 1],
-  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": [{ antebraco: 3 }, 1],
-  "Palms-Down_Wrist_Curl_Over_A_Bench": [{ antebraco: 3 }, 1],
-  "Seated_Dumbbell_Palms-Up_Wrist_Curl": [{ antebraco: 3 }, 1],
-  Farmers_Walk: [{ antebraco: 3, trapezio: 2, abdomen: 1 }, 1],
 };

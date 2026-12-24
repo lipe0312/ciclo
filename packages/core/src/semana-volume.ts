@@ -3,7 +3,7 @@
 // - deload: fim do bloco (4 semanas de carga) ou antes, com ≥ 3 exercícios estagnados ou 2 semanas de prontidão "segurar".
 // O motivo vira texto curto para a tela da semana ("+1 série de tríceps: pouca dor, progrediu").
 
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, musculoDoVolume } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
 import { readiness } from "./checkin.ts";
 import type { Checkin } from "./checkin.ts";
@@ -158,9 +158,6 @@ export function volumeSubpartes(feitos: Record<string, number> | undefined): Sub
 /** Séries por músculo do orçamento, sempre pelo músculo do exercício FEITO (igual ao que o Worker grava em set_log.muscle). */
 export function creditoMusculos(feitos: Record<string, number> | undefined): Partial<Record<MuscleId, number>> {
   const out: Partial<Record<MuscleId, number>> = {};
-  for (const [id, k] of Object.entries(feitos ?? {})) {
-    const e = EXERCISE_BY_ID[id], m = e && musculoDoVolume(id, e.m);
-    if (m && m !== "antebraco" && k > 0) out[m] = (out[m] ?? 0) + k;
-  }
+  for (const [id, k] of Object.entries(feitos ?? {})) { const m = EXERCISE_BY_ID[id]?.m; if (m && k > 0) out[m] = (out[m] ?? 0) + k; }
   return out;
 }

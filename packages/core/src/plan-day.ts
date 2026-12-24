@@ -2,7 +2,7 @@
 // planDay monta a sessão de HOJE a partir do que falta, dos dias restantes, do tempo,
 // da academia ativa, das preferências e do mapa de dor. Função pura e determinística.
 
-import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLES, musculoDoVolume } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLES } from "./catalog.ts";
 import type { Exercise, Group, Joint, Kind, MuscleId, SubMuscleId } from "./catalog.ts";
 import { parearItens } from "./superserie.ts";
 import type { Format } from "./semana.ts";
@@ -392,7 +392,7 @@ export function planDay(inp: DayInput): DayPlan {
 
   // 7. resumo
   const perMuscle: Partial<Record<MuscleId, number>> = {};
-  for (const i of nonPrehabItems) { const m = musculoDoVolume(i.exerciseId, i.muscle); if (m !== "antebraco") perMuscle[m] = n(perMuscle[m]) + i.sets; } // #677
+  for (const i of nonPrehabItems) perMuscle[i.muscle] = n(perMuscle[i.muscle]) + i.sets;
   let tgt = 0, proj = 0;
   for (const m of MUSCLE_IDS) { const t = n(inp.targets[m]); tgt += t; proj += Math.min(t, n(inp.done[m]) + n(perMuscle[m])); }
   const setsTotal = nonPrehabItems.reduce((s, i) => s + i.sets, 0);
@@ -460,11 +460,7 @@ export function weeklyTargets(level: 0 | 1 | 2 | 3, priorities: MuscleId[], poor
 export function resumirDia<P extends Pick<DayPlan, "items" | "prehab">>(plan: P): P & Pick<DayPlan, "perMuscle" | "setsTotal" | "estMinutes"> {
   const perMuscle: Partial<Record<MuscleId, number>> = {};
   let setsTotal = 0;
-  for (const i of plan.items) if (!i.prehab) {
-    setsTotal += i.sets; // o antebraço (#677) ocupa o treino, mas não entra no volume de nenhum músculo
-    const m = musculoDoVolume(i.exerciseId, i.muscle);
-    if (m !== "antebraco") perMuscle[m] = (perMuscle[m] ?? 0) + i.sets;
-  }
+  for (const i of plan.items) if (!i.prehab) { perMuscle[i.muscle] = (perMuscle[i.muscle] ?? 0) + i.sets; setsTotal += i.sets; }
   const prehabMin = (plan.prehab ?? []).reduce((s, i) => s + i.sets * 2, 0);
   return { ...plan, perMuscle, setsTotal, estMinutes: setsTotal * MIN_PER_SET + prehabMin };
 }

@@ -124,7 +124,7 @@ export function planejarCorrecao(
   if (!out.linhas.length) return { erro: "nada a corrigir: mande apagar, corrigir, descartarSessao ou mesclar" };
   // volume da semana (séries por músculo): só o que sai muda; corrigir e mesclar não mudam a contagem
   const menos: Partial<Record<MuscleId, number>> = {};
-  for (const s of e.series) if (saiu.has(k(s)) && (s.musculo as string) !== "antebraco") menos[s.musculo] = (menos[s.musculo] ?? 0) + 1; // #677 fora do volume
+  for (const s of e.series) if (saiu.has(k(s))) menos[s.musculo] = (menos[s.musculo] ?? 0) + 1;
   for (const [m, n] of Object.entries(menos) as [MuscleId, number][]) {
     const antes = e.semana?.[m] ?? n;
     out.volume[m] = `${antes} → ${Math.max(0, antes - n)}`;

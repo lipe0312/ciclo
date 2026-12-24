@@ -2,7 +2,7 @@
 
 Gerado por `node scripts/porcoes.mjs` a partir do catálogo; não edite à mão (há teste). Conta exercícios de força pela porção principal. "Só manual" = fora da montagem automática e do Trocar (busca e escolha da pessoa). "—" é lacuna.
 
-Total: 153 exercícios de força.
+Total: 149 exercícios de força.
 
 | Porção | Barra | Halter | Halter + banco | Máquina | Polia | Peso do corpo, sem aparelho | Peso do corpo, com aparelho | Elástico e outros | Total | Só manual |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -17,7 +17,7 @@ Total: 153 exercícios de força.
 | Braquial / braquiorradial | 1 | 1 | — | — | 1 | — | — | — | 3 | 1 |
 | Tríceps · cabeça longa | 2 | 1 | 1 | — | 1 | — | — | — | 5 | — |
 | Tríceps · cabeça lateral | 1 | 1 | — | 1 | 4 | 2 | 2 | — | 11 | — |
-| Antebraço | 2 | 1 | 1 | — | — | — | — | — | 4 | 4 |
+| Antebraço | — | — | — | — | — | — | — | — | 0 | — |
 | Peito superior | 1 | — | 2 | 2 | 1 | — | — | — | 6 | — |
 | Peito médio | 1 | — | 2 | 2 | 1 | 3 | — | — | 9 | — |
 | Quadríceps | 2 | 3 | 1 | 4 | — | 2 | — | — | 12 | — |

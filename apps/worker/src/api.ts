@@ -1,7 +1,7 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { CAMPO_DO_PERFIL, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
-import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, musculoDoVolume, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
@@ -435,7 +435,7 @@ on("POST", "/api/sessions/:id/sets", async (req, env, p, u) => {
   // #112 cus_: só o desta conta, e o volume conta no músculo cadastrado nele (nunca no que o corpo mandar)
   const meu = ehIdPersonalizado(ex) ? await lerPersonalizado(env, u.id, ex) : null;
   if (ehIdPersonalizado(ex) && !meu) throw new HttpError(400, "exerciseId: exercício personalizado não existe nesta conta");
-  const muscle = musculoDoVolume(ex, EXERCISE_BY_ID[ex]?.m ?? meu?.musculo ?? oneOf(b.muscle, "muscle", MUSCLE_IDS));
+  const muscle = EXERCISE_BY_ID[ex]?.m ?? meu?.musculo ?? oneOf(b.muscle, "muscle", MUSCLE_IDS);
   // #106 série por tempo: `segundos` (1–3600) no lugar de `reps`, conforme a medida do exercício (core)
   const segundos = int(b.segundos, "segundos", SEGUNDOS_MIN, SEGUNDOS_MAX, false), reps = int(b.reps, "reps", 0, 100, false);
   const erro = erroSerie(ex, { reps, segundos });

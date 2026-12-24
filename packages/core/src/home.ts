@@ -153,7 +153,7 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
   for (const r of raw.sets) if (finite(r.n) && r.n > 0 && semanaIdx(semanas, r.date) >= 0 && (MUSCLE_IDS as string[]).includes(r.muscle) && !volume[r.muscle as MuscleId] && !extra[r.muscle as MuscleId]) { extra[r.muscle as MuscleId] = zeros(); extra2[r.muscle as MuscleId] = zeros(); }
   for (const r of raw.sets) {
     const i = semanaIdx(semanas, r.date);
-    if (i < 0 || !finite(r.n) || r.n <= 0 || !(MUSCLE_IDS as string[]).includes(r.muscle)) continue; // #677 antebraço fora do orçamento
+    if (i < 0 || !finite(r.n) || r.n <= 0) continue;
     if (volume[r.muscle as MuscleId]) volume[r.muscle as MuscleId]![i] += r.n;
     else if (extra[r.muscle as MuscleId]) extra[r.muscle as MuscleId]![i] += r.n;
     const antes = primeiroDia[i].get(r.muscle);

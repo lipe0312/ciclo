@@ -268,7 +268,7 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
   day_plan: { regra: obj({ date: dia, gym_id: gymRef, plan: json(plano), source: um(["core", "claude", "manual"]), created_at: ms }, { fora: ["input"], req: ["date", "plan", "source", "created_at"], nulos: ["gym_id"] }), chave: (l) => String(l.date) },
   session: { regra: obj({ id: idDe("s"), date: dia, gym_id: gymRef, plan: json(plano), started_at: ms, finished_at: nul(ms), closed_by: nul(um(["usuario", "auto"])), summary: nul(json(resumo)) },
     { fora: ["feedback"], req: ["id", "date", "plan", "started_at"], nulos: ["gym_id", "finished_at", "closed_by", "summary"] }), chave: (l) => String(l.id) },
-  set_log: { regra: obj({ session_id: idDe("s"), exercise_id: exId, muscle: um([...MUSCLE_IDS, "antebraco"]), set_no: int(1, 50), kg: nul(num(0, 1000)), reps: nul(int(0, 1000)), segundos: nul(int(1, 3600)), rir: nul(int(0, 10)), created_at: ms },
+  set_log: { regra: obj({ session_id: idDe("s"), exercise_id: exId, muscle: musc, set_no: int(1, 50), kg: nul(num(0, 1000)), reps: nul(int(0, 1000)), segundos: nul(int(1, 3600)), rir: nul(int(0, 10)), created_at: ms },
     { req: ["session_id", "exercise_id", "muscle", "set_no", "created_at"], nulos: ["kg", "reps", "segundos", "rir"] }), chave: (l) => `${l.session_id}|${l.exercise_id}|${l.set_no}` },
   exercise_skip: { regra: obj({ session_id: idDe("s"), exercise_id: exId, reason: um(["ocupado", "dor", "sem_tempo", "nao_quis", "outro"]), created_at: ms }, { req: ["session_id", "exercise_id", "reason", "created_at"] }),
     chave: (l) => `${l.session_id}|${l.exercise_id}` },

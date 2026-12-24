@@ -1,4 +1,4 @@
-// #677 Abdômen, oblíquos, antebraço, ênfase por cabeça e "o que muda": o catálogo cresce sem mexer na semana de ninguém.
+// #677 Abdômen, oblíquos, ênfase por cabeça e "o que muda": o catálogo cresce sem mexer na semana de ninguém.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -13,10 +13,7 @@ const ABDOMEN = [
   "Air_Bike", "Flat_Bench_Lying_Leg_Raise", "Knee_Hip_Raise_On_Parallel_Bars", "Sit-Up", "Jackknife_Sit-Up", "Cross-Body_Crunch",
   "Oblique_Crunches_-_On_The_Floor", "Decline_Crunch", "Russian_Twist", "Pallof_Press",
 ];
-const ANTEBRACO = [
-  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench", "Palms-Down_Wrist_Curl_Over_A_Bench", "Seated_Dumbbell_Palms-Up_Wrist_Curl", "Farmers_Walk",
-];
-const NOVOS = [...ABDOMEN, ...ANTEBRACO];
+const NOVOS = ABDOMEN;
 /** Todos os IDs que já existiam antes da #677 (Worker, MCP e D1 guardam estes). */
 const IDS_ANTIGOS = `
   Incline_Dumbbell_Press Leverage_Chest_Press Butterfly Cable_Crossover Dumbbell_Bench_Press Barbell_Bench_Press_-_Medium_Grip Pushups
@@ -49,9 +46,8 @@ test("nenhum ID antigo mudou ou sumiu", () => {
   for (const id of IDS_ANTIGOS) assert.ok(CATALOG_BY_ID[id], `sumiu: ${id}`);
 });
 
-test("≥ 15 de abdômen e oblíquos e ≥ 4 de antebraço, com músculos, repetições, dor e como fazer", () => {
+test("≥ 15 de abdômen e oblíquos, com músculos, repetições, dor e como fazer", () => {
   assert.ok(EXERCISES.filter((e) => e.m === "core").length >= 15);
-  assert.ok(EXERCISES.filter((e) => e.subMuscles?.[0] === "antebraco").length >= 4);
   for (const id of NOVOS) {
     const e = EXERCISE_BY_ID[id];
     assert.ok(e, id);
@@ -66,9 +62,9 @@ test("≥ 15 de abdômen e oblíquos e ≥ 4 de antebraço, com músculos, repet
 
 // ---------- a semana de quem já usa o app ----------
 const EQUIPAMENTOS = { academia: EQUIPMENT.map((e) => e.id), halteres: ["halteres", "banco"], semNada: [] as string[] };
-const PERFIS: { priorities: MuscleId[]; subPriorities: SubMuscleId[] }[] = [
-  { priorities: [], subPriorities: [] }, { priorities: ["biceps"], subPriorities: [] }, { priorities: ["biceps", "core"], subPriorities: [] },
-  { priorities: ["biceps"], subPriorities: ["antebraco"] }, { priorities: ["core"], subPriorities: ["obliquos"] },
+const PERFIS: { priorities: MuscleId[]; subPrioridades: SubMuscleId[] }[] = [
+  { priorities: [], subPrioridades: [] }, { priorities: ["biceps"], subPrioridades: [] }, { priorities: ["biceps", "core"], subPrioridades: [] },
+  { priorities: ["biceps"], subPrioridades: ["braquial"] }, { priorities: ["core"], subPrioridades: ["obliquos"] },
 ];
 
 function semanas() {
@@ -96,11 +92,10 @@ test("semana idêntica com e sem os exercícios novos: nada troca e o volume de 
   for (const k of Object.keys(com)) assert.deepEqual(com[k], sem[k], k);
   const itens = JSON.stringify(Object.values(com));
   assert.match(itens, /"muscle":"biceps"/);
-  for (const id of ANTEBRACO) assert.ok(!itens.includes(id), `${id} entrou na semana`);
 });
 
 test("quem ativa o flexor do quadril marca dor no quadril", () => {
-  for (const id of ["Sit-Up", "Jackknife_Sit-Up", "Russian_Twist", "Knee_Hip_Raise_On_Parallel_Bars"]) assert.ok(EXERCISE_BY_ID[id].joints.quadril, id);
+  for (const id of ["Air_Bike", "Sit-Up", "Jackknife_Sit-Up", "Russian_Twist", "Knee_Hip_Raise_On_Parallel_Bars"]) assert.ok(EXERCISE_BY_ID[id].joints.quadril, id);
 });
 
 // ---------- ênfase por cabeça ----------
@@ -118,7 +113,7 @@ test("ênfase por cabeça: só em bíceps e tríceps, com a cabeça certa; no tr
 
 // ---------- o que muda ----------
 test("\"o que muda\": uma frase em toda rosca, extensão de tríceps, supino, elevação lateral, remada e puxada", () => {
-  const nome = /^(Rosca|Supino|Remada|Puxada|Pulldown|Elevação lateral|Barra fixa|Tríceps)|\(serrote\)/;
+  const nome = /^(Rosca|Supino|Remada|Puxada|Pulldown|Elevação lateral|Barra fixa|Tríceps|Face pull)|\(serrote\)/;
   const familias = ["curl", "ext", "lateral", "row", "pull_v"];
   const alvo = EXERCISES.filter((e) => nome.test(e.nm) || familias.includes(e.fam ?? ""));
   assert.ok(alvo.length >= 60, `${alvo.length}`);

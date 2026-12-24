@@ -429,7 +429,7 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
     env.DB.prepare("SELECT id, date, type, minutes, intensity, distance_km FROM cardio_log WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY date, created_at").bind(from, to, uid),
   ]);
   const done: Partial<Record<MuscleId, number>> = {}, freq: Partial<Record<MuscleId, number>> = {};
-  for (const r of vol.results as { muscle: MuscleId; sets: number; freq: number }[]) if (MUSCLE_IDS.includes(r.muscle)) { done[r.muscle] = r.sets; freq[r.muscle] = r.freq; } // #677 antebraço fora
+  for (const r of vol.results as { muscle: MuscleId; sets: number; freq: number }[]) { done[r.muscle] = r.sets; freq[r.muscle] = r.freq; }
   const sessions = ses.results as { id: string; date: string; gym_id: string; started_at: number; finished_at: number | null; closed_by: string | null; name: string; groups: string }[];
   return {
     monday, dates, done, freq,
