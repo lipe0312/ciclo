@@ -159,7 +159,7 @@ class Cena:
             P = s.pose(u)
             if k % 2 == 0 or u in s.us:
                 v, prims = s.c.malha(P), s.implementos(P); inv, on = s.invasao(P, v, prims)
-                if not all(np.isfinite(x).all() for x in [v, *(p[n] for p in prims for n in "abcRh" if n in p)]): r["fora"].append("posicao invalida em u=%.2f" % u)
+                if not all(np.isfinite(x).all() for x in [v, *(p[n] for p in prims for n in "abcRhr" if n in p)]): r["fora"].append("posicao invalida em u=%.2f" % u)
                 for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e o tronco sao um so
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
                     for lado in [x < 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
