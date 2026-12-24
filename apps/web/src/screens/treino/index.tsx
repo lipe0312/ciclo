@@ -15,6 +15,7 @@ import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
 import { BotaoMenu, abrirCorrigir, openOpcoesDia } from "./abrir.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { carregarClipes } from "../../lib/clipe/index.tsx";
 import { SeloPersonalizado } from "./selo-personalizado.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
@@ -214,6 +215,7 @@ function CardDia({ it, idx, run, vai }: { it: C.PlanItem; idx: number; run: bool
 export default function Treino({ route }: { route: Route }) {
   const sub = route.parts[0];
   const tab = sub === "exercicios" || sub === "exercicio" ? "ex" : sub === "historico" || sub === "resumo" ? "hist" : sub === "cardio" ? "cardio" : "hoje";
+  useEffect(() => { void carregarClipes(); }, []); // #679 a lista já chega antes de alguém abrir um exercício
   if (sub === "ativo") return <ModoTreino idx={route.parts[1] != null && /^\d+$/.test(route.parts[1]) ? Number(route.parts[1]) : null} />;
   return <>
     {sub !== "exercicio" && <AbasTreino atual={tab} />}
