@@ -3,7 +3,7 @@
   "implemento": {"halteres": {"so": 1}, "banco": {"altura": 0.42, "y": [-0.72, 0.42]}},
   "montagem": {"apoio": "outro", "pes_meia_largura": 0.27},
   "angulos": {"tronco": 80, "toracica": 4},
-  "outro_lado": {"montagem": {"base": "ajoelhado", "joelho_altura": 0.42, "joelho_y": 0.12, "pes_meia_largura": 0.09, "maos": "chao", "mao_ponto": [0.17, -0.35, 0.433], "mao_giro": 0}, "angulos": {"quadril": 92, "tornozelo": -35, "polo": [[0.6, -0.6, 0.1], [0.6, -0.6, 0.1]], "escapula_retracao": -14}},
+  "outro_lado": {"montagem": {"base": "ajoelhado", "joelho_altura": 0.42, "joelho_y": 0.12, "pes_meia_largura": 0.09, "maos": "chao", "mao_ponto": [0.17, -0.35, 0.433], "mao_giro": 0}, "angulos": {"quadril": 92, "joelho": null, "tornozelo": -35, "polo": [[0.6, -0.6, 0.1], [0.6, -0.6, 0.1]], "escapula_retracao": -14}},
   "adaptacao": "A fonte pede tronco quase paralelo ao chão sem dar o grau; o clipe usa 80°.",
   "fontes": [
     {"titulo": "Dumbbell Row (Your PT)", "url": "https://your-pt.com/exercises/dumbbell-row/", "leitura": "página inteira, por resumo automático", "usado_para": "uma mão e um joelho no banco, cotovelo na direção do quadril, 1 s em cima, 2 s na descida, erros"}

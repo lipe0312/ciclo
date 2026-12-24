@@ -1,8 +1,9 @@
 {
   "implemento": {"colchonete": {}},
-  "montagem": {"base": "ponte", "assento_altura": 0, "pes_meia_largura": 0.12, "pes_giro": 6, "maos": "livre", "chao_z": -0.0125},
+  "montagem": {"base": "ponte", "assento_altura": 0, "pes_meia_largura": 0.12, "pes_giro": 6, "maos": "chao", "mao_ponto": [0.27, -0.1, 0], "mao_giro": 0, "chao_z": -0.0125},
   "quadros": [0, 1],
-  "angulos": {"tronco": [-90, -116], "lombar": [0, 4], "toracica": [0, 12], "pescoco": [4, 12], "joelho": [108, 96], "ombro_abducao": [24, 24], "ombro_plano": [0, -20], "ombro_rotacao": 0, "cotovelo": 6, "punho": 0, "pronacao": 90},
+  "encosta": [["mao", "colchonete", 5], ["ombro", "colchonete", 10], ["pe", "colchonete", 5]],
+  "angulos": {"tronco": [-90, -124], "lombar": 0, "toracica": [0, 6], "pescoco": [4, 16], "joelho": [108, 90], "polo": [[1, -0.3, 0], [1, -0.3, 0]]},
   "fases": [
     {"nome": "quadril no chão", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
     {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true},

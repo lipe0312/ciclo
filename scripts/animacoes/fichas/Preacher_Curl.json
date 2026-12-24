@@ -1,6 +1,5 @@
 {
   "molde": "rosca",
-  "cabeca": "curta",
   "implemento": {"halteres": null, "scott": {}, "barra": {"meia": 0.5, "w": 1, "anilhas": [[0.09, 0.03], [0.07, 0.02]]}, "banco": {"y": [-0.16, 0.32]}},
   "pegada": {"meia_largura": 0.15, "eixo": [-0.9, 0, -0.35], "pronacao": 0, "caminho": "angulos"},
   "montagem": {"base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.24, "pes_giro": 14, "tornozelo_frente": 0.3, "maos": "barra"},

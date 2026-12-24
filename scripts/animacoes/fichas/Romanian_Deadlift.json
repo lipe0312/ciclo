@@ -1,6 +1,6 @@
 {
   "molde": "terra",
-  "adaptacao": "A fonte não dá o ângulo do tronco; 80° à frente leva a barra abaixo do joelho, no alto da canela.",
+  "adaptacao": "A fonte não dá o ângulo do tronco; 78° à frente leva a barra abaixo do joelho, no alto da canela.",
   "fontes": [
     {"titulo": "Romanian Deadlift (Your PT)", "url": "https://your-pt.com/exercises/romanian-deadlift/", "leitura": "página inteira, por resumo automático", "usado_para": "joelho pouco dobrado e parado, quadril para trás, barra rente à perna até o meio da canela, coluna neutra, erros"},
     {"titulo": "Romanian deadlift, Physiopedia", "url": "https://www.physio-pedia.com/Romanian_deadlift", "leitura": "trecho no resultado de busca", "usado_para": "joelho a cerca de 15°"}

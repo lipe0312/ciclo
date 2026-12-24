@@ -2,6 +2,7 @@
   "implemento": {"maquina": {"assento": "costas", "braco": {"em": "canela", "lado": 1, "eixo": "joelho"}}},
   "montagem": {"base": "sentado", "assento_altura": 0.52, "pes_meia_largura": 0.11, "maos": "alca"},
   "quadros": [0, 1],
+  "encosta": [["quadril", "maquina", 5]],
   "angulos": {"quadril": 76, "joelho": [92, 4], "tornozelo": 5, "tronco": -14, "pescoco": 6},
   "fases": [
     {"nome": "joelho dobrado", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},

@@ -1,6 +1,5 @@
 {
   "molde": "rosca",
-  "cabeca": "longa",
   "implemento": {"banco": {"encosto": "costas"}},
   "montagem": {"base": "sentado", "assento_altura": 0.45, "pes_meia_largura": 0.11, "tornozelo_frente": 0.44},
   "angulos": {"ombro_abducao": [38, 38, 35], "ombro_plano": [-72, -72, -68], "ombro_rotacao": 0, "cotovelo": [7, 105, 130], "tronco": -35, "pescoco": 8, "joelho": null},

@@ -1,6 +1,6 @@
 {
   "molde": "deitado_de_lado",
-  "adaptacao": "A perna sobe 40°, abaixo do limite de 45° da fonte.",
+  "adaptacao": "A perna sobe 42°, abaixo do limite de 45° da fonte.",
   "fontes": [
     {"titulo": "Side Lying Hip Abduction (ACE)", "url": "https://www.acefitness.org/resources/everyone/exercise-library/38/side-lying-hip-abduction/", "leitura": "página inteira, por resumo automático", "usado_para": "corpo empilhado de lado, joelho reto, pé neutro, limite de 45°, erros"}
   ]

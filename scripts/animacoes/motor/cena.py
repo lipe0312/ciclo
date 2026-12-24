@@ -5,6 +5,13 @@ from boneco import *; from bases import BASES, perna_livre; from maos import MAO
 FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
 FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
+# corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
+PARTES = dict(mao=("wrist", "metacarpal", "finger"), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"))
+LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
+def dentro(p, v):
+    """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
+    if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); return np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
+    return np.max(np.abs((v - p["c"]) @ p["R"]) - p["h"], axis=1)
 def suave5(x): return x * x * x * (x * (x * 6 - 15) + 10)
 def junta(m, f):
     """um nivel so: objeto junta com objeto, o resto f troca"""
@@ -21,7 +28,7 @@ class Cena:
         s.f, s.c = ficha, corpo; s.m = ficha["montagem"]; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
         # angulo: uma lista tem um valor por quadro-chave; um numero sozinho vale em todos
         s.ang = {k: np.array(v if isinstance(v, list) else [v] * len(s.us), float) for k, v in ficha["angulos"].items() if v is not None}
-        pegada = s.pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = None; s.cache = {}; s.outro = None; s.guia = s
+        pegada = s.pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); b = (ficha["implemento"].get("maquina") or {}).get("braco", {}); s.giro = np.array(b["eixo"], float) if b.get("em") == "mao" else None; corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = None; s.cache = {}; s.outro = None; s.guia = s
         if dona: return
         if "outro_lado" in ficha: s.outro = Cena(junta({k: v for k, v in ficha.items() if k != "outro_lado"}, ficha["outro_lado"]), corpo, s); s.guia = s.outro.guia = s.outro if s.m.get("apoio") == "outro" else s
         s.prepara()
@@ -55,19 +62,26 @@ class Cena:
     # ---------- pose completa ----------
     def ik_mao(s, T, S, G, q):
         c = s.c; eixo = q["eixo"] if "eixo" in q else s.pegada.get("eixo")  # nos angulos, muda ao longo do movimento
-        if s.m["maos"] == "neutro": return c.braco_ik(S, G, nrm(-Z - .15 * FR if eixo is None else eixo), polo(q, T), q["punho"])
-        b = c.braco_fk(T, S, dict(q, pronacao=180)); return c.braco_ik(S, G, X if eixo is None else eixo, b["E"] - (S + G) / 2, q["punho"])
+        if eixo is None: eixo = nrm(-Z - .15 * FR) if s.m["maos"] == "neutro" else X
+        if s.giro is not None and s.cache.get("G0") is not None: a, b = ((p - s.giro)[1:] for p in (s.cache["G0"], G)); eixo = rot(X, np.degrees(np.arctan2(b[1], b[0]) - np.arctan2(a[1], a[0]))) @ eixo  # o pegador gira junto com a alavanca
+        if s.m["maos"] == "neutro": return c.braco_ik(S, G, nrm(eixo), polo(q, T), q["punho"])
+        b = c.braco_fk(T, S, dict(q, pronacao=180)); return c.braco_ik(S, G, eixo, b["E"] - (S + G) / 2, q["punho"])
     def ponto_mao(s, u):
-        """centro do pegador em u. A largura da pegada e fixa; a distancia ate o ombro e buscada para o cotovelo sair igual
-        ao da ficha; a direcao vem dos angulos do ombro. Pendurado: conta a partir da bacia. pegada.altura: pegador que rola no chao, nessa altura."""
-        q = s.q(u); raiz = s.raiz(u) if s.guia.m["base"] != "pendurado" else np.zeros(3); _, _, T, S, _ = s.c.tronco(q, raiz); b = s.c.braco_fk(T, S, dict(q, pronacao=s.pegada.get("pronacao", 180 if s.m["maos"] == "barra" else 90))); G = b["W"] + fr(b["dh"], b["nh"]) @ s.c.garra; r = nrm((G - S) * [0, 1, 1]); lo, hi = .05, .75; h = s.pegada.get("altura")
-        ponto = (lambda d: np.array([s.meia, *(S + r * d)[1:]])) if h is None else lambda d: np.array([s.meia, S[1] - d, h])
+        """centro do pegador em u. A largura da pegada vem da ficha (nos angulos, muda ao longo do movimento); a distancia ate o ombro e buscada para o cotovelo sair igual
+        ao da ficha; a direcao vem dos angulos do ombro. Pendurado: conta a partir da bacia. pegada.altura: pegador que rola no chao, nessa altura.
+        Preso numa alavanca (maquina): o ponto do arco dela que fica a essa distancia do ombro."""
+        if s.giro is not None and "G0" not in s.cache: s.cache["G0"] = None; s.cache["G0"] = s.ponto_mao(0)
+        q = s.q(u); raiz = s.raiz(u) if s.guia.m["base"] != "pendurado" else np.zeros(3); _, _, T, S, _ = s.c.tronco(q, raiz); b = s.c.braco_fk(T, S, dict(q, pronacao=s.pegada.get("pronacao", 180 if s.m["maos"] == "barra" else 90))); G = b["W"] + fr(b["dh"], b["nh"]) @ s.c.garra; r = nrm((G - S) * [0, 1, 1]); lo, hi = .05, .75; h = s.pegada.get("altura"); meia = q.get("meia_largura", s.meia); G0 = s.cache.get("G0")
+        ponto = (lambda d: np.array([meia, *(S + r * d)[1:]])) if h is None else lambda d: np.array([meia, S[1] - d, h])
+        if G0 is not None:
+            v = (s.giro - S) * [0, 1, 1]; D = np.linalg.norm(v); v = v / D; w = np.cross(X, v); w = w if w @ r > 0 else -w; R2 = ((G0 - s.giro)[1:] ** 2).sum()
+            def ponto(d): a = (d * d - R2 + D * D) / (2 * D); p = S + v * a + w * np.sqrt(max(d * d - a * a, 0)); return np.array([meia, p[1], p[2]])
         for _ in range(36):  # mais longe = cotovelo mais estendido
             md = (lo + hi) / 2; g = ponto(md); e = s.ik_mao(T, S, g, q); lo, hi = (md, hi) if ang(e["d"], e["d2"]) > q["cotovelo"] else (lo, md)
         return ponto(lo)
     def alvo_mao(s, u):
-        """caminho reto entre os quadros-chave; com pegada.caminho = "angulos", segue os angulos o tempo todo"""
-        if s.pegada.get("caminho") == "angulos": return s.ponto_mao(u)
+        """caminho reto entre os quadros-chave; com pegada.caminho = "angulos" ou preso numa alavanca, segue os angulos o tempo todo"""
+        if s.giro is not None or s.pegada.get("caminho") == "angulos": return s.ponto_mao(u)
         if "G" not in s.cache: s.cache["G"] = [s.ponto_mao(k) for k in s.us]
         Gs = s.cache["G"]; i = int(np.clip(np.searchsorted(s.us, u) - 1, 0, len(Gs) - 2)); t = (u - s.us[i]) / (s.us[i+1] - s.us[i]); return Gs[i] + (Gs[i+1] - Gs[i]) * t
     def meia_pose(s, u, raiz):
@@ -81,8 +95,8 @@ class Cena:
             D = P["D"] = s.outro.meia_pose(u, P["raiz"]); P["erro"] = max(P["erro"], D["erro"])
             for k, nome in enumerate(s.c.ossos):
                 if nome.endswith(".R"): j = s.c.i[nome[:-2] + ".L"]; P["R"][k] = M @ D["R"][j] @ M; P["H"][k] = M @ D["H"][j]
-        if "rola" in s.m:  # deitado de lado: gira o corpo pronto em torno do comprimento
-            G = rot(Y, s.m["rola"]); P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + Z * s.sobe
+        if "rola" in s.m:  # deitado de lado: gira o corpo pronto em torno do comprimento; inclina levanta o ombro, para o quadril tambem encostar
+            G = rot(X, s.m.get("inclina", 0)) @ rot(Y, s.m["rola"]); P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + Z * s.sobe
         return P
     def zera(s):
         for x in (s, s.outro):
@@ -108,32 +122,43 @@ class Cena:
     # ---------- conferencia ----------
     def invasao(s, P, v, prims):
         """maior profundidade (m) de cada implemento dentro do corpo; mao que segura nao conta no pegador"""
-        c = s.c; mao = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("wrist", "metacarpal", "finger"))]].sum(1) > .25; mx = (0., None)
+        mao = s.parte("mao", .25); mx = (0., None)
         for p in prims:
             if p["mat"] == "cabo" or p.get("solto"): continue
-            if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); sd = np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
-            else: sd = np.max(np.abs((v - p["c"]) @ p["R"]) - p["h"], axis=1)
+            sd = dentro(p, v)
             if p.get("mao"): sd = np.where(mao, 1, sd)
             f = float(-sd.min()) - (.022 if p.get("apoio") else 0)
             if f > mx[0]: mx = (f, "%s/%s" % (p["t"], p["mat"]))
         return mx
+    def parte(s, nome, corte=.5): return s.c.w[:, [k for k, o in enumerate(s.c.ossos) if o.startswith(PARTES[nome])]].sum(1) > corte
+    def pelo_apoio(s, k):
+        """a junta k sai do apoio (a outra perna segura a bacia, ou a mao esta apoiada), e nao do angulo da ficha"""
+        if k == "cotovelo": return s.m["maos"] not in ("livre", "barra", "neutro") and s.m["base"] != "prancha"
+        return s.guia is not s and "quadril" not in s.ang
     def confere(s):
-        """olha os mesmos quadros que viram video, mais os quadros-chave: angulos e contato em todos; invasao, que e lenta, em um a cada dois"""
-        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, erro_contato_mm=0); equil = 0; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
+        """olha os mesmos quadros que viram video, mais os quadros-chave: angulos e contato em todos; o que usa a malha, que e lenta, em um a cada dois.
+        Reprova: junta fora da faixa ou longe da ficha, implemento dentro do corpo, mao ou pe fora do lugar, corpo longe do apoio ("encosta": [[parte, implemento, mm]]) e alavanca que estica."""
+        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, pelo_apoio=[], longe_mm={}, estica_mm=0, erro_contato_mm=0); equil = 0; tam = {}; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
         for k, u in enumerate(us):
             P = s.pose(u)
             if k % 2 == 0 or u in s.us:
-                inv, on = s.invasao(P, s.c.malha(P), s.implementos(P))
+                v, prims = s.c.malha(P), s.implementos(P); inv, on = s.invasao(P, v, prims)
+                for parte, nome, _ in s.f.get("encosta", []):
+                    sel = v[s.parte(parte)]; k = "%s/%s" % (parte, nome); r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]))), 1))
+                for k, p in enumerate(prims):
+                    if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
             r["erro_contato_mm"] = max(r["erro_contato_mm"], round(P["erro"] * 1000, 2))
             lados = [(s, P)] + [(s.outro, P["D"])] * bool(s.outro)
             for k, x in (y for _, p in lados for y in p["med"].items()): a = r["faixas"].setdefault(k, [x, x]); a[0], a[1] = min(a[0], x), max(a[1], x)
             for k in ("cotovelo", "joelho", "tornozelo"):
                 for x, p in lados:
-                    if k in p["q"] and u in x.us: r["desvio_ficha"][k] = max(r["desvio_ficha"].get(k, 0), round(abs(p["q"][k] - p["med"][k]), 1))
+                    if k in p["q"] and x.pelo_apoio(k): r["pelo_apoio"] = sorted({*r["pelo_apoio"], k})
+                    elif k in p["q"] and u in x.us: r["desvio_ficha"][k] = max(r["desvio_ficha"].get(k, 0), round(abs(p["q"][k] - (p["q"].get("calcanhar", 0) if k == "tornozelo" else 0) - p["med"][k]), 1))  # com calcanhar, o tornozelo da ficha e a inclinacao da canela
             if s.m["maos"] == "barra_costas": equil = max(equil, abs(P["barra"][1] - (P["A"][1] - .06)))
         r["faixas"] = {k: [round(a, 1), round(b, 1)] for k, (a, b) in r["faixas"].items()}
         for k, (a, b) in dict(FAIXA, **({"punho": (-95, 80)} if "chao" in [x.m["maos"] for x, _ in lados] else {})).items():
             if k in r["faixas"] and (r["faixas"][k][0] < a - .5 or r["faixas"][k][1] > b + .5): r["fora"].append(k)
         if equil: r["barra_fora_do_meio_do_pe_mm"] = round(equil * 1000, 1)
-        r["ok"] = not r["fora"] and r["invasao_mm"] <= 12 and r["erro_contato_mm"] <= 5; return r
+        r["estica_mm"] = round(1000 * max((b - a for a, b in tam.values()), default=0), 1)
+        r["ok"] = not r["fora"] and r["invasao_mm"] <= 12 and r["erro_contato_mm"] <= 5 and max(r["desvio_ficha"].values(), default=0) <= LIMITE_GRAUS and r["estica_mm"] <= LIMITE_ALAVANCA * 1000 and all(r["longe_mm"]["%s/%s" % (a, b)] <= mm for a, b, mm in s.f.get("encosta", [])); return r

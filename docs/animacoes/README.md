@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa, implemento dentro do corpo (mais de 12 mm) ou mão fora do lugar (mais de 5 mm).
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):
@@ -42,6 +42,8 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
+- `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
@@ -82,7 +84,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `banco` | reto ou com encosto nas costas ou no peito; o ângulo vem do tronco | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
-| `maquina` | assento e um braço que empurra canela, joelho, coxa ou mão | 16 |
+| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão; a mão anda no arco dele | 16 |
 | `degrau` | altura e lugar | 7 |
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
 | `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
@@ -114,7 +116,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 "outro_lado": { "angulos": { "ombro_abducao": 12 } }
 ```
 
-**Cabeça do músculo.** `"cabeca": "longa"` pinta a cabeça em vermelho forte e o resto do músculo claro. Bíceps: `longa`, `curta`. Tríceps: `longa`, `lateral`, `medial`. Antebraço: `frente`, `tras`.
+**Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
 **Ainda sem peça (11):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up`, `Wall_Push-Up` e `Pike_Push-Up`.
 

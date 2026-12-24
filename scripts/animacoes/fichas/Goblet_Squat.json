@@ -2,8 +2,8 @@
   "molde": "agachamento",
   "implemento": {"barra": null, "halteres": {"centro": 1}},
   "pegada": {"meia_largura": 0.045, "eixo": [0, -0.45, -1], "caminho": "angulos"},
-  "montagem": {"maos": "neutro"},
-  "angulos": {"joelho": [8, 62, 108], "tornozelo": [4, 18, 26], "tronco": [4, 17, 24], "punho": 0, "ombro_abducao": 17, "ombro_plano": 70, "ombro_rotacao": 0, "cotovelo": 128, "polo": [[0.45, -0.1, -1], [0.45, -0.1, -1], [0.45, -0.1, -1]]},
+  "montagem": {"maos": "neutro", "pes_meia_largura": 0.22, "pes_giro": 32},
+  "angulos": {"joelho": [8, 66, 126], "tornozelo": [4, 20, 33], "tronco": [4, 20, 33], "punho": 0, "ombro_abducao": [-22, -5, 28], "ombro_plano": 90, "ombro_rotacao": 0, "cotovelo": [138, 142, 137], "polo": [[0.2, 0.1, -1], [0.1, 0.15, -1], [0, 0.2, -1]]},
   "adaptacao": "A fonte não dá ângulos; a descida vai até a coxa paralela ao chão.",
   "fontes": [
     {"titulo": "Goblet Squat (Your PT)", "url": "https://your-pt.com/exercises/goblet-squat/", "leitura": "página inteira, por resumo automático", "usado_para": "halter em pé junto ao peito, cotovelos para baixo, tronco em pé, erros"}

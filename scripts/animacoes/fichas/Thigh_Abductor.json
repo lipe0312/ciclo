@@ -1,9 +1,10 @@
 {
   "molde": "cadeira",
-  "implemento": {"maquina": {"assento": "costas", "braco": {"em": "joelho", "lado": 1, "eixo": [0.24, -0.22, 0.4]}}},
-  "angulos": {"quadril_abducao": [2, 36], "joelho": 88},
-  "camera": {"azimute": 62, "elevacao": 12},
-  "adaptacao": "A fonte não dá a amplitude; o clipe abre 36° por perna.",
+  "implemento": {"maquina": {"assento": "reto", "braco": {"em": "joelho", "lado": 1, "eixo": [0.108, -0.047, 0.4]}}},
+  "montagem": {"maos": "livre"},
+  "angulos": {"tronco": 14, "quadril": 104, "quadril_abducao": [2, 36], "joelho": 88, "ombro_abducao": 40, "ombro_plano": 80, "ombro_rotacao": 25, "cotovelo": 80, "punho": 0},
+  "camera": {"azimute": 138, "elevacao": 18},
+  "adaptacao": "A fonte não dá a amplitude; o clipe abre 36° por perna. O tronco fica 14° à frente, sem encosto, como o catálogo pede para focar o glúteo.",
   "fontes": [
     {"titulo": "Hip Abduction Machine (Your PT)", "url": "https://your-pt.com/exercises/hip-abduction-machine/", "leitura": "página inteira, por resumo automático", "usado_para": "almofada por fora da coxa e não no joelho, costas apoiadas, 2 s na volta, erros"}
   ]
