@@ -1,0 +1,31 @@
+{
+  "molde": "elevacao",
+  "nome": "Elevação lateral com halteres",
+  "porcao_principal": "ombro_lat",
+  "porcoes_secundarias": [
+    "ombro_ant",
+    "trapezio"
+  ],
+  "implemento": {"detalhe": "um halter em cada mão"},
+  "pegada": {"tipo": "neutra", "detalhe": "palma virada para o corpo embaixo e para o chão em cima"},
+  "posicao_inicial": "Em pé, pés na largura do quadril, joelhos destravados, halteres ao lado das coxas, peito aberto.",
+  "quadros_descricao": {"embaixo": "Braços ao lado do corpo, sem encostar o halter na coxa.", "em cima": "Braços na altura dos ombros, um pouco à frente do corpo."},
+  "tempo_recomendado": "subida controlada, descida em 2 a 3 s",
+  "como_fazer": [
+    "Em pé, halteres ao lado do corpo, cotovelos levemente dobrados.",
+    "Abra os braços até a altura dos ombros, um pouco à frente do corpo.",
+    "Desça devagar, sem deixar o peso cair."
+  ],
+  "erros_comuns": [
+    "Balançar o tronco para subir o peso.",
+    "Dobrar demais os cotovelos.",
+    "Soltar o peso na descida.",
+    "Encolher os ombros na direção das orelhas."
+  ],
+  "adaptacao": "O estudo usou o plano frontal com o cotovelo estendido e relatou desconforto em parte das pessoas; o clipe usa 12 a 20° à frente e cotovelo a 12°, como os guias.",
+  "fontes": [
+    {"titulo": "Dumbbell versus cable lateral raises for lateral deltoid hypertrophy: an experimental study", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12277279/", "leitura": "texto completo (via API aberta do Europe PMC)", "usado_para": "amplitude: do braço ao lado do corpo até 90° de abdução"},
+    {"titulo": "Lateral Raise: Technique, Variations and Common Mistakes (Nordic Performance Training)", "url": "https://www.nordicperformancetraining.com/blog/lateral-raise", "leitura": "texto completo", "usado_para": "cotovelo com 5 a 10° de flexão, plano até 30° à frente, descida em 2 a 3 s, erros"},
+    {"titulo": "Lateral Raises: Form, Muscles Worked and How to Progress", "url": "https://myfitnesscoach.fit/blogs/workout/lateral-raises", "leitura": "trecho no resultado de busca", "usado_para": "plano 15 a 30° à frente e limite na altura do ombro"}
+  ]
+}

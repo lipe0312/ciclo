@@ -1,0 +1,31 @@
+{
+  "molde": "remada",
+  "nome": "Remada baixa sentada",
+  "porcao_principal": "costas_meio",
+  "porcoes_secundarias": [
+    "dorsal",
+    "biceps",
+    "ombro_post"
+  ],
+  "implemento": {"detalhe": "polia baixa com triângulo, banco e apoio de pés"},
+  "pegada": {"tipo": "neutra", "detalhe": "triângulo, palmas uma de frente para a outra"},
+  "posicao_inicial": "Sentado, joelhos levemente dobrados, coluna neutra, braços estendidos para a frente.",
+  "quadros_descricao": {"à frente": "Braços estendidos, escápulas soltas, coluna neutra.", "na barriga": "Triângulo na altura das últimas costelas, escápulas juntas, cotovelos para trás."},
+  "tempo_recomendado": "aperto de 1 s com as escápulas juntas e volta controlada",
+  "como_fazer": [
+    "Sente com os joelhos levemente dobrados e a coluna neutra.",
+    "Puxe o triângulo até a barriga, juntando as escápulas.",
+    "Volte devagar, sem arredondar as costas."
+  ],
+  "erros_comuns": [
+    "Jogar o tronco para trás.",
+    "Encolher os ombros.",
+    "Arredondar as costas na volta."
+  ],
+  "adaptacao": "O tronco varia 9° (de +5 a -4), dentro do limite de 10° da terceira fonte. Nenhuma fonte deu o ângulo do joelho; 24° representa 'levemente dobrado'.",
+  "fontes": [
+    {"titulo": "Seated Cable Row: Form & Scapular Mechanics (Your PT)", "url": "https://your-pt.com/exercises/seated-row/", "leitura": "texto completo", "usado_para": "tronco quase fixo, joelhos levemente dobrados, pegador até as últimas costelas, escápula, erros"},
+    {"titulo": "How to Do Seated Cable Rows: A Complete Form Guide (RepStack)", "url": "https://rep-stack.com/blog/how-to-do-seated-cable-rows/", "leitura": "texto completo", "usado_para": "tronco quase vertical, cotovelos junto às costelas com o triângulo, volta lenta, erros"},
+    {"titulo": "Seated Cable Row: Proper Form, Muscles Worked, Variations (Bodybuilding Wizard)", "url": "https://bodybuilding-wizard.com/seated-cable-row-exercise/", "leitura": "trecho no resultado de busca", "usado_para": "limite de 10° de movimento do tronco"}
+  ]
+}

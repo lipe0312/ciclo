@@ -1,0 +1,14 @@
+{
+  "implemento": {"tipo": "leg_press"},
+  "montagem": {"base": "leg_press", "trilho": 45, "pes_meia_largura": 0.17, "pes_giro": 8, "maos": "alca", "pes_altura": 0.11, "placa_inclina": 8},
+  "quadros": [0, 1],
+  "angulos": {"joelho": [14, 95], "tronco": -66, "lombar": 2, "pescoco": 14},
+  "fases": [
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false},
+    {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.6, "esforco": false},
+    {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 0.15, "esforco": true},
+    {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.25, "esforco": true},
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false}
+  ],
+  "camera": {"azimute": 62, "elevacao": 10}
+}

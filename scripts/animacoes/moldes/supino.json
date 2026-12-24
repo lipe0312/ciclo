@@ -1,0 +1,15 @@
+{
+  "implemento": {"tipo": "barra_banco"},
+  "pegada": {"meia_largura": 0.32, "fundo_na_palma": 0.7},
+  "montagem": {"base": "supino", "pes_meia_largura": 0.27, "pes_giro": 14, "maos": "barra", "assento_altura": 0.43},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [84, 62], "ombro_plano": [78, -46], "ombro_rotacao": [0, -4], "cotovelo": [9, 137], "punho": -14, "tronco": -83, "lombar": -8, "toracica": -5, "pescoco": 19, "escapula_retracao": [9, 11]},
+  "fases": [
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.5, "esforco": false},
+    {"nome": "pausa no peito", "de": 1, "ate": 1, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.2, "esforco": true},
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false}
+  ],
+  "camera": {"azimute": 46, "elevacao": 18}
+}

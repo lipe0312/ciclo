@@ -1,0 +1,15 @@
+{
+  "implemento": {"tipo": "barra_costas"},
+  "pegada": {"meia_largura": 0.4},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.19, "pes_giro": 18, "maos": "barra_costas"},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"joelho": [8, 66, 114], "tornozelo": [4, 19, 27], "tronco": [8, 30, 41], "lombar": [-4, -5, -4], "pescoco": [0, -10, -16], "punho": -18, "quadril_recuo": [-0.05, -0.045, 0]},
+  "fases": [
+    {"nome": "pausa em pé", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.5, "esforco": false},
+    {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 0.15, "esforco": true},
+    {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.3, "esforco": true},
+    {"nome": "pausa em pé", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false}
+  ],
+  "camera": {"azimute": 48, "elevacao": 9}
+}

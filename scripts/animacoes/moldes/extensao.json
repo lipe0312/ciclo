@@ -1,0 +1,15 @@
+{
+  "implemento": {"tipo": "polia_alta"},
+  "pegada": {"meia_largura": 0.165},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.12, "pes_giro": 8, "maos": "barra"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": 19, "ombro_plano": 62, "ombro_rotacao": 4, "cotovelo": [97, 4], "punho": 0, "joelho": 10, "quadril_recuo": 0.03, "tronco": 11, "escapula_elevacao": -2},
+  "fases": [
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false},
+    {"nome": "descida da barra", "de": 0, "ate": 1, "segundos": 1.05, "esforco": true},
+    {"nome": "aperto embaixo", "de": 1, "ate": 1, "segundos": 0.4, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
+    {"nome": "pausa em cima", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 112, "elevacao": 8}
+}

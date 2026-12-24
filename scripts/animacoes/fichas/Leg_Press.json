@@ -1,0 +1,30 @@
+{
+  "molde": "leg_press",
+  "nome": "Leg press 45°",
+  "porcao_principal": "quad",
+  "porcoes_secundarias": [
+    "gluteo",
+    "isquio"
+  ],
+  "implemento": {"detalhe": "plataforma em trilho a 45° e encosto reclinado"},
+  "pegada": {"tipo": "apoio", "detalhe": "mãos nas alças ao lado do quadril"},
+  "posicao_inicial": "Costas e quadril apoiados, pés no meio da plataforma na largura dos ombros, pernas quase estendidas.",
+  "quadros_descricao": {"em cima": "Pernas quase estendidas, joelhos sem travar.", "embaixo": "Joelhos a cerca de 95°, quadril colado no banco."},
+  "tempo_recomendado": "descida em 2 a 3 s",
+  "como_fazer": [
+    "Costas e quadril colados no encosto, pés no meio da plataforma.",
+    "Desça até os joelhos dobrarem cerca de 90°.",
+    "Empurre com o pé inteiro, sem travar os joelhos."
+  ],
+  "erros_comuns": [
+    "Tirar o quadril do banco.",
+    "Travar os joelhos em cima.",
+    "Empurrar com a ponta dos pés.",
+    "Deixar os joelhos caírem para dentro."
+  ],
+  "adaptacao": "Nenhuma fonte lida deu o ângulo do quadril; ele resulta da inclinação do encosto.",
+  "fontes": [
+    {"titulo": "45-Degree Leg Press: Correct Form, Foot Placement and Mistakes (DAWT)", "url": "https://www.dawtmilano.com/en/exercises/45-degree-leg-press/", "leitura": "texto completo", "usado_para": "90 a 100° de joelho, pés no meio na largura dos ombros, descida em 2 a 3 s, erros"},
+    {"titulo": "45 Degree Leg Press: Form, Sled Weight & Depth (Gravitus)", "url": "https://gravitus.com/guides/exercises/leg-press/", "leitura": "texto completo", "usado_para": "passar de 90° sem o quadril sair do banco, joelho na linha do pé, descida em 2 s"}
+  ]
+}

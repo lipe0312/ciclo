@@ -1,0 +1,14 @@
+{
+  "implemento": {"tipo": "maquina_panturrilha"},
+  "montagem": {"base": "panturrilha", "bloco_altura": 0.13, "pes_meia_largura": 0.1, "maos": "alca_ombro"},
+  "quadros": [0, 1],
+  "angulos": {"tornozelo": [17, -29], "joelho": 4, "tronco": 1},
+  "fases": [
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.35, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.5, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.4, "esforco": false},
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 142, "elevacao": 6}
+}
