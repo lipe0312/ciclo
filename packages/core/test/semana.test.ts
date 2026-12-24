@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EQUIPMENT, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, weeklyTargets, weekDates,
+  EQUIPMENT, EXERCISE_BY_ID, MUSCLES, MUSCULOS_DO_PLANO, weeklyTargets, weekDates,
   planWeek, weekView, replanAfterMiss, extraSession, compensatoryOffer, applyDayAction, diffWeeks, trainingDows,
   adjustVolume, volumeDelta, deloadCheck, weekProgression, holdWeeks, perfByMuscle, BONUS_MAX,
 } from "../src/index.ts";
@@ -12,8 +12,8 @@ const ALL = EQUIPMENT.map((e) => e.id);
 const PRIOS: MuscleId[] = ["ombro", "biceps", "triceps"];
 const MON = "2026-11-09";
 const D = weekDates(MON); // seg..dom
-const SUP = MUSCLE_IDS.filter((m) => MUSCLES[m].group === "sup");
-const INF = MUSCLE_IDS.filter((m) => MUSCLES[m].group === "inf");
+const SUP = MUSCULOS_DO_PLANO.filter((m) => MUSCLES[m].group === "sup");
+const INF = MUSCULOS_DO_PLANO.filter((m) => MUSCLES[m].group === "inf");
 const T = weeklyTargets(1, PRIOS);
 const prof = (o: Partial<WeekProfile> = {}): WeekProfile => ({
   daysUsual: ["seg", "ter", "qui", "sex"], daysTarget: 4, minutes: 60, priorities: PRIOS, dayGym: {}, gyms: [{ id: "a1", equipment: ALL }], ...o,
@@ -49,8 +49,8 @@ test("segunda de manhã: 4 dias habituais planejados inteiros, alternando superi
     for (const it of p.items) assert.equal(it.nm, EXERCISE_BY_ID[it.exerciseId].nm, "nome hidratado do catálogo");
   }
   assert.deepEqual(v.days.map((d) => d.status), ["hoje", "planejado", "folga", "planejado", "planejado", "folga", "folga"]);
-  for (const m of MUSCLE_IDS) assert.ok((v.projected.freq[m] ?? 0) >= 2, `${m} 2×`);
-  for (const m of MUSCLE_IDS) assert.ok((v.projected.done[m] ?? 0) <= T[m] + 2, `${m} não estoura o orçamento: ${v.projected.done[m]} > ${T[m]}`);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((v.projected.freq[m] ?? 0) >= 2, `${m} 2×`);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((v.projected.done[m] ?? 0) <= T[m] + 2, `${m} não estoura o orçamento: ${v.projected.done[m]} > ${T[m]}`);
   assert.ok(v.closePct >= 60, `fecha em ${v.closePct}% (60 min/dia limita)`);
   assert.equal(v.offer, null);
 });
@@ -62,11 +62,11 @@ test("semana de 3 dias: corpo inteiro A/B/C (#90) → prioridades 2× e, com tem
   assert.deepEqual([0, 2, 4].map((k) => day(w, k).plan!.name.split(" · ")[0]), ["Corpo inteiro A", "Corpo inteiro B", "Corpo inteiro C"]);
   // o que não coube nos 60 min fica escrito; toda prioridade pega 2×
   const fora = new Set([0, 2, 4].flatMap((k) => day(w, k).plan!.dropped));
-  for (const m of MUSCLE_IDS) if (!fora.has(m)) assert.ok((v.projected.freq[m] ?? 0) >= 2, m);
+  for (const m of MUSCULOS_DO_PLANO) if (!fora.has(m)) assert.ok((v.projected.freq[m] ?? 0) >= 2, m);
   for (const m of PRIOS) assert.ok((v.projected.freq[m] ?? 0) >= 2, m);
   const longo = inp({ profile: prof({ daysUsual: ["seg", "qua", "sex"], daysTarget: 3, minutes: 90 }) });
   const v90 = weekView(longo, planWeek(longo));
-  for (const m of MUSCLE_IDS) assert.ok((v90.projected.freq[m] ?? 0) >= 2, `${m} com 90 min`);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((v90.projected.freq[m] ?? 0) >= 2, `${m} com 90 min`);
 });
 
 test("semana de 5 dias: nunca o mesmo grupo em dias seguidos (48 h)", () => {
@@ -75,7 +75,7 @@ test("semana de 5 dias: nunca o mesmo grupo em dias seguidos (48 h)", () => {
   const g = [0, 1, 2, 3, 4].map((k) => groupsOf(day(w, k).plan).join());
   for (let k = 1; k < 5; k++) assert.notEqual(g[k], g[k - 1], `${g}`);
   for (const d of w.days) assert.deepEqual(d.warn, []);
-  for (const m of MUSCLE_IDS) assert.ok((weekView(i, w).projected.freq[m] ?? 0) >= 2, m);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((weekView(i, w).projected.freq[m] ?? 0) >= 2, m);
 });
 
 test("meta maior que os dias habituais: completa com o dia mais afastado", () => {
@@ -123,7 +123,7 @@ test("treino extra no sábado: respeita 48 h (nada de superior depois de sexta s
   assert.ok(x.items.length > 0);
   assert.match(x.name, /^Extra/);
   for (const it of x.items) assert.equal(MUSCLES[it.muscle].group, "inf", `${it.muscle} treinou ontem`);
-  for (const m of MUSCLE_IDS) {
+  for (const m of MUSCULOS_DO_PLANO) {
     const done = Object.values(sets).reduce((a, s) => a + (s[m] ?? 0), 0);
     assert.ok(done + (x.perMuscle[m] ?? 0) <= Math.max(done, T[m]), `${m}: ${done} + ${x.perMuscle[m]} > ${T[m]}`);
   }
@@ -145,9 +145,9 @@ test("treino extra no meio da semana bloqueia o músculo de amanhã e o resto se
 });
 
 test("semana fechada → extra vira bônus curto só de prioridades (máx. +4 por músculo)", () => {
-  const sets: Record<string, Sets> = { [D[0]]: Object.fromEntries(MUSCLE_IDS.map((m) => [m, T[m]])) as Sets };
+  const sets: Record<string, Sets> = { [D[0]]: Object.fromEntries(MUSCULOS_DO_PLANO.map((m) => [m, T[m]])) as Sets };
   const x = extraSession({
-    targets: T, done: sets[D[0]], freq: Object.fromEntries(MUSCLE_IDS.map((m) => [m, 2])), priorities: PRIOS, minutes: 60,
+    targets: T, done: sets[D[0]], freq: Object.fromEntries(MUSCULOS_DO_PLANO.map((m) => [m, 2])), priorities: PRIOS, minutes: 60,
     equipment: ALL, blocked: [],
   });
   assert.match(x.name, /bônus/);
@@ -291,8 +291,8 @@ test("semana planejada usa os alvos ajustados (deload planeja menos séries)", (
   const full = weekView(i, planWeek(i)).projected.done;
   const p = weekProgression({ base: T, prevWeeks: [{}, {}, {}, {}], checkinsByWeek: [], pump: {}, freq: {}, e1rm: [] });
   const dl = weekView({ ...i, targets: p.targets }, planWeek({ ...i, targets: p.targets })).projected.done;
-  assert.ok(MUSCLE_IDS.reduce((a, m) => a + (dl[m] ?? 0), 0) < MUSCLE_IDS.reduce((a, m) => a + (full[m] ?? 0), 0));
-  assert.equal(SUP.length + INF.length, MUSCLE_IDS.length);
+  assert.ok(MUSCULOS_DO_PLANO.reduce((a, m) => a + (dl[m] ?? 0), 0) < MUSCULOS_DO_PLANO.reduce((a, m) => a + (full[m] ?? 0), 0));
+  assert.equal(SUP.length + INF.length, MUSCULOS_DO_PLANO.length);
 });
 
 // #98 resumo do dia calculado dos itens, nunca do plano antigo

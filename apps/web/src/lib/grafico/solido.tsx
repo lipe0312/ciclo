@@ -229,7 +229,7 @@ export function BarraDuasVezes({ primeira, segunda, meta, topo }: { primeira: nu
 }
 
 // ---------- barras horizontais: 1ª e 2ª vez ----------
-export interface LinhaVez { nome: string; primeira: number; segunda: number; /** meta deste músculo (se não vier, vale a `meta` do gráfico) */ meta?: number }
+export interface LinhaVez { nome: string; primeira: number; segunda: number; /** meta deste músculo (se não vier, vale a `meta` do gráfico) */ meta?: number; /** músculo sem meta (#692): sem marca e sem cobrar a 2ª vez */ semMeta?: boolean }
 /** Barras de 1ª e 2ª vez na semana (separadas por 2 px de fundo), meta como marca e o total na ponta. Cada linha é um botão de 44 px. */
 export function BarrasDuasVezes({ linhas, meta, nome, unit = "séries" }: { linhas: LinhaVez[]; meta: number; nome: string; unit?: string }) {
   const atraso = useAtraso(), b = useBalao();
@@ -238,12 +238,12 @@ export function BarrasDuasVezes({ linhas, meta, nome, unit = "séries" }: { linh
   return <div ref={b.fig} class="gr-fig" role="group" aria-label={nome}>
     <p class="gr-leg tiny" style="margin-bottom:6px"><span><i class="gr-lg s1" aria-hidden="true" />1ª vez</span><span><i class="gr-lg s2" aria-hidden="true" />2ª vez</span><span><i class="gr-lg meta" aria-hidden="true" />{linhas.some((l) => l.meta != null) ? "meta de cada músculo" : `meta ${meta}`}</span></p>
     <ul class="gr-v-lista" style={`--meta:${pc(meta)}%;--nm:${nm}px`}>{linhas.map((l, i) => {
-      const t = l.primeira + l.segunda, falta = l.segunda === 0 && l.primeira > 0;
+      const t = l.primeira + l.segunda, falta = !l.semMeta && l.segunda === 0 && l.primeira > 0;
       return <li key={l.nome} style={`--meta:${pc(l.meta ?? meta)}%`}><button type="button" class={`gr-v-lin${b.tip?.i === i ? " gr-ativo" : ""}`}
-        aria-label={`${l.nome}: ${t} ${unit}, ${l.primeira} na 1ª vez e ${l.segunda} na 2ª${l.meta != null ? `, meta ${l.meta}` : ""}`}
+        aria-label={`${l.nome}: ${t} ${unit}, ${l.primeira} na 1ª vez e ${l.segunda} na 2ª${l.semMeta ? ", sem meta" : l.meta != null ? `, meta ${l.meta}` : ""}`}
         onClick={(e) => { const a = ancora(b.fig.current!, e.currentTarget); b.mostrar({ txt: `${t} ${unit}`, sub: `${l.nome}: ${l.primeira} na 1ª vez + ${l.segunda} na 2ª${falta ? " (falta a 2ª vez)" : ""}`, ...a, i }); }}>
         <span class="gr-v-nm">{l.nome}</span>
-        <span class="gr-v-tri"><span class={`gr-v-s gr-x${l.segunda ? "" : " so"}`} style={`--p:${pc(l.primeira)}%;${atraso(i)}`} />
+        <span class={`gr-v-tri${l.semMeta ? " sem-meta" : ""}`}><span class={`gr-v-s gr-x${l.segunda ? "" : " so"}`} style={`--p:${pc(l.primeira)}%;${atraso(i)}`} />
           {l.segunda > 0 && <span class="gr-v-s s2 gr-x" style={`--p:${pc(l.segunda)}%;--x:${pc(l.primeira)}%;${atraso(i + 2)}`} />}</span>
         <b class="num gr-v-tot">{t}</b></button></li>;
     })}</ul>{b.vista}

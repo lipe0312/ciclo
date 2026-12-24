@@ -1,0 +1,11 @@
+{
+  "molde": "extensao",
+  "implemento": {"polia": {"acessorio": "alca", "so": 1, "topo": [0.18, -0.07, 2.02]}},
+  "pegada": {"meia_largura": 0.18, "polegar": "fechado", "caminho": "angulos"},
+  "montagem": {"maos": "neutro"},
+  "angulos": {"polo": [[0.1, -1, -0.6], [0.1, -1, -0.6]], "eixo": [[0, 0, -1], [0, 1, -0.2]]},
+  "outro_lado": {"montagem": {"maos": "livre"}, "angulos": {"ombro_abducao": 10, "ombro_plano": 10, "cotovelo": 8, "punho": 0}},
+  "adaptacao": "A fonte não diz a palma nem o que faz a outra mão: pegada neutra e braço livre ao lado do corpo.",
+  "fontes": [{"titulo": "Cable One-Arm Triceps Pushdown (Kovo Fitness)", "url": "https://www.kovofitness.com/exercises/cable-one-arm-triceps-pushdown", "leitura": "página inteira, por resumo automático", "usado_para": "polia alta, alça em uma mão, cotovelo junto ao tronco, braço esticado embaixo, volta lenta, erros"}],
+  "camera": {"azimute": 134, "elevacao": 10}
+}

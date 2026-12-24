@@ -48,6 +48,7 @@
 .gr-v-um{display:block}.gr-v-um.sem-meta::after{display:none}
 .gr-rec{fill:none;stroke:var(--g1);stroke-width:2}
 .gr-v-lista .gr-v-tri::after,.gr-v-um::after{content:"";position:absolute;left:var(--meta);top:-7px;bottom:-7px;width:2px;background:var(--sub);box-shadow:0 0 0 2px var(--sup)}
+.gr-v-lista .gr-v-tri.sem-meta::after{display:none}
 .gr-v-s{position:absolute;top:0;bottom:0;left:0;width:calc(var(--p) - 1px);background:var(--g1);transform-origin:left}
 .gr-v-s.so{width:var(--p);border-radius:0 4px 4px 0}
 .gr-v-s.s2{left:calc(var(--x) + 1px);width:calc(var(--p) - 1px);background:var(--g2);border-radius:0 4px 4px 0}

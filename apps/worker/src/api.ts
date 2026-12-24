@@ -1,7 +1,7 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { CAMPO_DO_PERFIL, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
-import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, MUSCULOS_DO_PLANO, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
@@ -325,7 +325,7 @@ on("POST", "/api/plan-day", async (req, env, _p, u) => {
   const r = await buildDayInput(env, u.id, {
     date: date(b.date), daysLeft: int(b.daysLeft, "daysLeft", 1, 7)!, minutes: int(b.minutes, "minutes", 15, 150, false) ?? undefined,
     mode: b.mode ? oneOf(b.mode, "mode", MODES) as Mode : "normal", gymId: str(b.gymId, "gymId", 40, false) ?? undefined,
-    focus: Array.isArray(b.focus) ? (b.focus.filter((m) => MUSCLE_IDS.includes(m as MuscleId)) as MuscleId[]) : undefined, crowded: !!b.crowded,
+    focus: Array.isArray(b.focus) ? (b.focus.filter((m) => MUSCULOS_DO_PLANO.includes(m as MuscleId)) as MuscleId[]) : undefined, crowded: !!b.crowded,
   });
   if (r.empty) return json({ gymId: null, input: null, plan: null, empty: r.empty, message: EMPTY_MSG[r.empty] });
   return json({ gymId: r.gymId, equipamento: r.equipamento, input: r.input, plan: planDay(r.input) });

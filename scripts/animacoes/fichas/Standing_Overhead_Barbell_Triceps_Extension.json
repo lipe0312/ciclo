@@ -1,0 +1,9 @@
+{
+  "molde": "extensao_acima",
+  "implemento": {"halteres": null, "barra": {"meia": 0.5, "w": 1, "anilhas": [[0.1, 0.028], [0.08, 0.02]]}},
+  "pegada": {"meia_largura": 0.09},
+  "montagem": {"maos": "barra"},
+  "adaptacao": "A fonte pede as mãos na largura dos ombros; o clipe junta as mãos, como manda o texto do catálogo. Os graus são estimativa.",
+  "fontes": [{"titulo": "Standing Overhead EZ Bar Triceps Extension (GetFit)", "url": "https://www.getfitapp.ai/exercises/standing-overhead-ez-bar-tricep-extension/", "leitura": "página inteira, por resumo automático", "usado_para": "barra atrás da cabeça, cotovelos para a frente e fechados, braços verticais e parados, abdômen firme, erros"}],
+  "angulos": {"eixo": [[0.8, 0.48, -0.3], [0.8, 0.52, 0.25], [0.82, 0, 0.57]], "punho": 0}
+}

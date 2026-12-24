@@ -1,7 +1,7 @@
 // #604 Camada "histórico" do algoritmo profundo (docs/algoritmo-v2.md). Puro, sem I/O: recebe as linhas cruas que o Worker
 // leu (set_log, session, day_plan da IA/editados, exercise_skip, attendance, dores) e devolve o resumo que o gerador usa.
 // Nada aqui vai para texto de tela além de números e nomes do catálogo (exercício personalizado e dor nunca viram texto).
-import { EXERCISE_BY_ID, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLE_IDS, doPlano } from "./catalog.ts";
 import { MUSCLES } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import type { Dow, Split } from "./semana.ts";
@@ -40,7 +40,8 @@ export const FOLGA_DURACAO = 0.1;
 export const LIMITE_LINHAS = { series: 5000, sessoes: 200, planos: 60, pulos: 500, presenca: 60 } as const;
 
 export interface SerieCrua { date: string; exercise_id: string; muscle: string; kg?: number | null; reps?: number | null; rir?: number | null; created_at?: number | null }
-export interface SessaoCrua { date: string; started_at: number | null; finished_at: number | null; closed_by: string | null }
+/** `so_fora` (#692): a sessão só tem série de músculo fora do plano (rosca de punho). */
+export interface SessaoCrua { date: string; started_at: number | null; finished_at: number | null; closed_by: string | null; so_fora?: number | boolean }
 /** day_plan com source claude ou manual; `plan` é o JSON salvo (texto ou objeto). */
 export interface PlanoCru { date: string; source: string; plan: unknown }
 export interface PresencaCrua { date: string; status: string }
@@ -110,12 +111,12 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
   const porEx = new Map<string, ExercicioFeito>();
   const ultimo: Record<string, UltimaCarga> = {};
   const ultimoAt: Record<string, number> = {};
-  const diasTreino = new Set<string>();
+  const diasTreino = new Set<string>(), diasSerie = new Set<string>(), diasPlano = new Set<string>();
   const sessaoMusculo = new Set<string>();
 
   for (const s of (dados.series ?? []).slice(0, LIMITE_LINHAS.series)) {
     if (!naJanela(s?.date) || !ehMusculo(s.muscle)) continue;
-    diasTreino.add(s.date);
+    diasTreino.add(s.date); diasSerie.add(s.date); if (doPlano(s.muscle)) diasPlano.add(s.date);
     soma(total28, s.muscle);
     if (s.date >= d7) soma(series7d, s.muscle);
     if (s.date >= seg && s.date < inicio) {
@@ -132,6 +133,8 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
   }
   for (const a of (dados.presenca ?? []).slice(0, LIMITE_LINHAS.presenca)) if (naJanela(a?.date) && a.status === "fui") diasTreino.add(a.date);
 
+  // #692 dia só de antebraço é dia treinado, mas não encerra a pausa dos músculos do plano (e a sessão só dele não entra na duração média, abaixo)
+  const soFora = (d: string) => diasSerie.has(d) && !diasPlano.has(d);
   const duracoes: number[] = [];
   for (const s of (dados.sessoes ?? []).slice(0, LIMITE_LINHAS.sessoes)) {
     if (!naJanela(s?.date)) continue;
@@ -141,7 +144,7 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
     diasTreino.add(s.date); // iniciou = foi
     if (s.closed_by === "auto" && dur >= MAX_SESSION_MS) continue; // esquecida aberta: o tempo não é real
     if (dur < SESSAO_MIN_MS) continue; // aberta e fechada sem treinar: não é a duração real
-    duracoes.push(Math.min(dur, MAX_SESSION_MS));
+    if (!s.so_fora) duracoes.push(Math.min(dur, MAX_SESSION_MS));
   }
 
   const base: Record<string, PesoBase> = {};
@@ -178,6 +181,7 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
   for (const m of Object.keys(total28) as MuscleId[]) mediaSemanal[m] = Math.round((total28[m]! / 4) * 10) / 10;
   const dias = [...diasTreino].sort();
   const ultimoTreino = dias.length ? dias[dias.length - 1] : null;
+  const ultimoDoPlano = dias.filter((d) => !soFora(d)).pop() ?? null;
   return {
     hoje, inicio, series7d, mediaSemanal, semanaFeito, semanaFreq,
     ranking: [...porEx.values()].sort((a, b) => b.series28d - a.series28d || b.series7d - a.series7d || a.id.localeCompare(b.id)).slice(0, 30),
@@ -187,7 +191,7 @@ export function historicoGeracao(dados: DadosHistorico, hoje: string, dia: strin
     treinos7d: dias.filter((d) => d >= d7).length,
     diasPorSemana: Math.round((dias.length / 4) * 100) / 100,
     ultimoTreino,
-    pausa: !!ultimoTreino && ultimoTreino < addDias(hoje, -(PAUSA_DIAS - 1)),
+    pausa: !!ultimoDoPlano && ultimoDoPlano < addDias(hoje, -(PAUSA_DIAS - 1)),
     base, baseDias: diasBase.size, divisaoBase, pulados,
   };
 }

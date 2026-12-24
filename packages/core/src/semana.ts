@@ -4,7 +4,7 @@
 // compensatório só aparece quando a regra diz (e só vira treino a pedido). Funções puras e determinísticas.
 
 import { equipamentoDoDia } from "./equipamentos.ts";
-import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, INTENSITIES, MUSCLES, MUSCLE_IDS, SUB_MUSCLES } from "./catalog.ts";
+import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, INTENSITIES, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, SUB_MUSCLES, doPlano } from "./catalog.ts";
 import type { Group, MuscleId, SubMuscleId } from "./catalog.ts";
 import { creditoSubpartes, volumeSubpartes } from "./semana-volume.ts";
 import type { SubSets } from "./semana-volume.ts";
@@ -20,12 +20,12 @@ import { weekDates } from "./checkin.ts";
 import { FREQ_PADRAO, TIPO_GRUPOS, enfaseDoDia, letraDe, musculosDoTipo, rotuloDia, tiposCurtos, tiposLongos } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 // #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
-import { DOWS, isClosed, sum, trainingDows, treinou } from "./semana-base.ts";
+import { DOWS, isClosed, soForaDoPlano, sum, trainingDows, treinou, treinouPlano } from "./semana-base.ts";
 import type { Dow } from "./semana-base.ts";
 import { metaDaSemana, metaGuardada } from "./meta-semana.ts";
 import type { MetaSemana } from "./meta-semana.ts";
 
-export { DOWS, isClosed, trainingDows, treinou };
+export { DOWS, isClosed, soForaDoPlano, trainingDows, treinou };
 export type { Dow };
 export type Split = "sup" | "inf" | "full";
 export type Format = "tradicional" | "superserie" | "circuito";
@@ -127,7 +127,7 @@ export const BONUS_MAX = 4;
 const GROUPS: Group[] = ["sup", "inf"];
 const n = (v?: number) => v ?? 0;
 const musclesOf = (s?: Sets | null) => MUSCLE_IDS.filter((m) => n(s?.[m]) > 0);
-const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCLE_IDS.filter((m) => g.has(MUSCLES[m].group)); };
+const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCULOS_DO_PLANO.filter((m) => g.has(MUSCLES[m].group)); };
 const splitGroups = (s: Split): Group[] => (s === "full" ? GROUPS : [s]);
 const nm = (ms: MuscleId[]) => ms.map((m) => MUSCLES[m].nm.toLowerCase()).join(", ");
 
@@ -163,13 +163,16 @@ function baseline(inp: WeekInput, days: WeekDay[]): Run {
   const add = (s?: Sets | null) => { for (const m of musclesOf(s)) { done[m] = n(done[m]) + n(s![m]); freq[m] = n(freq[m]) + 1; } };
   for (const d of days) {
     add(seriesFeitasNoDia(inp, d));
-    if (sum(inp.sets[d.date]) > 0) somarSub(sub, volumeSubpartes(inp.feitos?.[d.date]));
+    if (sum(inp.sets[d.date]) > 0) somarSub(sub, subDoFeito(inp.feitos?.[d.date]));
     else if (inp.attendance[d.date] === "fui") somarSub(sub, subDoPlano(d.plan));
   }
   return { done, freq, sub };
 }
+/** #692 Só os exercícios dos músculos do plano: punho e caminhada não cobrem a prioridade fina de antebraço (que é do bíceps) nem a de trapézio. */
+const subDoFeito = (feitos: Record<string, number> | undefined): SubSets =>
+  volumeSubpartes(Object.fromEntries(Object.entries(feitos ?? {}).filter(([id]) => { const e = EXERCISE_BY_ID[id]; return !e || doPlano(e.m); })));
 /** #82 Volume por subparte (crédito da #74) de um plano e a soma em um acumulado. */
-const subDoPlano = (p: DayPlan | null | undefined): SubSets => volumeSubpartes(Object.fromEntries((p?.items ?? []).filter((i) => !i.prehab).map((i) => [i.exerciseId, i.sets])));
+const subDoPlano = (p: DayPlan | null | undefined): SubSets => subDoFeito(Object.fromEntries((p?.items ?? []).filter((i) => !i.prehab).map((i) => [i.exerciseId, i.sets])));
 function somarSub(a: SubSets, b: SubSets) { for (const [s, v] of Object.entries(b) as [SubMuscleId, number][]) a[s] = n(a[s]) + v; }
 
 /** Músculos que o dia anterior estimulou (registrado ou planejado). */
@@ -298,7 +301,7 @@ export function planWeek(inp: WeekInput): WeekPlan {
     // #108/#113 treino salvo (Chat/MCP/gerado/à mão) em qualquer dia vira dia de treino com esse plano; antes ficava folga e sumia
     let kind: DayKind = ov?.kind ?? (base.has(dow) || fx ? "treino" : "folga");
     // #113 treinou (série registrada ou "treinei") num dia fora do cadastro: é dia de treino feito, conta presença e volume
-    if (kind === "folga" && treinou(inp, date)) kind = "treino";
+    if (kind === "folga" && treinouPlano(inp, date)) kind = "treino";
     const opts: DayOpts = { ...(ov?.opts ?? {}) };
     return { date, dow, kind, plan: null, gymId: gymFor(inp.profile, dow, opts.gymId), opts, source: fx ? (fx.source === "claude" ? "claude" : "voce") : ov ? "voce" : "auto", warn: [] };
   });
@@ -333,7 +336,7 @@ export function planWeek(inp: WeekInput): WeekPlan {
       // #90 variação: a letra é a ordem do dia entre os do mesmo tipo; varia dos exercícios dos anteriores (feitos, salvos ou gerados)
       const t = tipo.get(d.date);
       // (dia que passou sem treino não conta: a semana se reorganiza a partir do que foi feito)
-      const antes = t ? days.slice(0, i).filter((x) => x.plan && (open.has(x.date) || treinou(inp, x.date)) && (tipo.get(x.date) ?? tipoDoPlano(x.plan)) === t) : [];
+      const antes = t ? days.slice(0, i).filter((x) => x.plan && (open.has(x.date) || treinouPlano(inp, x.date)) && (tipo.get(x.date) ?? tipoDoPlano(x.plan)) === t) : [];
       const dm = doDiv(d);
       plan = planDay({ ...dayInputFor(inp, d, run), daysLeft: Math.max(1, rest.length), split: split.get(d.date) ?? null, groupDaysLeft, diasMusculo,
         ...(dm ? { musculos: dm } : {}),
@@ -384,7 +387,7 @@ export function trocasDoDia(plan: DayPlan | null | undefined, feitos: Record<str
     if (n(feitos[p.exerciseId]) > 0) continue;
     const pe = EXERCISE_BY_ID[p.exerciseId], parte = pe ? partePrincipal(pe) : null;
     if (!pe || !parte) continue;
-    const g = grupoDoMusculo(p.muscle);
+    const g = grupoDoMusculo(p.muscle); // #692 null no antebraço: punho pulado não vira reposição de outro músculo
     const feito = extras.find((id) => !usados.has(id) && grupoDoExercicio(EXERCISE_BY_ID[id]) === g);
     if (!feito) continue; // pulou sem trocar: o orçamento da semana já cobra
     usados.add(feito);

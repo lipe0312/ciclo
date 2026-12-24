@@ -1,0 +1,7 @@
+{
+  "molde": "extensao",
+  "pegada": {"eixo": [-1, 0, 0], "polegar": "fechado", "caminho": "angulos"},
+  "adaptacao": "A largura da pegada segue o molde, perto da largura dos ombros do boneco.",
+  "camera": {"azimute": 64},
+  "fontes": [{"titulo": "Reverse Triceps Pushdowns (Horton Barbell)", "url": "https://hortonbarbell.com/reverse-triceps-pushdowns/", "leitura": "página inteira, por resumo automático", "usado_para": "palmas para cima, mãos na largura dos ombros, antebraço perto da horizontal no alto, braço esticado embaixo, cotovelos ao lado, erros"}]
+}

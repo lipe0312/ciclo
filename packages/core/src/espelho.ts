@@ -89,6 +89,7 @@ const DIA_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const dia: Regra = (v) => (typeof v === "string" && DIA_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
 const ms = int(0, 4_102_444_800_000); // até 2100
 const exId = de(EXERCISE_BY_ID), eqId = de(EQUIPMENT_BY_ID), musc = um(MUSCLE_IDS), dow = um(DOWS);
+const N_MUSC = MUSCLE_IDS.length; // listas e mapas por músculo
 /** Academia pelo id NOVO (g1, g2…); desconhecida (apagada, de outra conta, texto) vira null. */
 const gymRef: Regra = (v, c) => (typeof v === "string" ? c.gyms.get(v) ?? null : v === null ? null : undefined);
 const json = (r: Regra): Regra => (v, c) => {
@@ -209,11 +210,11 @@ function nomeDoPlano(o: Linha): string {
   return tipo ? `${TIPOS[tipo]}${o.letra ? ` ${o.letra}` : ""}` : "Treino";
 }
 const plano = obj({
-  mode: um(MODOS), groups: lista(um(["sup", "inf"]), 2), items: lista(item, 40), prehab: lista(item, 10), dropped: lista(musc, 11),
-  missing: lista(obj({ muscle: musc, reason: um(["aparelho", "dor"]) }, { req: ["muscle", "reason"] }), 11),
+  mode: um(MODOS), groups: lista(um(["sup", "inf"]), 2), items: lista(item, 40), prehab: lista(item, 10), dropped: lista(musc, N_MUSC),
+  missing: lista(obj({ muscle: musc, reason: um(["aparelho", "dor"]) }, { req: ["muscle", "reason"] }), N_MUSC),
   cap: int(0, 200), setsTotal: int(0, 200), estMinutes: int(0, 600), weekClosePct: num(0, 1000), suggestCompensatory: bool,
-  perMuscle: mapa(musc, num(0, 100), 11), leve: bool, revisao: um(["pendente", "revisada", "mantida"]),
-  tipo: um(Object.keys(TIPOS)), letra: (v) => (typeof v === "string" && /^[A-Z]$/.test(v) ? v : undefined), enfase: lista(musc, 11),
+  perMuscle: mapa(musc, num(0, 100), N_MUSC), leve: bool, revisao: um(["pendente", "revisada", "mantida"]),
+  tipo: um(Object.keys(TIPOS)), letra: (v) => (typeof v === "string" && /^[A-Z]$/.test(v) ? v : undefined), enfase: lista(musc, N_MUSC),
 }, { fora: ["name", "why"], depois: (o) => ({
   name: nomeDoPlano(o), mode: o.mode ?? "normal", groups: o.groups ?? [], items: o.items ?? [], prehab: o.prehab ?? [], why: [], dropped: o.dropped ?? [],
   missing: o.missing ?? [], cap: o.cap ?? 0, setsTotal: o.setsTotal ?? 0, estMinutes: o.estMinutes ?? 0, weekClosePct: o.weekClosePct ?? 0,
@@ -221,20 +222,20 @@ const plano = obj({
   ...Object.fromEntries((["leve", "revisao", "tipo", "letra", "enfase"] as const).filter((k) => o[k] !== undefined).map((k) => [k, o[k]])),
 }) });
 const opcoes = obj({
-  split: nul(um(["sup", "inf", "full"])), focus: nul(lista(musc, 11)), mode: um(MODOS), minutes: int(10, 240), gymId: gymRef,
+  split: nul(um(["sup", "inf", "full"])), focus: nul(lista(musc, N_MUSC)), mode: um(MODOS), minutes: int(10, 240), gymId: gymRef,
   format: um(["tradicional", "superserie", "circuito"]), crowded: bool, keep: bool, ocupados: lista(eqId, 100),
   estilo: um(["livre", "maquina"]), leve: bool, adiantar: musc,
 });
 const diaSemana = obj({
   date: dia, dow, kind: um(["treino", "folga", "extra"]), plan: nul(plano), gymId: gymRef, opts: opcoes, source: um(["auto", "voce", "claude"]),
 }, { fora: ["warn", "cardio", "repoe"], req: ["date", "dow", "kind"], depois: (o) => ({ date: o.date, dow: o.dow, kind: o.kind, plan: o.plan ?? null, gymId: o.gymId ?? null, opts: o.opts ?? {}, source: o.source ?? "auto", warn: [] }) });
-const semana = obj({ weekStart: dia, targets: mapa(musc, int(0, 100), 11), days: lista(diaSemana, 14) }, { fora: ["avisos", "meta"], req: ["weekStart"],
+const semana = obj({ weekStart: dia, targets: mapa(musc, int(0, 100), N_MUSC), days: lista(diaSemana, 14) }, { fora: ["avisos", "meta"], req: ["weekStart"],
   depois: (o) => ({ weekStart: o.weekStart, targets: o.targets ?? {}, days: o.days ?? [] }) });
 /** Semana como o Worker guarda (Stored): plano, escolhas por dia e progressão. Textos (mudanças, motivo do deload) e as
  *  assinaturas (trocas, presença) saem; sem elas o app só recalcula a semana na próxima leitura. */
 const semanaGuardada = obj({
   plan: semana, overrides: mapa(dia, obj({ kind: um(["treino", "folga", "extra"]), opts: opcoes }, { req: ["kind"] }), 14),
-  progression: obj({ targets: mapa(musc, int(0, 100), 11), offsets: mapa(musc, num(-50, 50), 11), deload: obj({ on: bool }, { fora: ["reason"] }), stalled: int(0, 1000) },
+  progression: obj({ targets: mapa(musc, int(0, 100), N_MUSC), offsets: mapa(musc, num(-50, 50), N_MUSC), deload: obj({ on: bool }, { fora: ["reason"] }), stalled: int(0, 1000) },
     { fora: ["changes"], req: ["targets"], depois: (o) => ({ targets: o.targets, offsets: o.offsets ?? {}, changes: [], deload: { on: (o.deload as Linha | undefined)?.on ?? false, reason: null }, stalled: o.stalled ?? 0 }) }),
   basis: lista(dia, 14),
 }, { fora: ["trocas", "presenca"], req: ["plan", "progression"], depois: (o) => ({ plan: o.plan, overrides: o.overrides ?? {}, progression: o.progression, basis: o.basis ?? [] }) });
@@ -248,10 +249,10 @@ const resumo = obj({
 
 // ---------- perfil (só preferências de treino) ----------
 const perfil = obj({
-  level: int(0, 3), priorities: lista(musc, 11), subPriorities: lista(um(SUB_MUSCLE_IDS), 15),
+  level: int(0, 3), priorities: lista(musc, N_MUSC), subPriorities: lista(um(SUB_MUSCLE_IDS), 15),
   remembered: lista(obj({ exerciseId: exId, kg: num(0, 600), reps: int(1, 30), confidence: um(["certeza", "aproximado"]) }, { req: ["exerciseId", "kg", "reps", "confidence"] }), 4),
   calibrate: bool, daysUsual: lista(dow, 7), daysTarget: int(1, 7), minutes: int(20, 180), weekStart: dow, flexWeek: bool, hour: um(HOURS),
-  prefs: mapa(musc, um(["livre", "maquina", "cabo", "tanto_faz"]), 11), pinned: mapa(musc, exId, 11), avoid: lista(exId, 30),
+  prefs: mapa(musc, um(["livre", "maquina", "cabo", "tanto_faz"]), N_MUSC), pinned: mapa(musc, exId, N_MUSC), avoid: lista(exId, 30),
   dynamics: um(["tradicional", "superserie", "circuito"]), crowdedStrategy: um(["halteres", "reordenar", "esperar"]),
   mobility: obj({ squat: bool, overhead: bool }), dayGym: mapa(dow, gymRef, 7),
   goal: obj({ id: um(GOAL_IDS), horizonWeeks: um([8, 12, 16]), since: dia, metrics: obj({ bracoCm: num(-5, 10), cinturaCm: num(-20, 20), pesoKg: num(-30, 30), aderenciaPct: int(0, 100) }) }, { fora: ["statement"] }),

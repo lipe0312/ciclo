@@ -2,7 +2,7 @@
 // variação (A/B/C), o rótulo que descreve o dia pelos músculos de maior volume, a variação de exercício pelo banco de
 // alternativas (#125) e a anti-repetição pelo histórico. TS puro e determinístico; o planDay e o planWeek só chamam.
 
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO } from "./catalog.ts";
 import type { Group, MuscleId } from "./catalog.ts";
 
 /** Tipo do dia. Empurrar/puxar/pernas = superior/inferior com só uma parte dos músculos. */
@@ -43,7 +43,7 @@ export function musculosDoTipo(t: TipoDia): MuscleId[] {
   if (t === "push") return [...EMPURRAR];
   if (t === "pull") return [...PUXAR];
   const g = TIPO_GRUPOS[t];
-  return MUSCLE_IDS.filter((m) => g.includes(MUSCLES[m].group));
+  return MUSCULOS_DO_PLANO.filter((m) => g.includes(MUSCLES[m].group));
 }
 
 /** Tipos fixos da semana curta (nº de dias de treino, frequência do método); null = escolha dia a dia (4+ dias). */
@@ -80,7 +80,7 @@ export const letraDe = (k: number) => "ABCDEFG"[Math.min(6, Math.max(0, k))];
 
 // ---------- rótulo ----------
 export const NOME_ROTULO: Record<MuscleId, string> = {
-  peito: "peito", costas: "costas", ombro: "ombros", post: "ombro posterior", biceps: "bíceps", triceps: "tríceps",
+  peito: "peito", costas: "costas", ombro: "ombros", post: "ombro posterior", biceps: "bíceps", triceps: "tríceps", antebraco: "antebraço",
   quad: "quadríceps", isquio: "posterior de coxa", gluteo: "glúteos", pant: "panturrilha", core: "abdômen",
 };
 /** Os (até 2) músculos de maior volume do dia; empate → a ênfase do dia, depois a ordem do catálogo. */
