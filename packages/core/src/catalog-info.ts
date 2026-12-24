@@ -1,7 +1,7 @@
 // Músculos por exercício e apelidos de busca (pt-BR). O texto didático ficou em catalog-texto.ts (carga sob demanda, #96).
 // Chave = ID do catálogo (não muda). Regra: subMuscles[0] precisa contar no músculo principal do exercício.
 
-import type { SubMuscleId as S } from "./catalog.ts";
+import type { Cabeca, SubMuscleId as S } from "./catalog.ts";
 
 export interface Info { subMuscles: S[]; secondary: S[]; aliases?: string[] }
 const m = (subMuscles: S[], secondary: S[], aliases?: string[]): Info => ({ subMuscles, secondary, ...(aliases ? { aliases } : {}) });
@@ -147,6 +147,17 @@ export const INFO: Record<string, Info> = {
   "Ab_Crunch_Machine": m(["abdomen"], [], ["abdominal na máquina"]),
   "Reverse_Crunch": m(["abdomen"], ["obliquos"], ["abdominal infra","abdominal inverso"]),
   "Ab_Roller": m(["abdomen"], ["dorsal","ombro_ant"], ["roda abdominal"]),
+  // #677 abdômen e oblíquos
+  "Air_Bike": m(["abdomen"], ["obliquos"], ["bicicleta no chão","abdominal bike"]),
+  "Flat_Bench_Lying_Leg_Raise": m(["abdomen"], ["obliquos"], ["elevação de pernas no chão","leg raise"]),
+  "Knee_Hip_Raise_On_Parallel_Bars": m(["abdomen"], ["obliquos"], ["elevação de joelhos","cadeira romana abdominal"]),
+  "Sit-Up": m(["abdomen"], ["obliquos"], ["sit up","abdominal remador"]),
+  "Jackknife_Sit-Up": m(["abdomen"], ["obliquos"], ["canivete","v-up"]),
+  "Cross-Body_Crunch": m(["obliquos"], ["abdomen"], ["cotovelo no joelho oposto"]),
+  "Oblique_Crunches_-_On_The_Floor": m(["obliquos"], ["abdomen"], ["oblíquo deitado","abdominal lateral"]),
+  "Decline_Crunch": m(["abdomen"], ["obliquos"], ["abdominal no banco declinado"]),
+  "Russian_Twist": m(["obliquos"], ["abdomen"], ["russian twist","rotação russa"]),
+  "Pallof_Press": m(["obliquos"], ["abdomen"], ["pallof","antirrotação na polia"]),
 };
 
 export const CARDIO_INFO: Record<string, Info> = {
@@ -160,4 +171,20 @@ export const CARDIO_INFO: Record<string, Info> = {
   "Trail_Running_Walking": m(["quad"], ["gluteo","pant","isquio"], ["corrida","caminhada","rua","corrida na rua"]),
   "Rope_Jumping": m(["pant"], ["quad","ombro_ant"], ["pular corda","corda"]),
   "HIIT": m(["quad"], ["ombro_ant","abdomen"], ["HIIT","intervalado","tiros"]),
+};
+
+/** #677 Ênfase por cabeça (bíceps: longa | curta; tríceps: longa | lateral | medial). No tríceps segue a subparte principal
+ *  (subMuscles[0]). Nenhum está como medial: não há fonte segura. O que tem estudo e o que é critério do movimento:
+ *  docs/09-base-cientifica.md#ênfase-por-cabeça */
+export const CABECA: Record<string, Cabeca> = {
+  // bíceps: braço atrás do tronco → longa; braço à frente → curta
+  Incline_Dumbbell_Curl: "longa",
+  Preacher_Curl: "curta", Cable_Preacher_Curl: "curta", Machine_Preacher_Curls: "curta", Spider_Curl: "curta", Concentration_Curls: "curta",
+  // tríceps: braço acima da cabeça ou testa → longa; pulley, supino fechado e mergulhos → lateral
+  Cable_Rope_Overhead_Triceps_Extension: "longa", Standing_Dumbbell_Triceps_Extension: "longa", Standing_Overhead_Barbell_Triceps_Extension: "longa",
+  "EZ-Bar_Skullcrusher": "longa", Lying_Dumbbell_Tricep_Extension: "longa",
+  Triceps_Pushdown: "lateral", "Triceps_Pushdown_-_Rope_Attachment": "lateral", Reverse_Grip_Triceps_Pushdown: "lateral",
+  Cable_One_Arm_Tricep_Extension: "lateral", Machine_Triceps_Extension: "lateral", Tricep_Dumbbell_Kickback: "lateral",
+  "Close-Grip_Barbell_Bench_Press": "lateral", "Dips_-_Triceps_Version": "lateral", Bench_Dips: "lateral",
+  "Push-Ups_-_Close_Triceps_Position": "lateral", "Knee_Close_Push-Up": "lateral",
 };

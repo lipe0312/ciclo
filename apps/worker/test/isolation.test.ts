@@ -261,6 +261,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/media (lugar da B)", () => a("GET", `/api/media?gymId=${B.lug}&equipmentId=halteres`)],
     ["POST /api/media (lugar da B)", () => call(env, "POST", `/api/media?gymId=${B.lug}&equipmentId=halteres`, { user: ana, raw: PNG, ct: "image/png" }), 404],
     ["POST /api/media (tipo errado)", () => call(env, "POST", "/api/media?gymId=acad1&equipmentId=halteres", { user: ana, raw: PNG, ct: "text/html" }), 415],
+    ["GET /api/catalogo/midia", () => a("GET", "/api/catalogo/midia")], // #678 conteúdo do catálogo, igual para todas as contas (ADR-0023)
+    ["GET /api/catalogo/midia/:exercicio/:arquivo (chave da B)", () => a("GET", `/api/catalogo/midia/u/${B.media}`), 404],
     ["GET /api/media/:id", () => a("GET", `/api/media/${B.media}`), 404],
     ["GET /api/media/:id (mídia do lugar da B)", () => a("GET", `/api/media/${B.mediaLug}`), 404],
     ["GET /api/claude", () => a("GET", "/api/claude")],

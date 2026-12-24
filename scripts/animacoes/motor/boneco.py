@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Boneco parametrico, so numpy (sem bpy): angulos anatomicos -> pose -> malha, regioes de musculo e medidas.
 Convencoes: X = esquerda do boneco, -Y = frente, Z = cima; metros e graus. Calcula o lado esquerdo e espelha."""
 import os, numpy as np

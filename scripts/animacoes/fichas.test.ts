@@ -88,3 +88,7 @@ test("#675 nenhum ID de exercício no código do motor", () => {
   const codigo = ["motor", "."].flatMap((d) => readdirSync(join(aqui, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => readFileSync(join(aqui, d, f), "utf8"))).join("\n");
   assert.deepEqual([...IDS].filter((id) => new RegExp(`\\b${id}\\b`).test(codigo)), []);
 });
+
+test("#675 todo arquivo do motor diz a licença (GPL, por usar a API do Blender)", () => {
+  for (const f of readdirSync(join(aqui, "motor")).filter((x) => x.endsWith(".py"))) assert.match(motor(f), /^# SPDX-License-Identifier: GPL-3\.0-or-later\n/, f);
+});

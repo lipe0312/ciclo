@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Implementos: formas simples (cilindro, caixa, cabo) em volta do boneco. Peca nova = uma funcao aqui + o nome em IMPLEMENTOS.
 Cada funcao recebe (cena, pose, opcoes da ficha) e devolve Pecas. cena.P0 e a pose inicial: o que e fixo no chao sai dela.
 A ficha pode juntar varios: "implemento": {"halteres": {}, "banco": {"encosto": 45}}. As opcoes de cada um estao no texto da funcao.

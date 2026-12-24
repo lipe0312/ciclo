@@ -1,7 +1,9 @@
 // Texto didático por exercício (pt-BR, curto): como fazer, dicas e erros comuns. Carga sob demanda (@ciclo/core/catalog-texto) para
 // não pesar o JS inicial. Conteúdo geral de treino; não é prescrição médica (dor forte ou persistente → profissional).
 
-export interface Texto { howTo: string[]; tips: string[]; mistakes: string[] }
+export interface Texto { howTo: string[]; tips: string[]; mistakes: string[];
+  /** #677 uma frase: o que muda em relação às variações parecidas */
+  muda?: string }
 type T = [string[], string[], string[]];
 const t = ([howTo, tips, mistakes]: T): Texto => ({ howTo, tips, mistakes });
 const RAW: Record<string, T> = {
@@ -155,5 +157,79 @@ const RAW: Record<string, T> = {
   "Trail_Running_Walking": [["Aqueça 5 min caminhando.","Corra ou caminhe no ritmo da intensidade.","Desacelere nos últimos minutos."], ["Zona 2: conversa em frases.","Tênis certo reduz lesões."], ["Aumentar volume rápido demais.","Passada muito longa."]],
   "Rope_Jumping": [["Corda na altura do quadril.","Pule baixo, só com a ponta dos pés.","Gire com os punhos."], ["Intervalos: 30 s pulando, 30 s descansando.","Pise leve."], ["Pular muito alto.","Girar com os braços."]],
   "HIIT": [["Aqueça 5 min.","Faça rounds de 20–40 s fortes por 20–40 s leves.","Termine com 3–5 min de volta à calma."], ["Faça no máximo 2 vezes por semana.","Não faça no dia anterior a perna pesada."], ["Começar sem aquecer.","Não respeitar o descanso."]],
+  // #677 abdômen e oblíquos
+  "Air_Bike": [["Deite de costas, mãos ao lado da cabeça, quadris e joelhos a 90°.","Estenda uma perna enquanto leva o cotovelo oposto em direção ao outro joelho.","Troque de lado em movimento contínuo e controlado; as reps são por lado."],["Gire o tronco, não só o cotovelo.","Lombar encostada no chão."],["Pedalar rápido com embalo.","Puxar a cabeça com as mãos."]],
+  "Flat_Bench_Lying_Leg_Raise": [["Deite de costas (no chão ou num banco reto), mãos ao lado ou segurando atrás da cabeça.","Com as pernas quase estendidas, suba até perto de 90°.","Desça devagar e pare antes de a lombar arquear."],["Difícil demais? Dobre os joelhos.","No alto, tire um pouco o quadril do apoio."],["Deixar a lombar arquear na descida.","Usar embalo das pernas."]],
+  "Knee_Hip_Raise_On_Parallel_Bars": [["Apoie os antebraços ou as mãos nas paralelas, ombros baixos, pernas soltas.","Suba os joelhos em direção ao peito, enrolando o quadril para cima.","Desça devagar até quase estender as pernas."],["Enrole o quadril: só levantar a coxa pega pouco o abdômen.","Ficou fácil? Estenda as pernas."],["Balançar o corpo.","Deixar os ombros subirem até as orelhas."]],
+  "Sit-Up": [["Deite de costas, joelhos dobrados e pés no chão, mãos no peito ou ao lado da cabeça.","Suba o tronco até ficar quase sentado.","Desça devagar, vértebra por vértebra."],["Solte o ar na subida.","Lombar reclamando? Troque pelo abdominal supra."],["Puxar o pescoço.","Subir de solavanco."]],
+  "Jackknife_Sit-Up": [["Deite de costas, braços estendidos atrás da cabeça, pernas estendidas.","Suba tronco e pernas ao mesmo tempo, levando as mãos em direção aos pés.","Desça devagar sem largar o corpo no chão."],["Difícil demais? Dobre os joelhos na subida.","Movimento curto e controlado vale mais que altura."],["Jogar os braços para pegar embalo.","Arquear a lombar na descida."]],
+  "Cross-Body_Crunch": [["Deite de costas, joelhos dobrados, mãos ao lado da cabeça.","Suba levando um cotovelo em direção ao joelho do lado oposto.","Volte devagar e alterne; as reps são por lado."],["O giro vem do tronco.","Solte o ar ao cruzar."],["Puxar a cabeça.","Mexer só o braço, sem tirar o ombro do chão."]],
+  "Oblique_Crunches_-_On_The_Floor": [["Deite de costas e tombe os joelhos dobrados para um lado.","Com as mãos ao lado da cabeça, suba os ombros do chão.","Desça devagar; faça as reps e troque de lado."],["Subida curta: os ombros saem do chão e pronto.","Pausa de 1 s no alto."],["Puxar o pescoço.","Usar embalo."]],
+  "Decline_Crunch": [["Prenda os pés no banco declinado e deite, mãos no peito.","Enrole o tronco para cima, aproximando as costelas do quadril.","Desça devagar sem relaxar o abdômen."],["Quando ficar fácil, segure uma anilha no peito.","Solte o ar na subida."],["Puxar a cabeça.","Despencar na descida."]],
+  "Russian_Twist": [["Sentado, joelhos dobrados, tronco um pouco inclinado para trás.","Gire o tronco levando as mãos para um lado do quadril.","Gire para o outro lado com controle; as reps são por lado."],["Pés no chão deixam mais fácil.","Os ombros giram junto, não só os braços."],["Arredondar a lombar.","Balançar rápido."]],
+  "Pallof_Press": [["Polia na altura do peito; fique de lado para ela, segurando o puxador com as duas mãos junto ao peito.","Estenda os braços à frente sem deixar o tronco girar.","Segure 1–2 s, volte ao peito; faça as reps e troque de lado."],["Quanto mais longe da polia e do peito, mais difícil.","Joelhos levemente dobrados, abdômen firme."],["Girar o quadril em direção à polia.","Peso demais, que obriga a inclinar o corpo."]],
 };
-export const TEXTO: Record<string, Texto> = Object.fromEntries(Object.entries(RAW).map(([k, v]) => [k, t(v)]));
+/** #677 O que muda entre variações parecidas (roscas, tríceps, supinos, elevações laterais, remadas e puxadas). Uma frase. */
+const MUDA: Record<string, string> = {
+  "Face_Pull": "Puxada até o rosto, cotovelos abertos: pega o ombro posterior e o meio das costas, não o dorsal como as puxadas de cima.",
+  "Incline_Dumbbell_Curl": "Com o banco inclinado o braço fica atrás do tronco: o bíceps começa mais alongado e você aguenta menos carga que em pé.",
+  "Dumbbell_Bicep_Curl": "Em pé, braço ao lado do tronco: aguenta mais carga que na inclinada e cada braço trabalha sozinho.",
+  "EZ-Bar_Curl": "A barra W deixa as palmas um pouco viradas para dentro e costuma poupar o punho em relação à barra reta.",
+  "Barbell_Curl": "Barra reta: palmas totalmente para cima, mais carga que com halteres e mais exigência do punho que a barra W.",
+  "Preacher_Curl": "Na Scott o braço fica à frente, apoiado: quase não há embalo e o trecho mais pesado é perto de baixo.",
+  "Cable_Preacher_Curl": "Scott na polia: mesmo apoio da barra, mas o cabo mantém tensão também no alto.",
+  "Machine_Preacher_Curls": "Scott na máquina: trajetória guiada, boa para chegar perto da falha sem cuidar do equilíbrio.",
+  "Machine_Bicep_Curl": "A máquina guia o movimento e dispensa equilíbrio; a posição do braço depende do modelo.",
+  "Standing_Biceps_Cable_Curl": "Na polia baixa a tensão continua no alto, onde o peso livre quase não pesa.",
+  "High_Cable_Curls": "Polias altas com os braços abertos na altura dos ombros: pico de contração, com pouca carga.",
+  "Spider_Curl": "De peito no banco inclinado, o braço pende à frente do tronco: sem embalo e com o bíceps menos alongado que na inclinada.",
+  "Concentration_Curls": "Um braço por vez, cotovelo apoiado na coxa: menos carga e quase nenhum embalo.",
+  "Hammer_Curls": "Pegada neutra (palmas frente a frente): divide o trabalho com o braquial e o antebraço e costuma aguentar mais carga.",
+  "Cable_Hammer_Curls_-_Rope_Attachment": "Martelo na corda: mesma pegada neutra dos halteres, com tensão constante do cabo.",
+  "Zottman_Curl": "Sobe com a palma para cima e desce com a palma para baixo: a descida pega o antebraço.",
+  "Reverse_Barbell_Curl": "Pegada com a palma para baixo: passa o esforço para o braquiorradial e o antebraço, com menos carga que a rosca direta.",
+  "Cable_Rope_Overhead_Triceps_Extension": "Braço acima da cabeça: a cabeça longa trabalha mais alongada que no pulley.",
+  "Standing_Dumbbell_Triceps_Extension": "Acima da cabeça como na polia, mas o peso alivia no alto e pede mais estabilidade do ombro.",
+  "Standing_Overhead_Barbell_Triceps_Extension": "Acima da cabeça com as duas mãos na barra W: mais carga que com um halter, e o tronco precisa ficar firme.",
+  "EZ-Bar_Skullcrusher": "Deitado, o braço fica a 90° do tronco: meio-termo entre o francês e o pulley, e pede bastante do cotovelo.",
+  "Lying_Dumbbell_Tricep_Extension": "Testa com halteres: pegada livre, que costuma incomodar menos o cotovelo que a barra.",
+  "Triceps_Pushdown": "Braço ao lado do tronco: a cabeça longa alonga pouco; a barra permite mais carga que a corda.",
+  "Triceps_Pushdown_-_Rope_Attachment": "A corda deixa abrir as mãos embaixo e o punho solto; costuma ir com menos carga que a barra.",
+  "Reverse_Grip_Triceps_Pushdown": "Palma para cima: menos carga e mais exigência do punho; não há prova de que mude a cabeça trabalhada.",
+  "Cable_One_Arm_Tricep_Extension": "Um braço por vez: corrige diferença entre os lados.",
+  "Machine_Triceps_Extension": "Apoio e trajetória guiada: o mais fácil de levar perto da falha.",
+  "Tricep_Dumbbell_Kickback": "Braço para trás do tronco: pesa mais no fim da extensão e aceita pouca carga.",
+  "Barbell_Bench_Press_-_Medium_Grip": "Reto com barra: é o que aceita mais carga; os halteres descem mais.",
+  "Dumbbell_Bench_Press": "Halteres no banco reto: descem mais que a barra e cada braço trabalha sozinho, com menos carga.",
+  "Leverage_Chest_Press": "Na máquina o caminho é guiado: dá para chegar perto da falha sem ajuda.",
+  "Incline_Dumbbell_Press": "O banco inclinado leva mais trabalho para a parte de cima do peito e para a frente do ombro que o reto.",
+  "Barbell_Incline_Bench_Press_-_Medium_Grip": "Inclinado com barra: mais carga que com halteres, com menos amplitude embaixo.",
+  "Leverage_Incline_Chest_Press": "Inclinado na máquina: mesma ênfase na parte de cima do peito, sem precisar equilibrar.",
+  "Smith_Machine_Incline_Bench_Press": "No Smith a barra corre no trilho: menos equilíbrio que a barra livre e trava de segurança à mão.",
+  "Close-Grip_Barbell_Bench_Press": "Pegada na largura dos ombros e cotovelos junto ao corpo: passa mais do trabalho do peito para o tríceps.",
+  "Side_Lateral_Raise": "Com halteres quase não há peso embaixo; o esforço cresce até a altura do ombro.",
+  "Seated_Side_Lateral_Raise": "Sentado tira o embalo das pernas e do tronco, então vai com menos carga que em pé.",
+  "One-Arm_Incline_Lateral_Raise": "Deitado de lado no banco inclinado, o ombro já começa fazendo força embaixo, onde em pé quase não faz.",
+  "Cable_Seated_Lateral_Raise": "Na polia há tensão desde o começo do movimento, não só no alto.",
+  "Standing_Low-Pulley_Deltoid_Raise": "Um braço por vez na polia baixa, em pé: tensão desde embaixo e a outra mão ajuda no equilíbrio.",
+  "Dumbbell_Scaption": "Braços um pouco à frente, em Y: é o plano da escápula, que costuma ser mais confortável para o ombro que abrir de lado.",
+  "Lateral_Raise_-_With_Bands": "No elástico a resistência é leve embaixo e forte no alto; serve onde não há peso.",
+  "Seated_Cable_Rows": "Sentado na polia: tensão constante e puxada na linha da barriga.",
+  "Leverage_Iso_Row": "Peito apoiado: tira a lombar da conta.",
+  "One-Arm_Dumbbell_Row": "Um lado por vez, com apoio no banco: amplitude longa e a lombar poupada.",
+  "Bent_Over_Barbell_Row": "Sem apoio e com barra: a mais pesada, mas a lombar precisa segurar o tronco.",
+  "Bent_Over_Two-Dumbbell_Row": "Como a curvada com barra, com pegada livre e os cotovelos indo mais para trás.",
+  "T-Bar_Row_with_Handle": "No cavalinho o peso sobe em arco, preso numa ponta: aceita muita carga e é mais estável que a barra livre.",
+  "Seated_One-arm_Cable_Pulley_Rows": "Baixa, um braço por vez: alcança mais à frente e mostra diferença entre os lados.",
+  "Inverted_Row": "Puxa o próprio corpo na barra baixa: quanto mais deitado, mais difícil, sem carga na lombar.",
+  "Cable_Rope_Rear-Delt_Rows": "Cotovelos abertos e altos: passa o trabalho das costas para a parte de trás do ombro.",
+  "Upright_Barbell_Row": "Puxada para cima, rente ao corpo: é para ombro e trapézio, não para as costas, e pede muito do ombro.",
+  "Wide-Grip_Lat_Pulldown": "Pegada aberta e pronada: amplitude menor que a fechada, foco no dorsal.",
+  "Close-Grip_Front_Lat_Pulldown": "Triângulo, palmas frente a frente: cotovelos descem junto ao corpo, com mais amplitude que a aberta.",
+  "Underhand_Cable_Pulldowns": "Palmas para você: o bíceps ajuda mais.",
+  "One_Arm_Lat_Pulldown": "Um braço por vez: mais amplitude e correção de diferença entre os lados.",
+  "Straight-Arm_Pulldown": "Braços estendidos: o cotovelo não dobra, então o bíceps quase sai da conta.",
+  "Pullups": "Na barra fixa você levanta o corpo todo; na puxada dá para escolher a carga.",
+  "Chin-Up": "Barra fixa com as palmas para você: o bíceps ajuda mais que na pronada.",
+};
+export const TEXTO: Record<string, Texto> = Object.fromEntries(Object.entries(RAW).map(([k, v]) => [k, MUDA[k] ? { ...t(v), muda: MUDA[k] } : t(v)]));

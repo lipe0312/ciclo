@@ -35,10 +35,12 @@ No mesmo Mac e com as mesmas versões, a mesma ficha dá os mesmos arquivos fina
 |---|---|---|
 | MakeHuman: malha base, alvos de corpo, esqueleto e pesos | base do boneco | **CC0 1.0** (`LICENSE.md`, seção C, e `LICENSE.ASSETS.md` do projeto) |
 | Blender | desenhar os quadros | GPL, vale para o programa; a imagem gerada é de quem a fez |
+| Motor das animações (`scripts/animacoes/motor/`) | código do Ciclo que roda dentro do Blender | **GPL-3.0-or-later** (`scripts/animacoes/motor/LICENSE`), porque usa a API `bpy` |
 | ffmpeg e cwebp | gerar vídeo e capa | licenças dos programas; não alcançam o vídeo gerado |
 
 - Os arquivos do MakeHuman vêm do repositório oficial `makehumancommunity/makehuman`, no commit fixo de `scripts/animacoes/insumos.json`, com o SHA-256 conferido. Não vão para este repositório.
 - O código do MakeHuman (AGPL) **não** é usado, só os dados CC0.
+- A GPL vale para a pasta do motor. Moldes, fichas, galeria, comandos e o resto do Ciclo seguem a PolyForm Noncommercial. Os vídeos e capas gerados não são código e continuam do dono.
 - O rosto foi removido e a cabeça virou um ovoide liso. Halter, barra, banco, polias e máquinas são formas simples feitas por código, sem marca.
 
 ## 5. Aviso educativo
