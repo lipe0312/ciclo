@@ -151,3 +151,10 @@ test("orçamento: treino atual cheio (7 × 24) + 6 academias com tudo cabem no c
   const full = await tool(env, a.token, "ciclo_treino_atual");
   assert.equal(full.treinoAtual.divisoes[6].exercicios.length, 24);
 });
+
+test("#677 ciclo_catalogo marca o que é só de escolha manual (fora da montagem)", async () => {
+  const env = makeEnv(), { token } = await conta(env, "ana");
+  const { itens } = await tool(env, token, "ciclo_catalogo", { muscle: "core", limite: 60 });
+  const manual = (id: string) => itens.find((e: any) => e.id === id).manual;
+  assert.deepEqual([manual("Air_Bike"), manual("Crunches")], [true, undefined]);
+});
