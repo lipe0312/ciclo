@@ -101,8 +101,11 @@ class Corpo:
         """R e posicao das juntas do tronco; raiz = posicao da junta da bacia"""
         R, H = {}, {}; R["root"] = rot(X, q["tronco"]); H["root"] = np.asarray(raiz, float); lo, to, pe = q.get("lombar", 0), q.get("toracica", 0), q.get("pescoco", 0)
         inc = {"spine05": .35*lo, "spine04": .35*lo, "spine03": .3*lo, "spine02": .5*to, "spine01": .5*to, "neck01": .3*pe, "neck02": .25*pe, "neck03": .25*pe, "head": .2*pe}
+        gi, la = q.get("giro", 0), q.get("lateral", 0)  # giro no eixo da coluna e dobra para o lado (+ = esquerda), mais no alto que na lombar
+        parte = {"spine05": (.12, .2), "spine04": (.16, .2), "spine03": (.2, .2), "spine02": (.26, .2), "spine01": (.26, .2)}
         for b in ("spine05","spine04","spine03","spine02","spine01","neck01","neck02","neck03","head"):
             p = s.ossos[s.pai[s.i[b]]]; H[b] = H[p] + R[p] @ (s.c(b) - s.c(p)); R[b] = rot(X, inc[b]) @ R[p]
+            if gi or la: t, l = parte.get(b, (0, 0)); R[b] = R[p] @ rot(Y, la * l) @ rot(Z, gi * t) @ rot(X, inc[b])  # torto, a coluna dobra no eixo dela
         T = R["spine01"]; R["clavicle.L"] = rot(T @ FR, q.get("escapula_elevacao", 0)) @ rot(T @ Z, q.get("escapula_retracao", 0)) @ T
         H["clavicle.L"] = H["spine01"] + T @ (s.c("clavicle.L") - s.c("spine01")); S = H["clavicle.L"] + R["clavicle.L"] @ (s.omb - s.c("clavicle.L"))
         Q = H["root"] + R["root"] @ (s.qua - s.c("root")); return R, H, T, S, Q
@@ -117,7 +120,7 @@ class Corpo:
         H["lowerarm01.L"] = b["E"]; H["lowerarm02.L"] = b["E"] + b["d2"] * np.linalg.norm(s.c("lowerarm02.L") - s.cot); H["wrist.L"] = b["W"]
         K, A = s.ik(Q, pe["tor"], s.L3, s.L4, joelho_polo); d3, d4 = nrm(K - Q), nrm(A - K); Rco = fr(d3, joelho_polo) @ s.Fco.T; Rsw = rmin(R["root"] @ s.d3r, d3) @ R["root"]; tc = torcao(Rco @ Rsw.T, d3)
         R["upperleg01.L"] = rot(d3, .5 * tc) @ Rsw; R["upperleg02.L"] = Rco; H["upperleg01.L"] = Q; H["upperleg02.L"] = Q + Rco @ (s.c("upperleg02.L") - s.qua)
-        Rca = fr(d4, joelho_polo) @ s.Fca.T; Rpe = fr(pe["frente"], pe["cima"]) @ s.Fpe.T; tp = torcao(Rpe @ Rca.T, d4)
+        Rca = fr(d4, pe.get("canela", joelho_polo)) @ s.Fca.T; Rpe = fr(pe["frente"], pe["cima"]) @ s.Fpe.T; tp = torcao(Rpe @ Rca.T, d4)
         R["lowerleg01.L"] = Rca; R["lowerleg02.L"] = rot(d4, .5 * tp) @ Rca; H["lowerleg01.L"] = K; H["lowerleg02.L"] = K + d4 * np.linalg.norm(s.c("lowerleg02.L") - s.joe); R["foot.L"] = Rpe; H["foot.L"] = A
         cur = {"garra": (62, 88, 50), "fechada": (62, 88, 50), "aberta": (4, 4, 2), "leve": (28, 34, 20)}[dedos]; tr = np.zeros((len(s.ossos), 3, 3)); th = np.zeros((len(s.ossos), 3))
         for k in s.ordem:

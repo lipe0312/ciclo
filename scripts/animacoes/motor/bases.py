@@ -15,9 +15,12 @@ def na_ponta(s, bola, sobe):
     """pe apoiado na bola do pe, com o calcanhar levantado em graus (90 = pe em pe, como na prancha)"""
     c = s.c; p = np.radians(sobe); fr2 = np.array([0, -np.cos(p), -np.sin(p)]); ci = np.array([0, -np.sin(p), np.cos(p)]); return dict(tor=bola - fr(fr2, ci) @ c.Fpe.T @ (c.dedo - c.tor), frente=fr2, cima=ci, dedo_R=fr(FR, Z))
 def perna_livre(s, q, raiz):
-    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril"."""
+    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril".
+    montagem.joelho_fundo: 1 = joelho que passa de 90 graus; a canela segue a propria frente em vez de virar 180 graus."""
     Rb, o = coxa(s, q); a, h, k, t = (np.radians(q.get(x, 0)) for x in ("quadril", "quadril_abducao", "joelho", "tornozelo")); f = np.cos(a) * FR + np.sin(a) * Z; d = np.cos(h) * (np.sin(a) * FR - np.cos(a) * Z) + np.sin(h) * X
-    d4 = np.cos(k) * d - np.sin(k) * f; p = np.cos(k) * f + np.sin(k) * d; return dict(tor=raiz + o + Rb @ (s.c.L3 * d + s.c.L4 * d4), frente=Rb @ (np.cos(t) * p - np.sin(t) * d4), cima=Rb @ (-np.cos(t) * d4 - np.sin(t) * p)), Rb @ f
+    d4 = np.cos(k) * d - np.sin(k) * f; p = np.cos(k) * f + np.sin(k) * d; pe = dict(tor=raiz + o + Rb @ (s.c.L3 * d + s.c.L4 * d4), frente=Rb @ (np.cos(t) * p - np.sin(t) * d4), cima=Rb @ (-np.cos(t) * d4 - np.sin(t) * p))
+    if s.m.get("joelho_fundo"): pe["canela"] = Rb @ p
+    return pe, Rb @ f
 
 def em_pe(s, q):
     """pe_y e pe_z deslocam o pe (passada, degrau); calcanhar o levanta"""
@@ -29,10 +32,13 @@ def em_pe(s, q):
 def supino(s, q):
     w, fre = pes(s); return no_assento(s), dict(tor=np.array([w, -.44, s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + .9 * Z)
 def sentado(s, q):
-    """tambem deitado no chao ou no banco: muda so o tronco. calcanhar levanta o pe na ponta, em pe_z de altura"""
-    w, fre = pes(s)
-    if "calcanhar" in q: return no_assento(s), na_ponta(s, np.array([w, -s.m["tornozelo_frente"] - .14, s.c.dedo[2] + q.get("pe_z", 0)]), q["calcanhar"]), nrm(FR + Z)
-    return no_assento(s), dict(tor=np.array([w, -s.m.get("tornozelo_frente", .36), s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + Z)
+    """tambem deitado no chao ou no banco: muda so o tronco. calcanhar levanta o pe na ponta, em pe_z de altura.
+    sobe: metros que a bacia sobe (sentando, ela passa a apoiar no osso do assento, que fica abaixo da junta).
+    joelhos: graus que os joelhos dobrados tombam para um lado (+ = esquerda), com o pe parado rolando na borda"""
+    w, fre = pes(s); raiz = no_assento(s) + Z * q.get("sobe", 0)
+    if "calcanhar" in q: return raiz, na_ponta(s, np.array([w, -s.m["tornozelo_frente"] - .14, s.c.dedo[2] + q.get("pe_z", 0)]), q["calcanhar"]), nrm(FR + Z)
+    lado = rot(Y, q.get("joelhos", 0)); borda = rot(Y, q.get("joelhos", 0) * .5)
+    return raiz, dict(tor=np.array([w, -s.m.get("tornozelo_frente", .36), s.c.tor[2]]), frente=fre, cima=borda @ Z), lado @ nrm(fre + Z)
 def remada(s, q):
     w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; D = s.dist(q["joelho"]); z = s.m["assento_altura"] - .02; tor = np.array([w, Q[1] - np.sqrt(D*D - (z-Q[2])**2 - (w-Q[0])**2), z])
     return raiz, dict(tor=tor, frente=nrm([.10, -.30, 1]), cima=nrm([0, 1, .30])), nrm([.12, -.2, 1])

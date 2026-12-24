@@ -30,6 +30,7 @@ const CHAVES: Record<string, Set<string>> = {
 /** As opções de cada implemento: o que a função dele lê de "op" (e de "b", o braço da máquina). */
 const OPCOES = Object.fromEntries([...IMPLEMENTOS].map((n) => { const c = motor("implementos.py").split(`\ndef ${n}(`)[1]!.split(/\n(?:def |IMPLEMENTOS)/)[0]!; return [n, { op: lidos(c, "op"), braco: lidos(c, "b") }]; }));
 const CAMPOS = new Set(["molde", "implemento", "pegada", "montagem", "quadros", "angulos", "fases", "camera", "encosta", "outro_lado", "porcoes", "adaptacao", "fontes"]);
+const DEDOS = new Set([...motor("boneco.py").match(/cur = \{(.*?)\}\[dedos\]/)![1]!.matchAll(/"(\w+)":/g)].map((m) => m[1]!));
 const PARTES = new Set([...motor("cena.py").match(/PARTES = dict\((.*)\)\n/)![1]!.matchAll(/(\w+)=/g)].map((m) => m[1]!));
 const objeto = (v: unknown): v is Dados => typeof v === "object" && v !== null && !Array.isArray(v);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -56,6 +57,7 @@ function problemas(id: string, f: Dados): string[] {
     for (const [k, v] of Object.entries(l.angulos)) if (Array.isArray(v) && v.length !== r.quadros.length) p.push(`ângulo ${k} precisa de ${r.quadros.length} valores`);
     if (!BASES.has(l.montagem.base)) p.push(`base ${l.montagem.base} não existe no motor`);
     if (!MAOS.has(l.montagem.maos)) p.push(`mãos ${l.montagem.maos} não existe no motor`);
+    if (l.pegada?.dedos !== undefined && !DEDOS.has(l.pegada.dedos)) p.push(`dedos ${l.pegada.dedos} não existe no motor`);
   }
   if (!r.fases.every((x: Dados) => x.segundos > 0)) p.push("fase sem duração");
   for (const [nome, op] of Object.entries<any>(r.implemento)) {
@@ -64,7 +66,7 @@ function problemas(id: string, f: Dados): string[] {
     if (!objeto(op)) { p.push(`implemento ${nome} precisa ser objeto ou null`); continue; }
     estranhas(nome, op, OPCOES[nome]!.op); estranhas(`${nome}.braco`, op.braco ?? {}, OPCOES[nome]!.braco);
   }
-  for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (lado === "outro" && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
+  for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (["outro", "este"].includes(lado) && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
   if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
   return p;
 }
@@ -80,7 +82,7 @@ test("#675 a conferência pega ID, porção, molde, fonte e repetição errados"
   const fases = [{ ...MOLDES[f.molde]!.fases[0], segundos: 0 }];
   for (const [troca, erro] of [[{ porcoes: ["nada"] }, /porção sem região/], [{ porcoes: porcoes(id, {}) }, /repete o catálogo/], [{ molde: "nada" }, /molde inexistente/],
     [{ fontes: [] }, /sem fonte/], [{ fontes: [...f.fontes, { ...f.fontes[0], url: "http://a.b" }] }, /sem https/], [{ camera: MOLDES[f.molde]!.camera }, /repete o molde/],
-    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ montagem: { maos: "nada" } }, /mãos nada/], [{ implemento: { nada: {} } }, /implemento nada/],
+    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ montagem: { maos: "nada" } }, /mãos nada/], [{ pegada: { dedos: "abertaa" } }, /dedos abertaa/], [{ implemento: { nada: {} } }, /implemento nada/],
     [{ outro_lado: { angulos: { cotovelo: [1, 2, 3] } } }, /precisa de 2/],
     [{ cabeca: "longa" }, /ficha\.cabeca não existe/], [{ angulos: { troncoo: 1 } }, /angulos\.troncoo/], [{ montagem: { pes: 1 } }, /montagem\.pes /], [{ camera: { zoom: 1 } }, /camera\.zoom/],
     [{ implemento: { banco: { encostoo: "peito" } } }, /banco\.encostoo/], [{ implemento: { nada: false } }, /implemento nada/], [{ implemento: { banco: false } }, /precisa ser objeto ou null/],
