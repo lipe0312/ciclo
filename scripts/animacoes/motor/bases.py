@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bases: onde ficam bacia e pes em cada posicao do corpo. Peca nova = uma funcao aqui + o nome em BASES.
 Cada funcao recebe (cena, angulos) e devolve (raiz, pe, para onde o joelho aponta). Medidas vem de "montagem"."""
 from boneco import *

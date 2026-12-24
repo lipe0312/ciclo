@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Ficha -> pose em cada instante, implementos e conferencia. So numpy. Nenhum exercicio aparece pelo nome aqui."""
 import json, os, numpy as np
 from boneco import *; from bases import BASES; from implementos import IMPLEMENTOS

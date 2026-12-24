@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Prepara o boneco UMA vez: malha base CC0 do MakeHuman + alvos CC0 -> corpo.npz.
 Quem chama e o prepara.mjs, depois de baixar e conferir os insumos.
 Eixos do resultado: X = esquerda do boneco, -Y = frente, Z = cima, em metros, pes no chao."""

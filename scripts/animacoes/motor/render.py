@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """blender -b --factory-startup --python motor/render.py -- <id> <pasta> <porcoes> [--prova]   (quem chama e o anima.py)
 Confere a ficha e grava <pasta>/<tema>/NNN.png com fundo transparente. Mesma ficha -> mesmos quadros. --prova: so 4 quadros.
 <porcoes>: a principal e as secundarias, separadas por virgula."""
