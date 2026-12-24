@@ -1,0 +1,7 @@
+{
+  "molde": "supino_inclinado",
+  "implemento": {"barra": {"meia": 1.0, "guiada": 1.65, "anilhas": [[0.175, 0.032], [0.13, 0.022]]}},
+  "adaptacao": "Banco a 30°. A barra corre reta, no trilho em pé, até a parte alta do peito. As medidas da máquina e os graus são estimativa.",
+  "fontes": [{"titulo": "Smith Machine Incline Bench Press (Atlas del Músculo)", "url": "https://www.atlasdelmusculo.com/en/exercises/smith-machine-incline-bench-press", "leitura": "página inteira, por resumo automático", "usado_para": "barra logo abaixo da clavícula, pegada um pouco mais larga que os ombros, antebraço em pé sob a barra, parar antes de travar, erros"}, {"titulo": "Smith Machine Bench Press & Incline Press Guide (Strength Shop)", "url": "https://strengthshop.eu/blogs/news/smith-machine-bench-press-and-incline-press", "leitura": "página inteira, por resumo automático", "usado_para": "banco a cerca de 30°, posição do banco sob o trilho, cotovelos sem abrir demais"}],
+  "angulos": {"ombro_abducao": [104, 67], "ombro_plano": [100, -5], "cotovelo": [14, 146]}
+}

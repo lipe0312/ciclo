@@ -1,0 +1,9 @@
+{
+  "molde": "crucifixo",
+  "implemento": {"banco": {"encosto": "costas", "comp": 0.42, "sobe": 0.3}},
+  "montagem": {"base": "sentado", "assento_altura": 0.44, "pes_meia_largura": 0.24, "tornozelo_frente": 0.44, "axila": true},
+  "angulos": {"ombro_abducao": [118, 100], "tronco": -52, "lombar": -5, "toracica": -3, "pescoco": 6},
+  "camera": {"azimute": 30, "elevacao": 40},
+  "adaptacao": "Banco a 30°. A fonte sugere 10 a 15° de cotovelo; ficaram 22°, iguais aos do crucifixo reto, para o braço não parecer esticado neste boneco. Os demais graus são estimativa.",
+  "fontes": [{"titulo": "Incline Dumbbell Fly (KeyLifter)", "url": "https://www.keylifter.com/exercises/incline-dumbbell-fly", "leitura": "página inteira, por resumo automático", "usado_para": "banco a 30°, cotovelo fixo, descer com o braço perto da horizontal, halteres quase se tocando em cima, erros"}]
+}

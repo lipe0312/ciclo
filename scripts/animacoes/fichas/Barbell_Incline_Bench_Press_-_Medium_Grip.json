@@ -1,0 +1,6 @@
+{
+  "molde": "supino_inclinado",
+  "implemento": {"banco": {"encosto": "costas", "comp": 0.42, "sobe": 0.3, "suporte": 1}},
+  "adaptacao": "Banco a 30°. Os graus do braço são estimativa, resolvidos pela geometria: barra encostada na parte alta do peito com o antebraço quase em pé. A altura do apoio da barra é estimativa.",
+  "fontes": [{"titulo": "Incline Bench Press (Your PT)", "url": "https://your-pt.com/exercises/incline-bench-press/", "leitura": "página inteira, por resumo automático", "usado_para": "banco de 15 a 30°, pegada um pouco fora da largura dos ombros, cotovelo a cerca de 45° do tronco, barra logo abaixo da clavícula, erros"}]
+}

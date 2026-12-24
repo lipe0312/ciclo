@@ -1,0 +1,16 @@
+{
+  "implemento": {"halteres": {}, "banco": {}},
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"base": "supino", "pes_meia_largura": 0.27, "pes_giro": 14, "maos": "livre", "assento_altura": 0.43},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [76, 84], "ombro_plano": [88, -3], "ombro_rotacao": [88, -3], "cotovelo": 22, "punho": 0, "pronacao": 0, "tronco": -83, "lombar": -8, "toracica": -5, "pescoco": 19, "escapula_retracao": 10},
+  "encosta": [["quadril", "banco", 8], ["ombro", "banco", 8]],
+  "fases": [
+    {"nome": "braços fechados", "de": 0, "ate": 0, "segundos": 0.3, "esforco": true},
+    {"nome": "abertura", "de": 0, "ate": 1, "segundos": 1.7, "esforco": false},
+    {"nome": "peito alongado", "de": 1, "ate": 1, "segundos": 0.25, "esforco": false},
+    {"nome": "fechamento", "de": 1, "ate": 0, "segundos": 1.3, "esforco": true},
+    {"nome": "braços fechados", "de": 0, "ate": 0, "segundos": 0.2, "esforco": true}
+  ],
+  "camera": {"azimute": 34, "elevacao": 26}
+}

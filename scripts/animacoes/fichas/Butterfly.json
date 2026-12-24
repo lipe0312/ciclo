@@ -1,0 +1,10 @@
+{
+  "molde": "crucifixo",
+  "implemento": {"halteres": null, "banco": null, "maquina": {"assento": "costas", "braco": {"em": "cima", "eixo": 1.5}}},
+  "montagem": {"base": "sentado", "assento_altura": 0.47, "pes_meia_largura": 0.2, "tornozelo_frente": 0.42},
+  "angulos": {"ombro_abducao": 82, "tronco": 0, "lombar": 0, "toracica": 0, "pescoco": 3, "escapula_retracao": 12},
+  "encosta": [["quadril", "maquina", 8], ["ombro", "maquina", 8]],
+  "camera": {"azimute": 30, "elevacao": 24},
+  "adaptacao": "Máquina com braço que gira em cima do ombro e pegador pendurado; o desenho é genérico. A altura do banco, o alcance e os graus são estimativa.",
+  "fontes": [{"titulo": "Pec Deck (Your PT)", "url": "https://your-pt.com/exercises/pec-deck/", "leitura": "página inteira, por resumo automático", "usado_para": "cotovelo levemente dobrado e fixo, pegadores na altura do peito, não abrir além do ponto em que o ombro roda para a frente, juntar sem precisar bater, erros"}]
+}

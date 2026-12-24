@@ -1,0 +1,11 @@
+{
+  "molde": "crucifixo",
+  "implemento": {"halteres": null, "banco": null, "polia": {"acessorio": "alca", "topo": [1.25, 0.55, 0.22], "coluna": 0.45}},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 8, "assento_altura": null},
+  "angulos": {"ombro_abducao": [108, 24], "ombro_plano": [93, 4], "ombro_rotacao": [90, 4], "cotovelo": 16, "tronco": 8, "lombar": 0, "toracica": 0, "pescoco": -4, "joelho": 22, "pe_y": -0.15, "quadril_recuo": 0.14},
+  "outro_lado": {"trabalha": 1, "angulos": {"joelho": 14, "pe_y": 0.17}},
+  "encosta": [],
+  "camera": {"azimute": 24, "elevacao": 2},
+  "adaptacao": "Os graus, a distância das colunas e a altura das roldanas são estimativa. As mãos terminam na altura do queixo, sem cruzar, com os braços quase retos.",
+  "fontes": [{"titulo": "Low-to-high cable flyes (Stronnect)", "url": "https://stronnect.com/en/exercises/low-to-high-cable-fly/", "leitura": "página inteira, por resumo automático", "usado_para": "polias baixas, um pé à frente, mãos subindo na diagonal até se encontrarem, altura do queixo ou um pouco abaixo, sem inclinar o tronco para trás, erros"}]
+}

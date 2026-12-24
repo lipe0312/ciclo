@@ -1,0 +1,10 @@
+{
+  "molde": "supino",
+  "implemento": {"barra": null, "halteres": {}, "banco": {}},
+  "pegada": {"eixo": [1, -0.3, 0], "polegar": "fechado", "fundo_na_palma": 0.86},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"meia_largura": [0.18, 0.28, 0.33], "ombro_abducao": [81, 34, 61], "ombro_plano": [55, 17, -41], "cotovelo": [9, 95, 141], "punho": 0, "escapula_retracao": 10, "ombro_rotacao": 0},
+  "encosta": [["quadril", "banco", 8], ["ombro", "banco", 8]],
+  "adaptacao": "A fonte não dá a largura no alto nem no peito. Os graus são estimativa: os halteres sobem quase juntos, sem bater, e descem até a altura do peito, ao lado dele, com o antebraço quase em pé. Neste boneco o braço é longo para a espessura do peito, então o cotovelo passa da linha do banco.",
+  "fontes": [{"titulo": "Dumbbell Bench Press (Your PT)", "url": "https://your-pt.com/exercises/dumbbell-bench-press/", "leitura": "página inteira, por resumo automático", "usado_para": "palmas um pouco viradas para a frente, cotovelos a 45 a 60° do tronco, punho sobre o cotovelo, altura embaixo, leve arco para dentro, parar antes de travar, erros"}]
+}

@@ -17,6 +17,10 @@ class Pecas(list):
             for R, e in an: o.cil(C + sg * X * (x + .002), C + sg * X * (x + e), R, "borracha"); x += e + .002
             o.cil(C + sg * X * x, C + sg * X * L, .023, "metal")
     def liga(o, a, b, r, mat, **k): o.append(dict(t="cabo", a=np.asarray(a, float), b=np.asarray(b, float), r=r, mat=mat, **k))
+    def suporte(o, g):
+        """as duas colunas que guardam a barra, atras das maos g"""
+        yr = g[1] + .125; zr = g[2] - .10
+        for sg in (-1, 1): o.cx([sg * .50, yr, zr / 2], I, [.026, .026, zr / 2], "estrutura"); o.cx([sg * .50, yr, .018], I, [.03, .20, .018], "estrutura"); o.cx([sg * .50, yr - .035, zr - .045], I, [.022, .055, .012], "estrutura")
     def poste(o, x, y, z, l=.03):
         """coluna do chao ate z, com pe"""
         o.cx([x, y, z / 2], I, [l, l, z / 2], "estrutura"); o.cx([x, y, .016], I, [.16, .04, .016], "estrutura")
@@ -44,23 +48,24 @@ def halteres(s, P, op):
         for sg in (-1, 1): o.cil(g + sg * e * .066, g + sg * e * .098, .050, "borracha", **(dict(mao=1) if op.get("centro") else {})); o.cil(g + sg * e * .098, g + sg * e * .122, .042, "borracha")
     return o
 def barra(s, P, op):
-    """meia: metade do comprimento. anilhas: [raio, espessura] de cada. w: 1 = barra W. guiada: 1 = trilhos do Smith"""
+    """meia: metade do comprimento. anilhas: [raio, espessura] de cada. w: 1 = barra W. guiada: 1 = trilhos do Smith, com 2,05 m; acima de 1, a altura deles"""
     o = Pecas(); C = P["barra"] if "barra" in P else meio(P); L, an = op["meia"], op["anilhas"]
     if op.get("w"):
         n = len(o); o.barra(C, L, an); g = P["G"]; e = P["eixo_mao"]; e = e * np.sign(e[0]); a, b = g - e * .05, g + e * .05; c = np.array([b[0] + .05, C[1], C[2]]); o[n] = dict(o[n], a=a * LADOS[1], b=a)
         for k in LADOS: o.cil(a * k, b * k, .0135, "metal", mao=1); o.cil(b * k, c * k, .0135, "metal", mao=1); o.cil(c * k, (C + X * L) * k, .0135, "metal")
     else: o.barra(C, L, an)
     if op.get("guiada"):
-        y = (s.P0["barra"] if "barra" in P else s.P0["G"])[1]
-        for x in (-.66, .66): o.cil([x, y, .03], [x, y, 2.05], .016, "metal"); o.cil([x, y, C[2] - .05], [x, y, C[2] + .05], .034, "borracha"); o.poste(x, y + .10, 2.05); o.cx([x, y + .05, 2.05], I, [.03, .08, .02], "estrutura"); o.cx([x, y, .02], I, [.03, .30, .02], "estrutura")
-        o.cx([0, y + .10, 2.05], I, [.66, .02, .02], "estrutura")
+        y = (s.P0["barra"] if "barra" in P else s.P0["G"])[1]; h = op["guiada"] if op["guiada"] > 1 else 2.05
+        for x in (-.66, .66): o.cil([x, y, .03], [x, y, h], .016, "metal"); o.cil([x, y, C[2] - .05], [x, y, C[2] + .05], .034, "borracha"); o.poste(x, y + .10, h); o.cx([x, y + .05, h], I, [.03, .08, .02], "estrutura"); o.cx([x, y, .02], I, [.03, .30, .02], "estrutura")
+        o.cx([0, y + .10, h], I, [.66, .02, .02], "estrutura")
     return o
 def banco(s, P, op):
-    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. atravessado: y = banco reto de lado a lado, na frente do corpo. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
+    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. atravessado: y = banco reto de lado a lado, na frente do corpo. assento: 0 tira. suporte: 1 = apoio da barra, no banco reto ou inclinado. y: [de, ate] = banco reto nessa posicao"""
     o = Pecas(); hb = op.get("altura") or s.m.get("assento_altura", .45)
     if "encosto" in op:
         c = o.tronco(s, op["encosto"], op.get("comp", .38), op.get("sobe", .28)); r0 = s.P0["raiz"]; o.poste(c[0], c[1], c[2] - .02)
         if op.get("assento", 1): o.cx([0, r0[1] - .10, hb - .035], I, [.16, .19, .035], "estofado", apoio=1); o.cx([0, (r0[1] - .10 + c[1]) / 2, hb - .09], I, [.03, abs(c[1] - r0[1] + .10) / 2 + .1, .02], "estrutura"); o.poste(0, r0[1] - .18, hb - .07)
+        if op.get("suporte"): o.suporte(s.P0["G"])
         return o
     if "atravessado" in op:
         y = op["atravessado"]; o.cx([0, y, hb - .035], I, [.45, .145, .035], "estofado", apoio=1); o.cx([0, y, hb - .09], I, [.39, .035, .020], "estrutura")
@@ -69,9 +74,7 @@ def banco(s, P, op):
     y0, y1 = op.get("y") or (-.10, s.P0["Hn"]["head"][1] + .20); yc = (y1 + y0) / 2; m = (y1 - y0) / 2
     o.cx([0, yc, hb - .035], I, [.145, m, .035], "estofado", apoio=1); o.cx([0, yc, hb - .09], I, [.035, m - .06, .020], "estrutura")
     for y in (y0 + .14, y1 - .14): o.cx([0, y, (hb - .10) / 2], I, [.03, .03, (hb - .10) / 2], "estrutura"); o.cx([0, y, .018], I, [.21, .03, .018], "estrutura")
-    if op.get("suporte"):
-        yr = s.P0["G"][1] + .125; zr = s.P0["G"][2] - .10
-        for sg in (-1, 1): o.cx([sg * .50, yr, zr / 2], I, [.026, .026, zr / 2], "estrutura"); o.cx([sg * .50, yr, .018], I, [.03, .20, .018], "estrutura"); o.cx([sg * .50, yr - .035, zr - .045], I, [.022, .055, .012], "estrutura")
+    if op.get("suporte"): o.suporte(s.P0["G"])
     return o
 def scott(s, P, op):
     """almofada embaixo do braco, com coluna. comp: meio comprimento ao longo do braco. centro: onde fica, de 0 (ombro) a 1 (cotovelo). coluna: y dela quando precisa ficar longe das pernas; uma travessa liga a almofada"""
@@ -155,7 +158,8 @@ def maquina_panturrilha(s, P, op):
     return o
 def maquina(s, P, op):
     """toda maquina de eixo. assento: "costas" ou "peito" = banco com encosto desse lado; "reto" = sem encosto; "deitado" = mesa de brucos.
-    braco: em = canela, joelho, coxa (rolo em cima) ou mao; lado = 1 na frente ou por fora, -1 atras ou por dentro; eixo = joelho ou [x, y, z], onde ele gira.
+    braco: em = canela, joelho, coxa (rolo em cima), mao ou cima; lado = 1 na frente ou por fora, -1 atras ou por dentro; eixo = joelho ou [x, y, z], onde ele gira.
+    em = cima: braco que gira em pe, num eixo acima do ombro (voador e o inverso dele), com o pegador pendurado; eixo = a altura dele e nao ha lado.
     A alavanca nao estica: com em = mao, a mao anda no arco dela (ponto_mao em cena.py); com em = joelho, o eixo fica embaixo do quadril."""
     o = Pecas(); h = s.m["assento_altura"]; Q0 = s.P0["Q"]; K0 = s.P0["K"]; tubo = dict(r=.018, mat="estrutura")
     if op["assento"] == "deitado": y0, y1 = s.P0["Hn"]["head"][1] - .12, K0[1] - .05; o.cx([0, (y0 + y1) / 2, h - .035], I, [.19, (y1 - y0) / 2, .035], "estofado", apoio=1); o.poste(0, y0 + .2, h - .07); o.poste(0, y1 - .1, h - .07); o.cx([0, (y0 + y1) / 2, .02], I, [.04, (y1 - y0) / 2, .02], "estrutura")
@@ -163,19 +167,26 @@ def maquina(s, P, op):
         y0, y1 = min(K0[1] + .09, -.12), .13; o.cx([0, (y0 + y1) / 2, h - .035], I, [.20, (y1 - y0) / 2, .035], "estofado", apoio=1); o.poste(0, y0 + .10, h - .07)
         if op["assento"] == "costas": c = o.tronco(s, "costas", .30, .30); o.poste(0, c[1] + .04, c[2]); o.cx([0, (y0 + c[1]) / 2 + .07, h - .09], I, [.04, (c[1] - y0) / 2 - .03, .022], "estrutura")
         elif op["assento"] == "peito": c = o.tronco(s, "peito", .16, .36); o.poste(0, c[1] - .04, c[2])
-    b = op["braco"]; sg = b["lado"]; eixo = b["eixo"]
+    b = op["braco"]; sg = b.get("lado"); eixo = b["eixo"]
     for p, k in lados(P):
         A, K, G = p["A"], p["K"], p["G"]; E0 = K0 if eixo == "joelho" else np.array(eixo, float)
         if b["em"] == "canela": d = nrm(A - K); f = p["pe"]["frente"]; f = nrm(f - d * (f @ d)); c = K + d * s.c.L4 * .86 + f * sg * .092; o.cil(c * [0, 1, 1], c * k, .046, "estofado", apoio=1); x = .27; fim = c * [0, 1, 1] + X * x; o.cil(c * k, fim * k, .012, "metal")
         elif b["em"] == "joelho": d = nrm(K - p["Q"]); n = nrm(np.cross(Z, d)) * -1; n = n if n[0] > 0 else -n; c = K - d * .14 + n * sg * .105; o.cx(c * k, np.stack([n * k, d * k, Z], 1), [.028, .10, .075], "estofado", apoio=1); x = None; cima = c + n * sg * .045; fim = cima * [1, 1, 0] + Z * E0[2]; o.cil(fim * k, cima * k, **tubo)
         elif b["em"] == "coxa": c = K + Z * .102 + Y * .05; R = np.linalg.norm((K0 + Z * .102 + Y * .05 - E0)[1:]); c[1] = E0[1] + np.sqrt(R * R - (c[2] - E0[2]) ** 2); o.cil(c * [0, 1, 1], c * k, .046, "estofado", apoio=1); x = .27; fim = c * [0, 1, 1] + X * x; o.cil(c * k, fim * k, .012, "metal")
+        elif b["em"] == "cima":
+            e = p["eixo_mao"] * np.sign(p["eixo_mao"][2] or 1); S = p["S"]; topo = np.array([G[0], G[1], eixo]); pivo = np.array([S[0], S[1], eixo]); o.cil((G - e * .075) * k, (G + e * .075) * k, .0145, "metal", mao=1)
+            o.cil((G + e * .07) * k, topo * k, .013, "metal", mao=1); o.cil(topo * k, pivo * k, **tubo); o.cil((pivo - Z * .045) * k, (pivo + Z * .045) * k, .040, "borracha"); yc = s.P0["S"][1] + .30
+            o.poste(S[0] * k[0], yc, eixo, .022); o.cx([S[0] * k[0], (S[1] + yc) / 2, eixo + .055], I, [.022, (yc - S[1]) / 2 + .022, .018], "estrutura"); continue
         else: e = p["eixo_mao"]; o.cil((G - e * .085) * k, (G + e * .085) * k, .0145, "metal", mao=1); G0, e0 = (s.P0 if k[0] > 0 else s.P0["D"])["G"], (s.P0 if k[0] > 0 else s.P0["D"])["eixo_mao"]; fim = G + e * (.085 if e0 @ (E0 - G0) > 0 else -.085); x = None
         ei = E0 if x is None else E0 * [0, 1, 1] + X * x; o.liga(ei * k, fim * k, **tubo); o.cil((ei - X * .02) * k, (ei + X * .02) * k, .042, "borracha"); o.poste(ei[0] * k[0], ei[1], ei[2] - .03, .02)
     return o
+def parede(s, P, op):
+    """parede em montagem.parede, atras das maos; o material deixa ver atraves dela"""
+    o = Pecas(); o.cx([0, s.m["parede"] - .025, .86], I, [.46, .025, .86], "parede", apoio=1); return o
 def colchonete(s, P, op):
     o = Pecas()
     if "mao" in s.cache: y = s.cache["mao"][1]; e = max(0, s.v0[:, 1].max() - .24); o.cx([0, y / 2 - .02 + e / 2, -.006], I, [.42, abs(y) / 2 + .30 + e / 2, .006], "estofado", apoio=1)  # e: quanto os pes passam do fim dele
     else: a, b = s.v0.min(0), s.v0.max(0); o.cx([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -.006], I, [(b[0] - a[0]) / 2 + .05, (b[1] - a[1]) / 2 + .03, .006], "estofado", apoio=1, fundo=1)
     return o
 
-IMPLEMENTOS = {f.__name__: f for f in (halteres, barra, banco, scott, elastico, degrau, barra_fixa, roda, polia, assento_puxada, assento_remada, leg_press, maquina_panturrilha, maquina, colchonete)}
+IMPLEMENTOS = {f.__name__: f for f in (halteres, barra, banco, scott, elastico, degrau, barra_fixa, roda, polia, assento_puxada, assento_remada, leg_press, maquina_panturrilha, maquina, colchonete, parede)}
