@@ -6,7 +6,7 @@ FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
 FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
-PARTES = dict(mao=("wrist", "metacarpal", "finger"), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
+PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
 def dentro(p, v):
     """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
@@ -94,7 +94,7 @@ class Cena:
     def meia_pose(s, u, raiz):
         q = s.q(u); r, pe, joelho = s.base(q); raiz = r if raiz is None else raiz; preso = {}
         if "quadril" in q and s.m["base"] != "ajoelhado": pe, joelho = perna_livre(s, q, raiz)
-        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if s.pegada.get("polegar") == "fechado" else dedos; P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
+        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if dedos == "garra" and s.pegada.get("polegar") == "fechado" else dedos; P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
     def pose(s, u):
         """P e o lado esquerdo; P["D"], o direito ainda sem espelhar (o mesmo P quando os lados sao iguais)"""
         P = s.meia_pose(u, None if s.guia is s else s.raiz(u)); P["D"] = P

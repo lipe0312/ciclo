@@ -1,0 +1,8 @@
+{
+  "molde": "supino",
+  "pegada": {"meia_largura": 0.205, "polegar": "fechado"},
+  "angulos": {"ombro_abducao": [86, 45], "ombro_plano": [84, -80], "cotovelo": [9, 142]},
+  "camera": {"azimute": 52, "elevacao": 14},
+  "adaptacao": "Os graus são estimativa: a barra encosta na parte baixa do peito com o cotovelo rente ao tronco.",
+  "fontes": [{"titulo": "Close-Grip Bench Press (Your PT)", "url": "https://your-pt.com/exercises/close-grip-bench-press/", "leitura": "página inteira, por resumo automático", "usado_para": "mãos na largura dos ombros, cotovelos a 30 a 45° do tronco, barra na parte baixa do peito, 2 a 3 s na descida, erros"}]
+}

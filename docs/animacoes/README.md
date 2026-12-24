@@ -44,8 +44,9 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
 - `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes.
+- `montagem.joelhos_no_chao: true`: na `prancha`, o corpo gira nos joelhos em vez da ponta dos pés (flexão de joelhos).
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
-- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `braco` (do ombro ao cotovelo), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
@@ -73,7 +74,7 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 | `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
 | `panturrilha` | ponta do pé no degrau | 5 |
 | `ajoelhado` | joelho no chão ou no banco | 3 |
-| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V) / remada baixa / leg press | 3 / 2 / 1 |
+| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`) / remada baixa / leg press | 3 / 2 / 1 |
 
 Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
 
@@ -90,7 +91,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `degrau` | altura e lugar | 7 |
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
 | `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
-| `elastico` / `scott` | | 3 / 3 |
+| `elastico` / `scott` | `scott`: `centro` e `comp` levam a almofada ao cotovelo sem pegar o peito, `coluna` afasta a coluna das pernas | 3 / 3 |
 | `roda` / `leg_press` / `maquina_panturrilha` | | 1 / 1 / 1 |
 
 **Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `chao`, `antebraco`, `alca`, `alca_ombro`.
@@ -111,7 +112,10 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `agachamento` | `Barbell_Full_Squat` | `paralelas` | `Dips_-_Triceps_Version` |
 | `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
 | `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
+| `extensao_acima` | `Standing_Dumbbell_Triceps_Extension` | `extensao_deitado` | `Lying_Dumbbell_Tricep_Extension` |
 | `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
+
+`remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 
@@ -121,7 +125,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (10):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up` e `Wall_Push-Up`.
+**Ainda sem peça (8):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump` e `Wall_Push-Up`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 

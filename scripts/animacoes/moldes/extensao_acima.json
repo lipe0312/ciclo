@@ -1,0 +1,9 @@
+{
+  "implemento": {"halteres": {"centro": 1}},
+  "pegada": {"meia_largura": 0.036, "polegar": "fechado", "caminho": "angulos"},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.12, "pes_giro": 10, "maos": "neutro", "axila": true},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"ombro_abducao": 168, "ombro_plano": 80, "ombro_rotacao": 0, "cotovelo": [130, 80, 18], "punho": [-5, -40, -68], "polo": [[0.25, 1, 0.5], [0.25, 1, 0.5], [0.25, 1, 0.3]], "joelho": 6, "tronco": 2, "pescoco": 4, "escapula_elevacao": 18, "eixo": [[1, 0, 0], [1, 0, 0], [1, 0, 0]]},
+  "fases": [{"nome": "pausa alongada", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}, {"nome": "extensao", "de": 0, "ate": 1, "segundos": 1.2, "esforco": true}, {"nome": "braços quase esticados", "de": 1, "ate": 1, "segundos": 0.3, "esforco": true}, {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.7, "esforco": false}, {"nome": "pausa alongada", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}],
+  "camera": {"azimute": 128, "elevacao": 10}
+}

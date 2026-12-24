@@ -1,0 +1,11 @@
+{
+  "molde": "maquina_empurrar",
+  "implemento": {"scott": {"centro": 0.9, "comp": 0.08, "coluna": -0.66}, "maquina": {"assento": "costas", "braco": {"em": "mao", "lado": 1, "eixo": [0.34, -0.25, 0.98]}}},
+  "pegada": {"meia_largura": 0.2, "eixo": [0, -1, -0.25], "polegar": "fechado"},
+  "angulos": {"ombro_abducao": [74, 74], "ombro_plano": [90, 90], "cotovelo": [108, 12], "polo": null, "tronco": -8, "escapula_retracao": [4, 4]},
+  "encosta": [["mao", "maquina", 0], ["ombro", "maquina", 5], ["braco", "scott", 8]],
+  "adaptacao": "A altura do braço apoiado e os graus são estimativa; o eixo da máquina fica na linha do cotovelo.",
+  "fontes": [{"titulo": "Machine Triceps Extension (Adapt)", "url": "https://adapt-hub.com/exercises/machine-triceps-extension", "leitura": "página inteira, por resumo automático", "usado_para": "braços apoiados, cotovelo na linha do eixo, costas no encosto, pegada neutra, do cotovelo dobrado ao braço esticado, erros"}],
+  "montagem": {"maos": "barra"},
+  "camera": {"azimute": 72, "elevacao": 12}
+}

@@ -70,8 +70,10 @@ def banco(s, P, op):
         for sg in (-1, 1): o.cx([sg * .50, yr, zr / 2], I, [.026, .026, zr / 2], "estrutura"); o.cx([sg * .50, yr, .018], I, [.03, .20, .018], "estrutura"); o.cx([sg * .50, yr - .035, zr - .045], I, [.022, .055, .012], "estrutura")
     return o
 def scott(s, P, op):
-    """almofada embaixo do braco, com coluna"""
-    o = Pecas(); S, E = s.P0["S"], s.P0["E"]; d = nrm((E - S) * [0, 1, 1]); n = np.cross(X, d); n = n if n[2] < 0 else -n; c = (S * .30 + E * .70) * [0, 1, 1] + n * .088; o.cx(c, np.stack([X, d, n], 1), [.27, .15, .03], "estofado", apoio=1); o.poste(0, c[1] - .05, c[2] + min((.03 - n[1] * y) / n[2] for y in (-.08, -.02))); return o  # a coluna para na face de baixo
+    """almofada embaixo do braco, com coluna. comp: meio comprimento ao longo do braco. centro: onde fica, de 0 (ombro) a 1 (cotovelo). coluna: y dela quando precisa ficar longe das pernas; uma travessa liga a almofada"""
+    o = Pecas(); S, E = s.P0["S"], s.P0["E"]; d = nrm((E - S) * [0, 1, 1]); n = np.cross(X, d); n = n if n[2] < 0 else -n; k = op.get("centro", .70); c = (S * (1 - k) + E * k) * [0, 1, 1] + n * .088; o.cx(c, np.stack([X, d, n], 1), [.27, op.get("comp", .15), .03], "estofado", apoio=1); z = c[2] + min((.03 - n[1] * y) / n[2] for y in (-.08, -.02)); y = op.get("coluna", c[1] - .05); o.poste(0, y, z)  # a coluna para na face de baixo
+    if "coluna" in op: f = c[1] - .09; o.cx([0, (y + f) / 2, z - .022], I, [.03, abs(f - y) / 2 + .02, .022], "estrutura")
+    return o
 def elastico(s, P, op):
     """pisado: passa por baixo da sola e sobe por fora do pe"""
     o = Pecas(); v = s.v0; A = s.P0["A"] + FR * .05; fora = v[(v[:, 0] > 0) & (v[:, 2] < .03) & (np.abs(v[:, 1] - A[1]) < .03), 0].max() + .006
@@ -168,7 +170,7 @@ def maquina(s, P, op):
     return o
 def colchonete(s, P, op):
     o = Pecas()
-    if "mao" in s.cache: y = s.cache["mao"][1]; o.cx([0, y / 2 - .02, -.006], I, [.42, abs(y) / 2 + .30, .006], "estofado", apoio=1)
+    if "mao" in s.cache: y = s.cache["mao"][1]; e = max(0, s.v0[:, 1].max() - .24); o.cx([0, y / 2 - .02 + e / 2, -.006], I, [.42, abs(y) / 2 + .30 + e / 2, .006], "estofado", apoio=1)  # e: quanto os pes passam do fim dele
     else: a, b = s.v0.min(0), s.v0.max(0); o.cx([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -.006], I, [(b[0] - a[0]) / 2 + .05, (b[1] - a[1]) / 2 + .03, .006], "estofado", apoio=1, fundo=1)
     return o
 

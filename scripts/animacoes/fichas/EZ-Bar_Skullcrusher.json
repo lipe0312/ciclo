@@ -1,0 +1,7 @@
+{
+  "molde": "extensao_deitado",
+  "implemento": {"halteres": null, "barra": {"meia": 0.5, "w": 1, "anilhas": [[0.1, 0.028], [0.08, 0.02]]}},
+  "pegada": {"meia_largura": 0.14, "eixo": [1, 0, 0.3]},
+  "adaptacao": "Os graus são estimativa: a barra para logo acima da testa.",
+  "fontes": [{"titulo": "Skull Crusher (Your PT)", "url": "https://your-pt.com/exercises/skull-crusher/", "leitura": "página inteira, por resumo automático", "usado_para": "braço quase vertical e parado, cotovelos para o teto, peso até a testa ou pouco além, parar antes de travar, erros"}]
+}

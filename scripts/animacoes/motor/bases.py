@@ -47,11 +47,14 @@ def panturrilha(s, q):
 
 def prancha(s, q):
     """corpo rigido girando nas pontas dos pes; a inclinacao sai do cotovelo da ficha.
-    dobra: flexao do quadril em graus, com as pernas na mesma reta e o tronco caido para as maos (corpo em V)"""
-    c = s.c; w, _ = pes(s); bola = np.array([w, 0, c.dedo[2]]); D = s.dist(2)
+    dobra: flexao do quadril em graus, com as pernas na mesma reta e o tronco caido para as maos (corpo em V)
+    montagem.joelhos_no_chao: o corpo gira nos joelhos, com a canela deitada atras e a ponta do pe no chao"""
+    c = s.c; w, _ = pes(s); joelhos = s.m.get("joelhos_no_chao"); bola = np.array([w, 0, .048 if joelhos else c.dedo[2]]); D = c.L3 if joelhos else s.dist(2)  # joelhos: o pivo e a junta do joelho
+    def atras():  # pe na ponta, a uma canela exata do joelho
+        pe = na_ponta(s, np.array([w, 0, c.dedo[2]]), 82); d = pe["tor"] - bola; return dict(pe, tor=pe["tor"] + Y * (np.sqrt(c.L4**2 - d[2]**2) - d[1]))
     def monta(inc, dobra):
-        th = 90 - inc; Rl = rot(X, th); Rb, o = coxa(s, dict(tronco=th + dobra)); up = Rl @ Z; fd = Rl @ FR; de = np.radians(q["tornozelo"]); f2 = np.cos(de) * fd + np.sin(de) * up; ci = np.cross(X, f2); ci = -ci if ci @ up < 0 else ci
-        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); Q = tor + up * D; Q[0] = o[0]; return Q - o, dict(tor=tor, frente=f2, cima=ci, dedo_R=fr(FR, Z)), fd, th + dobra
+        th = 90 - inc; Rl = rot(X, th); Rb, o = coxa(s, dict(tronco=th + dobra)); up = Rl @ Z; fd = Rl @ FR; de = np.radians(q.get("tornozelo", 0)); f2 = np.cos(de) * fd + np.sin(de) * up; ci = np.cross(X, f2); ci = -ci if ci @ up < 0 else ci
+        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); tor = bola if joelhos else tor; Q = tor + up * D; Q[0] = o[0]; return Q - o, atras() if joelhos else dict(tor=tor, frente=f2, cima=ci, dedo_R=fr(FR, Z)), fd, th + dobra
     def busca(ang, lo, mao):
         """inclinacao em que ombro e punho ficam a distancia que o cotovelo pede; mao(ombro) da o ponto no chao"""
         alvo = np.sqrt(c.L1**2 + c.L2**2 + 2*c.L1*c.L2*np.cos(np.radians(ang["cotovelo"]))); dobra = ang.get("dobra", 0); hi = 45. + dobra / 3
