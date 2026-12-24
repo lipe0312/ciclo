@@ -177,6 +177,7 @@ test("mídia: Range devolve 206 com o pedaço certo (Safari só toca vídeo assi
   const id = (await ok(upload(env, "ana", "gymId=a&equipmentId=halteres", bytes, "video/mp4"), 201)).data.id;
   const get = (range?: string) => (import("../src/index.ts") as Promise<any>).then((m) => m.default.fetch(new Request(`http://localhost:8791/api/media/${id}`, { headers: { "x-dev-user": "ana", ...(range ? { Range: range } : {}) } }), env));
   const full = await get(); assert.equal(full.status, 200); assert.equal(full.headers.get("Accept-Ranges"), "bytes");
+  assert.equal(full.headers.get("Cache-Control"), "private, max-age=3600"); // #678 mídia da conta: nunca o cache longo do catálogo
   assert.equal((await full.arrayBuffer()).byteLength, 100);
   const part = await get("bytes=10-19"); assert.equal(part.status, 206); assert.equal(part.headers.get("Content-Range"), "bytes 10-19/100");
   assert.deepEqual([...new Uint8Array(await part.arrayBuffer())], [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);

@@ -5,7 +5,7 @@
 // Staging e produção: só o dono roda (precisa de `npx wrangler login`).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,9 +21,10 @@ const AMBIENTES = {
   staging: { db: STAGING_DB, bucket: STAGING_R2, alvo: ["--remote"] },
   producao: { db: "ciclo-db", bucket: "ciclo-media", alvo: ["--remote"] },
 };
+const MAX_BYTES = 2 * 1024 ** 2; // por arquivo; os clipes reais têm até 60 KB
 const LOTE = 100; // linhas por INSERT (o D1 aceita até 100 KB por instrução)
 
-/** Os clipes da pasta, conferidos (catálogo, 6 arquivos, conteúdo do tipo certo). Qualquer problema para tudo antes de enviar. */
+/** Os clipes da pasta, conferidos (catálogo, 6 arquivos comuns de até 2 MB, conteúdo do tipo certo). Qualquer problema para tudo antes de enviar. */
 export function lerPasta(pasta) {
   const clipes = [], problemas = [];
   for (const d of readdirSync(pasta, { withFileTypes: true })) {
@@ -31,7 +32,9 @@ export function lerPasta(pasta) {
     if (!noCatalogo(d.name)) { problemas.push(`${d.name}: não está no catálogo`); continue; }
     for (const tema of TEMAS_CLIPE) for (const [formato, mime] of Object.entries(MIME_CLIPE)) {
       const arquivo = join(pasta, d.name, `${tema}.${formato}`);
-      if (!existsSync(arquivo)) { problemas.push(`${d.name}/${tema}.${formato}: falta o arquivo`); continue; }
+      const st = lstatSync(arquivo, { throwIfNoEntry: false }); // lstat: link simbólico não é arquivo comum
+      if (!st) { problemas.push(`${d.name}/${tema}.${formato}: falta o arquivo`); continue; }
+      if (!st.isFile() || st.size > MAX_BYTES) { problemas.push(`${d.name}/${tema}.${formato}: precisa ser um arquivo comum de até 2 MB`); continue; }
       const b = readFileSync(arquivo);
       if (tipoPorConteudo(b) !== mime) { problemas.push(`${d.name}/${tema}.${formato}: o conteúdo não é ${mime}`); continue; }
       const hash = createHash("sha256").update(b).digest("hex").slice(0, 16);
@@ -72,9 +75,12 @@ export function publicar({ pasta, ambiente = "local", rodar = wrangler }) {
   return { enviados: novos.length, iguais: clipes.length - novos.length };
 }
 
+/** Opções da linha de comando: sem `--ambiente`, é sempre local. */
+export const lerArgs = (args) => parseArgs({ args, options: { pasta: { type: "string" }, ambiente: { type: "string", default: "local" } } }).values;
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const { pasta, ambiente } = parseArgs({ options: { pasta: { type: "string" }, ambiente: { type: "string", default: "local" } } }).values;
+    const { pasta, ambiente } = lerArgs(process.argv.slice(2));
     if (!pasta) throw new Error("Uso: npm run animacoes:publicar -- --pasta <pasta> [--ambiente local|staging|producao]");
     const r = publicar({ pasta: resolve(pasta), ambiente });
     console.log(`✔ ${ambiente}: ${r.enviados} arquivo(s) enviado(s), ${r.iguais} já estava(m) igual(is).`);

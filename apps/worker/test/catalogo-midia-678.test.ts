@@ -2,13 +2,14 @@
 // apagar conta e limpeza de órfãos sem tocar nele, e a publicação do script de ponta a ponta (wrangler falso sobre o D1 e o R2 do teste).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EXERCISE_BY_ID } from "@ciclo/core";
 import { ORFAOS, midiaAparelho, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { mediaPrefix } from "../src/db.ts";
 import { chaveDoClipe } from "../src/midia-catalogo.ts";
-import { publicar } from "../../../scripts/animacoes-publicar.mjs";
+import { lerArgs, publicar } from "../../../scripts/animacoes-publicar.mjs";
 import { call, makeEnv } from "./fakes.ts";
 midiaAparelho.ativa = true; // #252: a mídia da conta entra no teste de apagar a conta
 
@@ -179,6 +180,10 @@ test("toda tabela tem user_id, menos as desta lista (conteúdo sem dono só com 
   assert.deepEqual(achadas.sort(), SEM_USER_ID.sort(), "tabela nova sem user_id: registre aqui com o motivo (e a ADR, se for conteúdo)");
 });
 
+test("todo id do catálogo cabe na forma do CHECK da migration (é o que entra no SQL do script)", () => {
+  assert.deepEqual(Object.keys(EXERCISE_BY_ID).filter((id) => !/^[A-Za-z0-9_-]{1,80}$/.test(id)), []);
+});
+
 test("o app não tem rota de escrita no catálogo", () => {
   assert.deepEqual(routeSignatures().filter((s) => s.includes("/api/catalogo")), ["GET /api/catalogo/midia", "GET /api/catalogo/midia/:exercicio/:arquivo"]);
 });
@@ -211,6 +216,10 @@ test("publicar: se o envio falha, o índice não muda; pasta com problema não e
   mkdirSync(join(pasta, "Nao_Existe"));
   assert.throws(() => publicar({ pasta, rodar: w.rodar }), (e: Error) => /claro\.webm: falta/.test(e.message) && /escuro\.webp: o conteúdo/.test(e.message) && /Nao_Existe: não está/.test(e.message));
   assert.throws(() => publicar({ pasta: pastaCom(t), rodar: w.rodar }), /nenhum exercício/);
+  const outra = pastaCom(t, EX), alvo = join(outra, EX, "claro.mp4");
+  writeFileSync(alvo, Buffer.concat([clipe("mp4", 0), Buffer.alloc(2 * 1024 ** 2 - 39)])); // 2 MB + 1 byte
+  rmSync(join(outra, EX, "claro.webp")); symlinkSync(join(outra, EX, "escuro.webp"), join(outra, EX, "claro.webp"));
+  assert.throws(() => publicar({ pasta: outra, rodar: w.rodar }), (e: Error) => /claro\.mp4: precisa ser/.test(e.message) && /claro\.webp: precisa ser/.test(e.message));
   assert.equal(w.cmds.length, 0);
 });
 
@@ -226,5 +235,8 @@ test("publicar: o padrão é local; staging e produção só com a escolha expl�
       assert.equal(c[0] === "d1" ? c[2] : c[3], c[0] === "d1" ? db : bucket);
     }
   }
+  // a linha de comando (só a leitura das opções: o teste nunca chama o wrangler de verdade)
+  assert.equal(lerArgs(["--pasta", "x"]).ambiente, "local");
+  assert.equal(lerArgs(["--pasta", "x", "--ambiente", "staging"]).ambiente, "staging");
   for (const ruim of ["prod", "", "constructor"]) assert.throws(() => comandos(ruim), /local, staging ou producao/);
 });
