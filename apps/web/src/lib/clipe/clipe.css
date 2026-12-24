@@ -14,3 +14,5 @@
 .ex-palco>.clipe{position:absolute;inset:0;display:block}
 .ex-palco>.clipe>.clipe-tela{height:100%;max-height:none;aspect-ratio:auto;border:0;border-radius:inherit;box-shadow:none}
 .ex-palco .clipe-img{bottom:28px;height:auto}
+/* celular baixo: a altura é que limita o quadrado e sobra dos lados, onde a legenda cabe; o vídeo usa o palco inteiro */
+@media (max-width:959px) and (max-height:700px){.ex-palco .clipe-img{bottom:0}}

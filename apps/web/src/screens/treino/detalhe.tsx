@@ -14,7 +14,7 @@ import { DetalhePersonalizado } from "./personalizado.tsx";
 import { CargaExercicio } from "./carga-exercicio.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
-import { Clipe, OQueMuda, useListaPronta } from "../../lib/clipe/index.tsx";
+import { Clipe, OQueMuda } from "../../lib/clipe/index.tsx";
 import { Exercicio as CartaoEvolucao } from "../evolucao/musculo.tsx";
 import { diaMes } from "../evolucao/datas.ts";
 import { H, carregarHome } from "../hoje/estado.ts";
@@ -26,7 +26,7 @@ const List = ({ title, items, empty, muda }: { title: string; items?: string[]; 
 
 export function Detalhe({ id }: { id: string }) {
   if (C.ehIdPersonalizado(id)) return <DetalhePersonalizado id={id} />; // #107
-  const it = C.CATALOG_BY_ID[id], tx = useTexto(id), pronta = useListaPronta(); // #679 o corpo sai de uma vez, sem o clipe empurrar depois
+  const it = C.CATALOG_BY_ID[id], tx = useTexto(id);
   if (!it) return <EstadoLento tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
   const primary = it.subMuscles?.length ? it.subMuscles : it.type === "forca" ? DEFAULT_SUB[it.m] : [];
   const alts = it.type === "cardio" ? C.CARDIO.filter((c) => c.id !== it.id).slice(0, 4) : [];
@@ -34,7 +34,7 @@ export function Detalhe({ id }: { id: string }) {
   const midia = it.type === "forca" ? MediaBox({ exId: it.id, grande: true }) : null;
   return <>
     <p class="kicker">{it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"}</p><h1 style="margin:2px 0 14px">{it.nm}</h1>
-    {pronta && <div class="grid dash"><div class="stack">
+    <div class="grid dash"><div class="stack">
       <Clipe key={it.id} id={it.id} legenda />
       <Cartao><div class="facts num" style="margin-top:0">
           {it.type === "forca" ? <><span><b>{it.r[0]}–{it.r[1]}</b> {it.medida === "tempo" ? "s" : "reps"}</span>{it.medida === "ambos" && <span>por tempo ou reps</span>}<span>descanso <b>{it.rest}s</b></span>{it.stretch && <span class="badge">alongado</span>}</>
@@ -52,7 +52,7 @@ export function Detalhe({ id }: { id: string }) {
       {it.type === "forca" && <AlternativasLazy id={it.id} />}
       {alts.length > 0 && <Cartao tag="nav" cls="linhas" aria-label="Alternativas"><h2>Alternativas</h2>{alts.map((a) =>
         <Linha key={a.id} icone={C.MODALIDADES.find((m) => m.id === a.id)?.icon ?? "run"} titulo={a.nm} sub="cardio" href={href("treino", ["exercicio", a.id])} />)}</Cartao>}
-    </div></div>}</>;
+    </div></div></>;
 }
 
 /** #125 Alternativas de força: a mesma lista da folha Trocar (C.alternativas). Baixa ao abrir: o banco fica fora do JS inicial. */

@@ -7,9 +7,6 @@ import { saidaPendente } from "../saida/marca.ts";
 export type Tema = "escuro" | "claro";
 export type Arquivos = { webm?: string; mp4?: string; webp?: string };
 type Midia = Record<string, Partial<Record<Tema, Arquivos>>>;
-/** Quanto o detalhe espera a lista antes de desenhar sem clipe (depois disso nada é inserido: sem pulo de layout). */
-const ESPERA_MS = 600;
-
 let lista: Midia | null = null, pedido: Promise<void> | null = null;
 
 export function carregarClipes(): Promise<void> {
@@ -22,8 +19,8 @@ export function carregarClipes(): Promise<void> {
 /** Só endereço da própria rota vai para a tela. */
 const nosso = (u: unknown) => (typeof u === "string" && u.startsWith("/api/catalogo/midia/") ? u : undefined);
 
-/** Os arquivos do exercício no tema, ou null. `tardio`: quem tem espaço fixo pode receber o clipe depois de montado; os outros só
- *  mostram o que já se sabia ao montar. */
+/** Os arquivos do exercício no tema, ou null. Quem não tem espaço fixo (`tardio` falso) só mostra o que já se sabia ao montar: a lista
+ *  que chega depois não empurra o que a pessoa lê, e o clipe entra na próxima abertura. */
 export function useArquivos(id: string, tema: Tema, tardio: boolean): Arquivos | null {
   const [aoMontar] = useState(() => lista);
   const [, forca] = useState(0);
@@ -35,18 +32,4 @@ export function useArquivos(id: string, tema: Tema, tardio: boolean): Arquivos |
   }, []);
   const a = (tardio ? lista : aoMontar)?.[id]?.[tema];
   return a ? { webm: nosso(a.webm), mp4: nosso(a.mp4), webp: nosso(a.webp) } : null;
-}
-
-/** true quando já se sabe a lista (ou se desistiu de esperar): o detalhe desenha o corpo de uma vez, com ou sem clipe. */
-export function useListaPronta(): boolean {
-  const [pronta, set] = useState(() => !!lista || !SERVER);
-  useEffect(() => {
-    if (pronta) return;
-    let vivo = true;
-    const fim = () => { if (vivo) set(true); };
-    const t = setTimeout(fim, ESPERA_MS);
-    void carregarClipes().then(() => { clearTimeout(t); fim(); });
-    return () => { vivo = false; clearTimeout(t); };
-  }, []);
-  return pronta;
 }

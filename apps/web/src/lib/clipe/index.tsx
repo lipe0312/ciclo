@@ -8,23 +8,24 @@ import { DEFAULT_SUB } from "../mapa-musculos/index.tsx";
 import { useArquivos, type Arquivos, type Tema } from "./dados.ts";
 import "./clipe.css";
 
-export { carregarClipes, useListaPronta } from "./dados.ts";
+export { carregarClipes } from "./dados.ts";
 
 const REDUZ = "(prefers-reduced-motion: reduce)";
 const temaDaTela = (): Tema => (document.documentElement.getAttribute("data-modo") === "claro" ? "claro" : "escuro");
 
-/** Claro ou escuro como está no <html> (o "sistema" já chega resolvido ali); troca junto com a tela. */
-function useTema(): Tema {
-  const [tema, set] = useState(temaDaTela);
+/** O que o <html> diz (modo da tela, folha aberta), acompanhando a troca. */
+function useDoHtml<T>(ler: () => T, atributo: string): T {
+  const [v, set] = useState(ler);
   useEffect(() => {
     if (typeof MutationObserver !== "function") return;
-    const o = new MutationObserver(() => set(temaDaTela()));
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-modo"] });
-    set(temaDaTela());
+    const o = new MutationObserver(() => set(ler));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: [atributo] });
+    set(ler);
     return () => o.disconnect();
   }, []);
-  return tema;
+  return v;
 }
+const folhaAberta = () => document.documentElement.classList.contains("folha-on");
 
 function useReduzir() {
   const [reduz, set] = useState(() => matchMedia(REDUZ).matches);
@@ -58,7 +59,7 @@ export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
   /** o que fica quando não há clipe */
   reserva?: ComponentChildren;
 }) {
-  const a = useArquivos(id, useTema(), tardio), chave = a?.webm ?? a?.mp4 ?? a?.webp;
+  const a = useArquivos(id, useDoHtml(temaDaTela, "data-modo"), tardio), chave = a?.webm ?? a?.mp4 ?? a?.webp;
   const [quebrado, setQuebrado] = useState<string>();
   if (!a || !chave || chave === quebrado) return <>{reserva}</>;
   return <Tela key={chave} a={a} alt={descricaoDoClipe(id)} legenda={legenda} onErro={() => setQuebrado(chave)} />;
@@ -66,12 +67,15 @@ export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
 
 function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: boolean; onErro: () => void }) {
   const caixa = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null);
-  const reduz = useReduzir();
+  const reduz = useReduzir(), folha = useDoHtml(folhaAberta, "class");
+  const fontes = ([[a.webm, "video/webm"], [a.mp4, "video/mp4"]] as const).filter(([src]) => src);
+  // capa e vídeo falham cada um por si: a reserva só entra quando não sobrou nenhum
+  const [semCapa, setSemCapa] = useState(!a.webp), [semVideo, setSemVideo] = useState(!fontes.length);
   const [naTela, setNaTela] = useState(false), [visto, setVisto] = useState(false), [comQuadro, setComQuadro] = useState(false);
   /** a escolha no botão (null = o padrão) e a recusa do aparelho em tocar sozinho (economia de energia) */
   const [escolha, setEscolha] = useState<boolean | null>(null), [recusou, setRecusou] = useState(false);
   const toca = escolha ?? (!reduz && !recusou);
-  const fontes = ([[a.webm, "video/webm"], [a.mp4, "video/mp4"]] as const).filter(([src]) => src);
+  useEffect(() => { if (semCapa && semVideo) onErro(); }, [semCapa, semVideo]);
 
   useEffect(() => {
     const ver = (v: boolean) => { setNaTela(v); if (v) setVisto(true); };
@@ -82,20 +86,21 @@ function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: 
   }, []);
 
   const tocar = () => { const v = video.current; if (!v) return; v.muted = true; void v.play?.()?.catch((e) => { if (e?.name === "NotAllowedError") setRecusou(true); }); };
-  useEffect(() => { if (naTela && toca) tocar(); else video.current?.pause?.(); }, [naTela, toca, visto]);
+  // com uma folha na frente, só toca o clipe que está dentro dela (o observador de cima não enxerga o que cobre)
+  useEffect(() => { if (naTela && toca && !(folha && !caixa.current?.closest(".sheet"))) tocar(); else video.current?.pause?.(); }, [naTela, toca, visto, folha]);
   // o play sai no próprio toque: com economia de energia o aparelho só aceita assim
   const alternar = () => { setEscolha(!toca); setRecusou(false); if (toca) video.current?.pause?.(); else tocar(); };
 
   return <div class="clipe">
     <div class="clipe-tela" ref={caixa}>
       <div class="clipe-img" role="img" aria-label={alt}>
-        {visto && a.webp && <img src={a.webp} alt="" decoding="async" onError={onErro} />}
-        {visto && fontes.length > 0 && <video ref={video} class={comQuadro ? "on" : ""} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" onPlaying={() => setComQuadro(true)}>
+        {visto && !semCapa && <img src={a.webp} alt="" decoding="async" onError={() => setSemCapa(true)} />}
+        {visto && !semVideo && <video ref={video} class={comQuadro ? "on" : ""} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" onPlaying={() => setComQuadro(true)}>
           {/* só o erro da última fonte conta: antes dele o navegador ainda tenta a seguinte */}
-          {fontes.map(([src, type], i) => <source key={src} src={src} type={type} onError={i === fontes.length - 1 ? onErro : undefined} />)}
+          {fontes.map(([src, type], i) => <source key={src} src={src} type={type} onError={i === fontes.length - 1 ? () => setSemVideo(true) : undefined} />)}
         </video>}
       </div>
-      {(reduz || recusou || escolha !== null) && fontes.length > 0 && <BotaoIcone cls="clipe-tocar" rotulo={toca ? "Pausar o clipe" : "Tocar o clipe"} icone={toca ? "pause" : "play"} onClick={alternar} />}
+      {(reduz || recusou || escolha !== null) && !semVideo && <BotaoIcone cls="clipe-tocar" rotulo={toca ? "Pausar o clipe" : "Tocar o clipe"} icone={toca ? "pause" : "play"} onClick={alternar} />}
     </div>
     {legenda && <p class="tiny sub clipe-aviso">Mostra a ideia geral do movimento.</p>}
   </div>;

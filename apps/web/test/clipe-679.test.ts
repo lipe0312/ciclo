@@ -1,5 +1,5 @@
-// #679 Clipe do exercício: tema e formato, só carrega o que está visível, reduzir movimento, lista pedida uma vez e a tela como antes
-// sem clipe. Renderização real (Preact + DOM mínimo). Dados fictícios.
+// #679 Clipe do exercício: tema e formato, só carrega o que está visível, reduzir movimento, folha na frente, lista pedida uma vez e a
+// tela como antes sem clipe. Renderização real (Preact + DOM mínimo). Dados fictícios.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -32,7 +32,10 @@ g.MutationObserver = class {
   disconnect() { temas.delete(this.f); }
 };
 let tocados = 0, pausados = 0;
-Object.assign(No.prototype, { play() { tocados++; return Promise.resolve(); }, pause() { pausados++; } });
+Object.assign(No.prototype, {
+  play() { tocados++; return Promise.resolve(); }, pause() { pausados++; },
+  closest(this: No, s: string) { for (let e: No | null = this; e; e = e.parentNode) if (e.className.split(" ").includes(s.slice(1))) return e; return null; },
+});
 
 const ID = "Dumbbell_Bicep_Curl";
 const url = (tema: string, f: string) => `/api/catalogo/midia/${ID}/${tema}-0123456789abcdef.${f}`;
@@ -135,7 +138,8 @@ test("sem clipe, com erro, endereço de fora ou arquivo que não abre: sobra só
   const soReserva = (r: No) => assert.deepEqual(r.todos().map((e) => e.localName + "." + e.className), ["i.reserva"]);
   const casos: (() => Promise<Response>)[] = [
     async () => Response.json({ midia: {} }),
-    async () => new Response("{}", { status: 401, headers: { "Content-Type": "application/json" } }),
+    // a sessão vencida como o Worker responde: com o api() comum, este código levaria para #entrar
+    async () => Response.json({ error: "não autorizado", code: "entrar" }, { status: 401 }),
     async () => new Response("{}", { status: 404, headers: { "Content-Type": "application/json" } }),
     async () => { throw new TypeError("sem rede"); },
     async () => Response.json({ midia: { [ID]: { escuro: { webm: "javascript:alert(1)", mp4: "https://exemplo.com/a.mp4", webp: "<img src=x>" } } } }),
@@ -149,16 +153,57 @@ test("sem clipe, com erro, endereço de fora ou arquivo que não abre: sobra só
     assert.equal(loc.hash, hash, "a figura não leva ninguém para #entrar");
     limpar(M, r);
   }
-  const M = await app(), r = raiz();
+});
+
+test("capa e vídeo falham cada um por si: a reserva só entra quando nada carrega", async () => {
+  const M = await app(), r = raiz(), sobrou = () => r.todos().map((e) => e.localName + "." + e.className);
   await M.carregarClipes();
   await montar(M, r, { id: ID, reserva: reserva(M) });
   await ver(true);
+  tags(r, "img")[0].dispatch("Error");
+  await assentar();
+  assert.equal(tags(r, "img").length, 0);
+  assert.equal(tags(r, "video").length, 1, "sem a capa o vídeo continua");
   const [webm, mp4] = tags(r, "source");
   assert.equal((webm.ouvintes.Error ?? []).length, 0, "falha do WebM ainda tenta o MP4");
   mp4.dispatch("Error");
   await assentar();
-  soReserva(r);
+  assert.deepEqual(sobrou(), ["i.reserva"]);
   limpar(M, r);
+
+  const M2 = await app(), r2 = raiz();
+  reduz = true;
+  await M2.carregarClipes();
+  await montar(M2, r2, { id: ID, reserva: reserva(M2) });
+  await ver(true);
+  tags(r2, "source")[1].dispatch("Error");
+  await assentar();
+  assert.equal(tags(r2, "img").length, 1, "sem o vídeo fica a capa");
+  assert.equal(tags(r2, "video").length + tags(r2, "button").length + r2.porClasse("reserva").length, 0);
+  limpar(M2, r2);
+});
+
+test("folha aberta: o clipe de trás pausa e volta ao fechar; o de dentro dela toca", async () => {
+  const M = await app(), fora = raiz(), folha = g.document.createElement("div") as No;
+  folha.setAttribute("class", "sheet");
+  const dentro = raiz();
+  folha.appendChild(dentro);
+  const abrirFolha = async (v: boolean) => { g.document.documentElement.classList.toggle("folha-on", v); for (const f of [...temas]) f(); await assentar(); };
+  await M.carregarClipes();
+  await montar(M, fora, { id: ID });
+  await ver(true);
+  let p = pausados, t = tocados;
+  await abrirFolha(true);
+  assert.ok(pausados > p, "o de trás pausa");
+  assert.equal(tocados, t);
+  await montar(M, dentro, { id: ID });
+  await ver(true);
+  assert.equal(tocados - t, 1, "só o da folha toca");
+  t = tocados;
+  M.render(null, dentro);
+  await abrirFolha(false);
+  assert.equal(tocados - t, 1, "fechou: o de trás volta");
+  limpar(M, fora);
 });
 
 test("demo: nem pede a lista", async () => {
@@ -170,29 +215,33 @@ test("demo: nem pede a lista", async () => {
   limpar(M, r);
 });
 
-test("detalhe: sem clipe fica como antes; lista atrasada não empurra a tela depois", async () => {
+test("detalhe: o conteúdo sai na hora; lista que chega depois não empurra e entra na próxima abertura", async () => {
+  const primeiro = (r: No) => (r.porClasse("stack")[0].childNodes[0] as No).className;
   let M = await app(), r = raiz();
   resposta = async () => Response.json({ midia: {} });
-  M.render(M.h(M.Detalhe, { id: ID }), r); await assentar(200);
+  M.render(M.h(M.Detalhe, { id: ID }), r); await assentar();
   assert.equal(r.porClasse("clipe").length, 0);
-  assert.equal(r.porClasse("stack")[0].childNodes[0].nodeType, 1);
-  assert.ok((r.porClasse("stack")[0].childNodes[0] as No).className.includes("cartao"), "o primeiro bloco segue sendo o dos fatos");
+  assert.ok(primeiro(r).includes("cartao"), "o primeiro bloco segue sendo o dos fatos");
   limpar(M, r);
 
   M = await app(); r = raiz();
-  M.render(M.h(M.Detalhe, { id: ID }), r); await assentar(200);
-  assert.ok((r.porClasse("stack")[0].childNodes[0] as No).className.includes("clipe"), "com clipe, ele vem primeiro");
+  await M.carregarClipes();
+  M.render(M.h(M.Detalhe, { id: ID }), r);
+  assert.ok(primeiro(r).includes("clipe"), "lista já na memória: o clipe vem junto, primeiro");
   limpar(M, r);
 
   M = await app(); r = raiz();
   let chegar = () => {};
   resposta = () => new Promise((ok) => { chegar = () => ok(Response.json({ midia: MIDIA })); });
   M.render(M.h(M.Detalhe, { id: ID }), r);
-  await assentar(750);
-  assert.ok(r.porClasse("stack").length, "desistiu de esperar e desenhou a tela");
+  assert.ok(primeiro(r).includes("cartao"), "nada espera a lista");
+  await assentar(); // o pedido sai no efeito
   chegar(); await assentar();
   M.render(M.h(M.Detalhe, { id: ID }), r); await assentar();
-  assert.equal(r.porClasse("clipe").length, 0);
+  assert.equal(r.porClasse("clipe").length, 0, "chegou depois: não entra nesta abertura");
+  M.render(null, r);
+  M.render(M.h(M.Detalhe, { id: ID }), r);
+  assert.ok(primeiro(r).includes("clipe"), "na próxima, entra");
   limpar(M, r);
 });
 
