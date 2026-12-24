@@ -56,15 +56,68 @@ Nela, cada subpasta é um ID do catálogo, com `{escuro,claro}.{webm,mp4,webp}` 
 
 ## Peças que existem
 
-| Peça | Onde | Hoje |
-|---|---|---|
-| Base (posição do corpo) | `motor/bases.py` | `em_pe`, `supino`, `sentado`, `remada`, `leg_press`, `panturrilha`, `prancha` |
-| Implemento | `motor/implementos.py` | `halteres`, `barra_banco`, `barra_costas`, `polia_alta`, `polia_puxada`, `polia_baixa`, `leg_press`, `maquina_panturrilha`, `colchonete` |
-| Mãos | `motor/cena.py`, em `pose` | `livre`, `barra`, `neutro`, `barra_costas`, `chao`, `alca`, `alca_ombro` |
-| Porção pintada | `motor/boneco.py`, em `regioes` | mesmos IDs de porção do catálogo |
-| Molde (família de movimento) | `moldes/*.json` | `elevacao`, `rosca`, `extensao`, `supino`, `agachamento`, `puxada`, `remada`, `leg_press`, `flexao`, `panturrilha` |
-| Tema | `temas.json` | `escuro`, `claro`: só cores e luz, a cena é a mesma |
+O número é quantos dos 139 exercícios de força cabem em cada peça. É plano: só têm ficha e clipe os que estão em `fichas/`.
 
-Peça nova só com um exercício que a use. Nada de `if` com nome de exercício no motor: um teste impede.
+**Base**, onde fica o corpo (`motor/bases.py`):
+
+| Base | Serve para | Exercícios |
+|---|---|---|
+| `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé | 54 |
+| `sentado` | sentado, reclinado, deitado no chão, de bruços e de lado (`rola`) | 41 |
+| `supino` | deitado no banco | 7 |
+| `pendurado` | mãos presas e corpo que sobe: barra fixa, paralelas, mergulho | 7 |
+| `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
+| `panturrilha` | ponta do pé no degrau | 5 |
+| `ajoelhado` | joelho no chão ou no banco | 3 |
+| `prancha` / `remada` / `leg_press` | flexão / remada baixa / leg press | 2 / 2 / 1 |
+
+Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
+
+**Implemento** (`motor/implementos.py`; as opções estão no texto de cada função). A ficha pode juntar vários, e `null` tira o que veio do molde:
+
+| Implemento | Opções | Exercícios |
+|---|---|---|
+| `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana | 26 |
+| `banco` | reto ou com encosto nas costas ou no peito; o ângulo vem do tronco | 24 |
+| `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
+| `colchonete` | | 19 |
+| `maquina` | assento e um braço que empurra canela, joelho, coxa ou mão | 16 |
+| `degrau` | altura e lugar | 7 |
+| `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
+| `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
+| `elastico` / `scott` | | 3 / 3 |
+| `roda` / `leg_press` / `maquina_panturrilha` | | 1 / 1 / 1 |
+
+**Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `chao`, `antebraco`, `alca`, `alca_ombro`.
+
+**Moldes** (`moldes/*.json`), com uma ficha de exemplo:
+
+| Molde | Exemplo | Molde | Exemplo |
+|---|---|---|---|
+| `elevacao` | `Side_Lateral_Raise` | `cadeira` | `Leg_Extensions` |
+| `rosca` | `Incline_Dumbbell_Curl` | `leg_press` | `Leg_Press` |
+| `extensao` | `Triceps_Pushdown` | `panturrilha` | `Standing_Calf_Raises` |
+| `supino` | `Barbell_Bench_Press_-_Medium_Grip` | `ponte` | `Butt_Lift_Bridge` |
+| `maquina_empurrar` | `Leverage_Chest_Press` | `deitado_de_lado` | `Side_Lying_Hip_Abduction` |
+| `puxada` | `Wide-Grip_Lat_Pulldown` | `abdominal` | `Crunches` |
+| `barra_fixa` | `Pullups` | `prancha` | `Plank` |
+| `remada` | `Seated_Cable_Rows` | `roda_abdominal` | `Ab_Roller` |
+| `remada_livre` | `One-Arm_Dumbbell_Row` | `flexao` | `Pushups` |
+| `agachamento` | `Barbell_Full_Squat` | `paralelas` | `Dips_-_Triceps_Version` |
+| `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
+| `terra` | `Romanian_Deadlift` | | |
+
+**Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
+
+```json
+"outro_lado": { "angulos": { "ombro_abducao": 12 } }
+```
+
+**Cabeça do músculo.** `"cabeca": "longa"` pinta a cabeça em vermelho forte e o resto do músculo claro. Bíceps: `longa`, `curta`. Tríceps: `longa`, `lateral`, `medial`. Antebraço: `frente`, `tras`.
+
+**Ainda sem peça (11):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Side_Bridge`, `Star_Jump`, `Knee_Push-Up`, `Knee_Close_Push-Up`, `Wall_Push-Up` e `Pike_Push-Up`.
+
+Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 
 Origem e licenças: [procedencia.md](procedencia.md).
