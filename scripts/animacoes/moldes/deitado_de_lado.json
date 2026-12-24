@@ -2,7 +2,7 @@
   "implemento": {"colchonete": {}},
   "montagem": {"base": "sentado", "assento_altura": 0, "pes_meia_largura": 0.11, "maos": "livre", "rola": -90, "inclina": 13, "chao_z": -0.0125},
   "quadros": [0, 1],
-  "encosta": [["quadril", "colchonete", 5], ["ombro", "colchonete", 5]],
+  "encosta": [["quadril", "colchonete", 5], ["ombro", "colchonete", 5, "outro"]],
   "angulos": {"tronco": -90, "quadril": -4, "quadril_abducao": [0, 42], "joelho": 4, "tornozelo": 5, "ombro_abducao": 35, "ombro_plano": -40, "ombro_rotacao": 40, "cotovelo": 70, "punho": 0, "pronacao": 90},
   "outro_lado": {"angulos": {"quadril": 14, "quadril_abducao": -12.5, "joelho": 30, "ombro_abducao": 165, "ombro_plano": 88, "ombro_rotacao": 90, "cotovelo": 112}},
   "fases": [

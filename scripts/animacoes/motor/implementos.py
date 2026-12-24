@@ -2,7 +2,7 @@
 """Implementos: formas simples (cilindro, caixa, cabo) em volta do boneco. Peca nova = uma funcao aqui + o nome em IMPLEMENTOS.
 Cada funcao recebe (cena, pose, opcoes da ficha) e devolve Pecas. cena.P0 e a pose inicial: o que e fixo no chao sai dela.
 A ficha pode juntar varios: "implemento": {"halteres": {}, "banco": {"encosto": 45}}. As opcoes de cada um estao no texto da funcao.
-mao=1: a mao pode encostar. apoio=1: o corpo se apoia, afunda ate 22 mm. t="cabo" estica entre dois pontos."""
+mao=1: a mao pode encostar. apoio=1: o corpo se apoia, afunda ate 22 mm. t="cabo" estica entre dois pontos. fundo=1: a camera nao enquadra."""
 from boneco import *
 I = np.eye(3); LADOS = (np.array([1, 1, 1]), np.array([-1, 1, 1]))
 
@@ -167,7 +167,7 @@ def maquina(s, P, op):
 def colchonete(s, P, op):
     o = Pecas()
     if "mao" in s.cache: y = s.cache["mao"][1]; o.cx([0, y / 2 - .02, -.006], I, [.42, abs(y) / 2 + .30, .006], "estofado", apoio=1)
-    else: y0, y1 = s.v0[:, 1].min(), s.v0[:, 1].max(); o.cx([0, (y0 + y1) / 2, -.006], I, [.42, (y1 - y0) / 2 + .06, .006], "estofado", apoio=1)
+    else: a, b = s.v0.min(0), s.v0.max(0); o.cx([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -.006], I, [(b[0] - a[0]) / 2 + .05, (b[1] - a[1]) / 2 + .03, .006], "estofado", apoio=1, fundo=1)
     return o
 
 IMPLEMENTOS = {f.__name__: f for f in (halteres, barra, banco, scott, elastico, degrau, barra_fixa, roda, polia, assento_puxada, assento_remada, leg_press, maquina_panturrilha, maquina, colchonete)}

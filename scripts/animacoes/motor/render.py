@@ -46,6 +46,7 @@ az, el = math.radians(ficha["camera"]["azimute"]), math.radians(ficha["camera"][
 for u in np.linspace(0, 1, 7):
     P = cena.pose(u); pts.append(corpo.malha(P)[::7])
     for p in cena.implementos(P):
+        if p.get("fundo"): continue
         if p["t"] == "cx": pts.append(p["c"] + np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]) * p["h"] @ p["R"].T)
         elif p["t"] == "cil": B = base_z(p["b"] - p["a"]); an = np.linspace(0, 2 * np.pi, 12); ci = (np.cos(an)[:, None] * B[:, 0] + np.sin(an)[:, None] * B[:, 1]) * p["r"]; pts += [p["a"] + ci, p["b"] + ci]
 pts = np.concatenate(pts); alvo = (pts.min(0) + pts.max(0)) / 2; DIST = 8.; olho = alvo + dirc * DIST; zc = dirc; xc = nrm(np.cross(Z, zc)); yc = np.cross(zc, xc); r = pts - olho; pr = np.stack([r @ xc, r @ yc], 1) / -(r @ zc)[:, None]; lo, hi = pr.min(0), pr.max(0); meio_, tam = (lo + hi) / 2, (hi - lo).max() * 1.10

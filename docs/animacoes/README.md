@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):
@@ -43,7 +43,7 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
-- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`.
+- `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`. Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar
