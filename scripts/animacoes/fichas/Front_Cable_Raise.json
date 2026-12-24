@@ -1,7 +1,7 @@
 {
  "molde": "elevacao",
  "implemento": {"halteres": null, "polia": {"acessorio": "barra", "topo": [0, 0.6, 0.14], "coluna": 0.52}},
- "pegada": {"meia_largura": 0.17, "caminho": "angulos"},
+ "pegada": {"meia_largura": 0.17, "caminho": "angulos", "polegar": "fechado"},
  "montagem": {"pes_meia_largura": 0.2, "maos": "barra"},
  "angulos": {"ombro_abducao": [15, 106], "ombro_plano": 90, "escapula_elevacao": [0, 8]},
  "camera": {"azimute": 60},

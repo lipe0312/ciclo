@@ -1,10 +1,10 @@
 {
  "molde": "desenvolvimento",
  "implemento": {"halteres": null, "banco": null, "barra": {"meia": 0.74, "anilhas": [[0.15, 0.03], [0.11, 0.022]]}},
- "pegada": {"meia_largura": 0.29, "fundo_na_palma": 0.7},
+ "pegada": {"meia_largura": 0.29},
  "montagem": {"base": "em_pe", "assento_altura": null, "pes_meia_largura": 0.12, "pes_giro": 8, "maos": "barra"},
  "quadros": [0, 0.3, 0.55, 1],
- "angulos": {"ombro_abducao": [26, 70, 127, 172], "ombro_plano": [80, 80, 60, 45], "ombro_rotacao": 0, "cotovelo": [143, 122, 90, 9], "punho": [-66, -42, -18, -10], "joelho": 4, "tronco": 0, "pescoco": [0, -14, -6, 2], "escapula_elevacao": [0, 3, 8, 16]},
+ "angulos": {"ombro_abducao": [26, 70, 127, 172], "ombro_plano": [80, 80, 60, 45], "ombro_rotacao": 0, "cotovelo": [143, 122, 90, 9], "punho": [-66, -42, -18, -10], "joelho": 4, "tronco": 0, "pescoco": [0, -14, -6, 2], "escapula_elevacao": [0, 4, 12, 24]},
  "encosta": [],
  "camera": {"azimute": 50},
  "adaptacao": "Os graus são estimativa. O punho estende mais no rack (cerca de 66°) para a barra ficar junto da clavícula; a cabeça recua 14° para a barra passar.",

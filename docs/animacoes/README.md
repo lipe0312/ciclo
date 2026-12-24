@@ -43,6 +43,8 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `quadros`: posição de cada quadro-chave no movimento, de 0 a 1.
 - `angulos`, em graus: uma lista tem um valor por quadro-chave; um número sozinho vale em todos. `polo` é a direção do cotovelo (vetor), sempre em lista.
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
+- `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes.
+- `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
 - `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 

@@ -1,5 +1,6 @@
 {
  "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
  "implemento": {"halteres": {"so": 1}, "banco": {"encosto": "lado", "assento": 0, "comp": 0.26, "sobe": 0.12}},
  "montagem": {"rola": -45, "assento_altura": 0, "chao_z": -0.0125, "pes_meia_largura": 0.055, "pes_giro": 4},
  "quadros": [0, 0.5, 1],

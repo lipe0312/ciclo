@@ -1,5 +1,6 @@
 {
  "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
  "implemento": {"banco": {"y": [-0.14, 0.4]}},
  "montagem": {"base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.15, "tornozelo_frente": 0.42},
  "angulos": {"ombro_abducao": [15, 89], "ombro_plano": [8, 18], "joelho": null, "tronco": 0},

@@ -1,5 +1,6 @@
 {
  "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
  "quadros": [0, 0.25, 0.5, 0.75, 1],
  "angulos": {"ombro_abducao": [14, 107, 14, 14, 14], "ombro_plano": 90, "pronacao": 180, "escapula_elevacao": [0, 8, 0, 0, 0]},
  "outro_lado": {"trabalha": 1, "angulos": {"ombro_abducao": [14, 14, 14, 107, 14], "escapula_elevacao": [0, 0, 0, 8, 0]}},

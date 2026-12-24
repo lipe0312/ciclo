@@ -87,7 +87,7 @@ class Cena:
     def meia_pose(s, u, raiz):
         q = s.q(u); r, pe, joelho = s.base(q); raiz = r if raiz is None else raiz; preso = {}
         if "quadril" in q and s.m["base"] != "ajoelhado": pe, joelho = perna_livre(s, q, raiz)
-        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, **preso); return P
+        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if s.pegada.get("polegar") == "fechado" else dedos; P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
     def pose(s, u):
         """P e o lado esquerdo; P["D"], o direito ainda sem espelhar (o mesmo P quando os lados sao iguais)"""
         P = s.meia_pose(u, None if s.guia is s else s.raiz(u)); P["D"] = P

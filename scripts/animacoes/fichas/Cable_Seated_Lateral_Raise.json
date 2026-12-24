@@ -1,5 +1,6 @@
 {
  "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
  "implemento": {"halteres": null, "polia": {"acessorio": "alca", "so": 1, "topo": [-0.72, -0.56, 0.26]}, "banco": {"y": [-0.14, 0.4]}},
  "montagem": {"base": "sentado", "assento_altura": 0.46, "pes_meia_largura": 0.15, "tornozelo_frente": 0.42},
  "angulos": {"ombro_abducao": [16, 89], "ombro_plano": [75, 25], "joelho": null, "tronco": 0},
