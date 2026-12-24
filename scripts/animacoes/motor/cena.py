@@ -6,7 +6,7 @@ FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
 FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
-PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
+PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
 def dentro(p, v):
     """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
@@ -46,7 +46,7 @@ class Cena:
         t = i / (s.quadros() - 1) * s.dur; a = 0; fs = s.f["fases"]
         for k, f in enumerate(fs):
             if t <= a + f["segundos"] + 1e-9 or k == len(fs) - 1:
-                x = min(max((t - a) / f["segundos"], 0), 1); u = f["de"] + (f["ate"] - f["de"]) * suave5(x); break
+                x = min(max((t - a) / f["segundos"], 0), 1); u = f["de"] + (f["ate"] - f["de"]) * (x if f.get("constante") else suave5(x)); break  # constante: sem acelerar nem frear (ciclo)
             a += f["segundos"]
         alvo = lambda k: 1. if fs[k % len(fs)]["esforco"] else 0.  # sobe no esforco, volta na outra fase, sem degrau (e fecha o ciclo)
         ini, fim = alvo(k - 1), alvo(k); r = min(.35, f["segundos"]) ; y = suave5(min((t - a) / r, 1)); return float(u), float(ini + (fim - ini) * y)
@@ -159,6 +159,7 @@ class Cena:
             P = s.pose(u)
             if k % 2 == 0 or u in s.us:
                 v, prims = s.c.malha(P), s.implementos(P); inv, on = s.invasao(P, v, prims)
+                if not all(np.isfinite(x).all() for x in [v, *(p[n] for p in prims for n in "abcRhr" if n in p)]): r["fora"].append("posicao invalida em u=%.2f" % u)
                 for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e o tronco sao um so
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
                     for lado in [x < 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))

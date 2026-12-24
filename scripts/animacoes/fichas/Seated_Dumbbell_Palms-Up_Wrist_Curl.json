@@ -1,0 +1,12 @@
+{
+  "molde": "rosca_punho",
+  "implemento": {"barra": null, "colchonete": null, "halteres": {}, "banco": {"y": [-0.14, 0.2]}},
+  "montagem": {"base": "sentado", "assento_altura": 0.45, "pes_meia_largura": 0.15, "pes_giro": 6, "tornozelo_frente": 0.36, "chao_z": 0},
+  "encosta": [["quadril", "banco", 5]],
+  "porcoes": ["antebraco_frente"],
+  "angulos": {"quadril": null, "tronco": 32, "ombro_abducao": 30, "ombro_plano": 126, "ombro_rotacao": -3, "cotovelo": 90, "toracica": 4},
+  "adaptacao": "A fonte não dá graus nem a inclinação do tronco: tronco a 32°, antebraços nas coxas e punhos uns 6 cm além dos joelhos. O punho vai a 55° para cada lado.",
+  "fontes": [
+    {"titulo": "Dumbbell Wrist Curl (Your PT)", "url": "https://your-pt.com/exercises/wrist-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "sentado no banco, antebraços nas coxas, punhos além dos joelhos, palmas para cima, um halter em cada mão, pausa no alto, 2 s na descida, erros"}
+  ]
+}
