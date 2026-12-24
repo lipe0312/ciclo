@@ -1,0 +1,14 @@
+{
+  "implemento": {"tipo": "halteres"},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 10, "maos": "livre"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [13, 88], "ombro_plano": [12, 20], "ombro_rotacao": 0, "cotovelo": 12, "punho": 0, "pronacao": 90, "joelho": 6, "quadril_recuo": 0, "tronco": 2, "escapula_elevacao": [0, 9]},
+  "fases": [
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.15, "esforco": true},
+    {"nome": "pausa em cima", "de": 1, "ate": 1, "segundos": 0.25, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
+    {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 28, "elevacao": 8}
+}

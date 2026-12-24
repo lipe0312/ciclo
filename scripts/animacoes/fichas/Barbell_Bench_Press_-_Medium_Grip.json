@@ -1,0 +1,9 @@
+{
+  "molde": "supino",
+  "adaptacao": "Nenhuma fonte lida deu o ângulo do cotovelo no peito. Os 137° foram resolvidos pela geometria: barra encostada no peito, 12 cm abaixo dos ombros, antebraço a 7° da vertical. Neste boneco o braço é longo para a espessura do peito, então o ângulo sai maior que em muita gente.",
+  "fontes": [
+    {"titulo": "Effects of bench press technique variations on musculoskeletal shoulder loads and potential injury risk", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11224528/", "leitura": "texto completo (via API aberta do Europe PMC)", "usado_para": "pegada de 1,5 distância biacromial, abdução de 45 a 70°, escápulas retraídas"},
+    {"titulo": "The Bench Press Trade-Off: A Biomechanical Guide to Strength and Shoulder Safety (No Bad Reps)", "url": "https://www.nobadreps.com/strength-and-conditioning/the-bench-press-trade-off-a-biomechanical-guide-to-strength-and-shoulder-safety", "leitura": "texto completo", "usado_para": "cotovelo entre 45 e 75°, trajeto em J, pausa, erros"},
+    {"titulo": "Bench Press Analyses (ExRx)", "url": "https://exrx.net/Kinesiology/BenchPress", "leitura": "trecho no resultado de busca", "usado_para": "faixa de 1,4 a 1,5 largura"}
+  ]
+}

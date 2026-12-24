@@ -1,0 +1,4 @@
+{
+  "escuro": { "fundo": "#1A1B1E", "pele": "#A8AAB1", "verm": "#FF7A70", "metal": "#A8AAB1", "borracha": "#3C3D42", "estofado": "#4A4B52", "estrutura": "#5C5E65", "cabo": "#A8AAB1", "sombra": 0.85, "ambiente": 0.20, "luzes": [150, 22, 170] },
+  "claro": { "fundo": "#FFFFFF", "pele": "#A8AAB1", "verm": "#BE3328", "metal": "#8C8E96", "borracha": "#3A3B41", "estofado": "#6E6F76", "estrutura": "#B4B6BD", "cabo": "#54565E", "sombra": 0.50, "ambiente": 0.34, "luzes": [150, 34, 70] }
+}

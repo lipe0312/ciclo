@@ -1,0 +1,15 @@
+{
+  "implemento": {"tipo": "polia_baixa"},
+  "pegada": {"meia_largura": 0.05},
+  "montagem": {"base": "remada", "assento_altura": 0.36, "pes_meia_largura": 0.12, "maos": "neutro"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [70, 28], "ombro_plano": [96, -38], "ombro_rotacao": [0, 26], "cotovelo": [14, 88], "punho": 0, "joelho": 24, "tronco": [5, -4], "lombar": [2, -2], "toracica": [3, -5], "pescoco": [-4, 4], "escapula_retracao": [-14, 17], "polo": [[0.35, -0.35, -1], [0.42, -1, -0.35]]},
+  "fases": [
+    {"nome": "pausa à frente", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false},
+    {"nome": "puxada", "de": 0, "ate": 1, "segundos": 1.15, "esforco": true},
+    {"nome": "aperto atrás", "de": 1, "ate": 1, "segundos": 0.4, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.5, "esforco": false},
+    {"nome": "pausa à frente", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 132, "elevacao": 16}
+}

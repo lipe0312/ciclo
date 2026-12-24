@@ -1,0 +1,9 @@
+{
+  "molde": "puxada",
+  "adaptacao": "O tronco inclina 8 a 16° para trás: menos que os 30° do estudo, porque o catálogo pede 'leve inclinação'.",
+  "fontes": [
+    {"titulo": "Electromyographic Analysis of Back Muscle Activation During Lat Pulldown Exercise: Effects of Grip Variations and Forearm Orientation", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12452428/", "leitura": "texto completo (via API aberta do Europe PMC)", "usado_para": "pegada aberta de 1,5 distância biacromial, tronco vertical ou a 30°, 2 s puxando e 2 s voltando"},
+    {"titulo": "Pull-down (exercise), Wikipedia", "url": "https://en.wikipedia.org/wiki/Pull-down_(exercise)", "leitura": "texto completo", "usado_para": "posição sentada, barra até o pescoço pela frente, risco de puxar atrás da nuca"},
+    {"titulo": "Electromyographic Analysis of Latissimus Dorsi Activation During Common Resistance Training Exercises: A Narrative Review", "url": "https://www.mdpi.com/2411-5142/11/3/315", "leitura": "trecho no resultado de busca", "usado_para": "puxar pela frente favorece o dorsal"}
+  ]
+}

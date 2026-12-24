@@ -1,0 +1,8 @@
+{
+  "molde": "leg_press",
+  "adaptacao": "Nenhuma fonte lida deu o ângulo do quadril; ele resulta da inclinação do encosto.",
+  "fontes": [
+    {"titulo": "45-Degree Leg Press: Correct Form, Foot Placement and Mistakes (DAWT)", "url": "https://www.dawtmilano.com/en/exercises/45-degree-leg-press/", "leitura": "texto completo", "usado_para": "90 a 100° de joelho, pés no meio na largura dos ombros, descida em 2 a 3 s, erros"},
+    {"titulo": "45 Degree Leg Press: Form, Sled Weight & Depth (Gravitus)", "url": "https://gravitus.com/guides/exercises/leg-press/", "leitura": "texto completo", "usado_para": "passar de 90° sem o quadril sair do banco, joelho na linha do pé, descida em 2 s"}
+  ]
+}

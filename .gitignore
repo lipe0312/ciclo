@@ -21,3 +21,6 @@ graphify-out/
 .claude/worktrees/
 # atas das reuniões do dono (skill reuniao): contexto local dos agentes, nunca no git
 docs/reunioes/
+# animações (#675): malha, quadros e clipes são gerados; os clipes moram no R2
+scripts/animacoes/.saida/
+__pycache__/
