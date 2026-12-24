@@ -1,7 +1,7 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, MUSCULOS_DO_PLANO, soForaDoPlano, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
@@ -9,7 +9,7 @@ import type { Env } from "./env.ts";
 import { HttpError, date, int, oneOf, str } from "./http.ts";
 import { EMPTY_MSG, getProfile, listGyms, parse, weekState } from "./db.ts";
 import type { EmptyReason } from "./db.ts";
-import { hojeSP } from "./relogio.ts";
+import { dataSP, hojeSP } from "./relogio.ts";
 import { entradaGeradorSalva } from "./gerador.ts";
 
 export type Source = "auto" | "regenerar" | "ajuste" | "falta" | "extra" | "desfazer";
@@ -31,6 +31,8 @@ interface Ctx {
   sets: Record<string, Sets>; attendance: WeekInput["attendance"];
   /** #123 dias com sessão aberta (começou, não terminou): ainda não é "feito" */
   abertas: string[];
+  /** #692 dias com sessão aberta começada no próprio dia (registrar hoje o treino de ontem não é treinar agora) */
+  emCurso: string[];
   overrides: Record<string, DayOverride>; fixed: NonNullable<WeekInput["fixed"]>;
   latest: { version: number; stored: Stored | null; createdAt: number } | null;
   versions: { version: number; source: Source; createdAt: number }[];
@@ -62,7 +64,7 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
     // #90 o que foi feito nas 4 semanas antes desta (data + exercício): anti-repetição
     env.DB.prepare(`SELECT DISTINCT s.date AS date, l.exercise_id AS ex FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY s.date DESC LIMIT 2000`).bind(uid, addDays(weekStart, -JANELA_MES), addDays(weekStart, -1)),
-    env.DB.prepare("SELECT DISTINCT date FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND finished_at IS NULL AND started_at > ?4").bind(uid, from, to, Date.now() - MAX_SESSION_MS),
+    env.DB.prepare("SELECT date, started_at FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND finished_at IS NULL AND started_at > ?4").bind(uid, from, to, Date.now() - MAX_SESSION_MS),
   ]);
   const feitos: Record<string, Record<string, number>> = {};
   for (const r of porEx.results as { date: string; ex: string; n: number }[]) (feitos[r.date] ??= {})[r.ex] = r.n;
@@ -75,7 +77,7 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
     uid, today, weekStart, dates,
     profile: {
       daysUsual: strs(p.daysUsual), daysTarget: typeof p.daysTarget === "number" ? p.daysTarget : 4, minutes: typeof p.minutes === "number" ? p.minutes : 60,
-      priorities: (p.priorities ?? []).filter((m) => MUSCLE_IDS.includes(m)), dayGym: (p.dayGym ?? {}) as Record<string, string>,
+      priorities: (p.priorities ?? []).filter((m) => MUSCULOS_DO_PLANO.includes(m)), dayGym: (p.dayGym ?? {}) as Record<string, string>,
       gyms: gyms.map((g) => ({ id: g.id, equipment: g.equipment })), equipamentos: strs(p.equipamentos), prefs: p.prefs, pinned: p.pinned, avoid: p.avoid,
       pains: week.pains.map((x) => ({ region: x.region, intensity: x.intensity })),
       goalId: typeof (p.goal as { id?: unknown } | undefined)?.id === "string" ? (p.goal as { id: string }).id : null,
@@ -83,9 +85,10 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
       formato: formatoDe(p.dynamics), // #125 superséries = preferir pares
       frequencia: parametrosDoPerfil(p as Record<string, unknown>).frequenciaMin, // #90 frequência do método
     },
-    base: weeklyTargets(([0, 1, 2, 3].includes(p.level) ? p.level : 1) as 0 | 1 | 2 | 3, (p.priorities ?? []).filter((m) => MUSCLE_IDS.includes(m))),
+    base: weeklyTargets(([0, 1, 2, 3].includes(p.level) ? p.level : 1) as 0 | 1 | 2 | 3, (p.priorities ?? []).filter((m) => MUSCULOS_DO_PLANO.includes(m))),
     sets: setsBy,
-    abertas: (abertas.results as { date: string }[]).map((r) => r.date),
+    abertas: [...new Set((abertas.results as { date: string }[]).map((r) => r.date))],
+    emCurso: (abertas.results as { date: string; started_at: number }[]).filter((r) => dataSP(r.started_at) === r.date).map((r) => r.date),
     attendance: Object.fromEntries((week.attendance as { date: string; status: "fui" | "nao_fui" | "folga" }[]).map((a) => [a.date, a.status])),
     overrides: Object.fromEntries((ovr.results as { date: string; kind: DayOverride["kind"]; opts: string }[]).map((o) => [o.date, { kind: o.kind, opts: parse<DayOpts>(o.opts, {}) }])),
     fixed: Object.fromEntries((fixed.results as { date: string; plan: string; source: "claude" | "manual" }[]).flatMap((f) => {
@@ -147,11 +150,23 @@ const trocasSig = (c: Ctx, plan: WeekPlan) => plan.days.filter((d) => d.date <= 
   .flatMap((d) => trocasDoDia(d.plan, c.feitos[d.date], d.date)).map((t) => `${t.date}:${t.planejado}>${t.feito}`).join("|");
 
 /** #113 Presenças que mudam o que a semana sabe: "treinei" num dia sem treino planejado, ou "não treinei"/folga num dia
- *  que tinha treino. "Treinei" num dia já de treino (o que registrar séries grava) não reorganiza nada. */
-const presencaSig = (c: Ctx, plan: WeekPlan) => Object.entries(c.attendance).filter(([d, s]) => {
-  const kind = plan.days.find((x) => x.date === d)?.kind;
-  return kind != null && (s === "fui" ? kind === "folga" : kind !== "folga");
-}).sort().map(([d, s]) => `${d}:${s}`).join("|");
+ *  que tinha treino. "Treinei" num dia já de treino (o que registrar séries grava) não reorganiza nada.
+ *  #692 Dia só com músculo fora do plano (rosca de punho): na folga não há volume a redistribuir; no dia de treino o que estava planejado
+ *  não foi feito, e o resto da semana é o de quem faltou. */
+const SO_FORA = ":so_fora";
+const presencaSig = (c: Ctx, plan: WeekPlan) => {
+  const kind = (d: string) => plan.days.find((x) => x.date === d)?.kind;
+  return [
+    ...Object.entries(c.attendance).filter(([d, s]) => kind(d) != null && (s === "fui" ? kind(d) === "folga" && !soForaDoPlano(c.sets[d]) : kind(d) !== "folga")).map(([d, s]) => `${d}:${s}`),
+    ...plan.days.filter((d) => d.kind !== "folga" && soForaDoPlano(c.sets[d.date])).map((d) => d.date + SO_FORA),
+  ].sort().join("|");
+};
+/** #692 A presença mudou desde a versão guardada? Com a sessão do dia em curso o punho ainda não diz nada: o treino pode vir depois dele, na
+ *  mesma sessão ou em outra. A semana só decide quando ela termina. */
+const presencaMudou = (c: Ctx, plan: WeekPlan, guardada: string) => {
+  const vale = (sig: string) => sig.split("|").filter((t) => !(t.endsWith(SO_FORA) && c.emCurso.includes(t.slice(0, 10)))).join("|");
+  return vale(presencaSig(c, plan)) !== vale(guardada);
+};
 
 /** #105 A semana sai do gerador determinístico (core: semanaComGerador) quando está limpa; com treino feito ou escolha do
  *  dono, o planWeek reorganiza. O que já está salvo é saneado (nunca 400: dado legado não trava a semana); a entrada nova
@@ -164,7 +179,7 @@ async function generate(env: Env, c: Ctx, overrides: Record<string, DayOverride>
   // numa semana que ainda não chegou (a IA salvou um treino nela), `today` é a data do treino: ela vale inteira
   const primeira = !antes && c.weekStart <= hojeSP() && !(await env.DB.prepare("SELECT 1 AS x FROM week_plan WHERE user_id = ?1 AND week_start < ?2 LIMIT 1").bind(c.uid, c.weekStart).first());
   const plan = comMeta(inp, semanaComGerador(inp, { sexo: e.sexo, nivel: e.nivel }).plan, antes, { mudou, primeira });
-  return { plan, overrides, progression: prog, basis: Object.keys(c.sets).sort(), trocas: trocasSig(c, plan), presenca: presencaSig(c, plan) };
+  return { plan, overrides, progression: prog, basis: Object.keys(c.sets).filter((d) => !soForaDoPlano(c.sets[d])).sort(), trocas: trocasSig(c, plan), presenca: presencaSig(c, plan) };
 }
 
 /** Grava uma versão nova (e as escolhas vivas, se mudaram). "auto" só entra se a semana ainda não tem versão. */
@@ -203,15 +218,15 @@ export async function getWeek(env: Env, uid: string, today: string) {
     const s = await generate(env, c, c.overrides, true);
     await persist(env, c, s, "auto", false);
   } else {
-    const st = c.latest.stored;
-    const extra = Object.keys(c.sets).filter((d) => !st.basis?.includes(d) && st.plan.days.find((x) => x.date === d)?.kind === "folga");
+    const st = c.latest.stored, sets = c.sets;
+    const extra = Object.keys(sets).filter((d) => !st.basis?.includes(d) && !soForaDoPlano(sets[d]) && st.plan.days.find((x) => x.date === d)?.kind === "folga");
     // #98 treino salvo pelo Chat/à mão que a semana guardada ainda não tem (ou com resumo antigo): reaplica sozinho
     const velho = Object.entries(c.fixed).some(([d, f]) => { const sd = st.plan.days.find((x) => x.date === d)?.plan; return !!sd && JSON.stringify(sd) !== JSON.stringify(resumirDia(f.plan)); });
     if (extra.length || velho) await persist(env, c, await generate(env, c, c.overrides, false, velho), extra.length ? "extra" : "ajuste", false);
     // #74 troca forçada nova (ex.: desenvolvimento no lugar do crucifixo inverso): repõe a subparte nos próximos dias
     else if (trocasSig(c, st.plan) !== (st.trocas ?? "")) await persist(env, c, await generate(env, c, c.overrides, false, true), "ajuste", false);
     // #113 presença marcada fora do app (MCP, diário) desde a última versão: a semana se reorganiza a partir dela
-    else if (presencaSig(c, st.plan) !== (st.presenca ?? "")) await persist(env, c, await generate(env, c, c.overrides, false), "falta", false);
+    else if (presencaMudou(c, st.plan, st.presenca ?? "")) await persist(env, c, await generate(env, c, c.overrides, false), "falta", false);
     else return { week: view(c, st, c.latest.version) };
   }
   c = (await loadCtx(env, uid, today)) as Ctx;
@@ -320,7 +335,7 @@ function opts(v: unknown, gymIds: string[]): DayOpts {
   const o = v as Record<string, unknown>, out: DayOpts = {};
   if (o.split != null) out.split = oneOf(o.split, "split", SPLITS);
   if (o.focus != null) {
-    if (!Array.isArray(o.focus) || o.focus.length > 3 || !o.focus.every((m) => MUSCLE_IDS.includes(m as MuscleId))) throw new HttpError(400, "focus: até 3 músculos válidos");
+    if (!Array.isArray(o.focus) || o.focus.length > 3 || !o.focus.every((m) => MUSCULOS_DO_PLANO.includes(m as MuscleId))) throw new HttpError(400, "focus: até 3 músculos válidos");
     if (o.focus.length) out.focus = o.focus as MuscleId[];
   }
   if (o.mode != null) out.mode = oneOf(o.mode, "mode", MODES);
@@ -341,7 +356,7 @@ function geracao(o: Record<string, unknown>): Pick<DayOpts, "ocupados" | "estilo
   }
   if (o.estilo != null) out.estilo = oneOf(o.estilo, "estilo", ESTILOS);
   if (o.leve != null) out.leve = o.leve === true || undefined;
-  if (o.adiantar != null) { if (!MUSCLE_IDS.includes(o.adiantar as MuscleId)) throw new HttpError(400, "adiantar: músculo inválido"); out.adiantar = o.adiantar as MuscleId; }
+  if (o.adiantar != null) { if (!MUSCULOS_DO_PLANO.includes(o.adiantar as MuscleId)) throw new HttpError(400, "adiantar: músculo inválido"); out.adiantar = o.adiantar as MuscleId; }
   return out;
 }
 

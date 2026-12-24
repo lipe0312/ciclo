@@ -97,6 +97,7 @@ def roda(s, P, op):
     o = Pecas(); C = meio(P); o.cil(C - X * .20, C + X * .20, .0135, "metal", mao=1); o.cil(C - X * .028, C + X * .028, op["raio"], "borracha"); return o
 def polia(s, P, op):
     """acessorio: barra, barra_larga, corda, triangulo ou alca (uma por mao; so: 1 = so a mao que trabalha).
+    batente: "polegar" = na corda, a ponta solta sai do lado do polegar (corda que vem de baixo); sem ele, do lado do minimo.
     topo: [x, y, z] da roldana; x so para a alca; y conta da mao parada (ou do pe, com de: "pe"); z e a altura, ou [dz] contando da mao. coluna: y da coluna."""
     o = Pecas(); tipo = op["acessorio"]; g0 = s.P0["G"]; x, y, z = op["topo"]; y += s.P0["pe"]["tor"][1] if op.get("de") == "pe" else g0[1]; z = g0[2] + z[0] if isinstance(z, list) else z
     top = np.array([x, y, z]); d = top - g0; alta = abs(d[2]) > abs(d[1]) and d[2] > 0; u = (Z * np.sign(d[2])) if abs(d[2]) > abs(d[1]) else Y * np.sign(d[1]); yb = op.get("coluna", y - (.19 if alta else .10)); C = meio(P)
@@ -107,7 +108,7 @@ def polia(s, P, op):
             o.cabo(an * k, (top - u * .045) * k, top * k); o.torre(x * k[0], yb, top, alta)
         return o
     if tipo == "corda":
-        G, e = P["G"], P["eixo_mao"]; a = G - e * .05; fim = a * [0, 1, 1] + u * np.sqrt(max(.17 ** 2 - a[0] ** 2, .03 ** 2))  # cada ponta tem 17 cm: abrir a mao desce o no
+        G, e = P["G"], P["eixo_mao"] * (-1 if op.get("batente") == "polegar" else 1); a = G - e * .05; fim = a * [0, 1, 1] + u * np.sqrt(max(.17 ** 2 - a[0] ** 2, .03 ** 2))  # cada ponta tem 17 cm: abrir a mao desce o no
         for k in LADOS: o.liga(fim, a * k, .011, "estofado", mao=1); o.liga(a * k, (G + e * .075) * k, .011, "estofado", mao=1); o.cil((G + e * .07) * k, (G + e * .095) * k, .021, "borracha", mao=1)
     elif tipo == "triangulo":
         G = P["G"]; fim = C + u * .075

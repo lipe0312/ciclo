@@ -214,7 +214,7 @@ export async function restoreSession(id: string) {
 export function seedDemo() {
   S.profile.daysUsual = ["seg", "ter", "qua", "qui", "sex"]; S.profile.daysTarget = 5;
   S.week.done = { peito: 6, costas: 7, ombro: 6, post: 2, biceps: 5, triceps: 4, quad: 6, isquio: 4, gluteo: 3, pant: 3, core: 2 };
-  S.week.freq = Object.fromEntries(C.MUSCLE_IDS.map((m) => [m, 1]));
+  S.week.freq = Object.fromEntries(C.MUSCULOS_DO_PLANO.map((m) => [m, 1]));
   S.week.attendance = { [dates[0]]: "fui", [dates[1]]: "fui" };
   S.week.sessions = [{ date: dates[0], name: "Sup. A", groups: ["sup"] }, { date: dates[1], name: "Inf. A", groups: ["inf"] }];
   S.week.checkins = {

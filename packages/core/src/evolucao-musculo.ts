@@ -67,11 +67,14 @@ export function degrauMapa(total: number, meta: number): 0 | 1 | 2 | 3 {
 }
 
 // ---------- mapa do corpo (Esporo, #423): quais porções cada músculo pinta ----------
+import { doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
+/** O degrau do músculo no mapa. #692 Fora do plano não há meta para comparar: com série, pinta no 1º degrau. */
+export const degrauDoMusculo = (m: MuscleId, total: number, meta: number): 0 | 1 | 2 | 3 => (doPlano(m) ? degrauMapa(total, meta) : total > 0 ? 1 : 0);
 /** Base do id da região do mapa de dor (sem o lado) → o músculo do treino que ela mostra. Cada região é de um só músculo. */
 export const REGIOES_MUSCULO: Record<MuscleId, readonly string[]> = {
   peito: ["peito-superior", "peito-inferior"], costas: ["dorsal", "romboides", "trapezio", "lombar"], ombro: ["deltoide-lateral", "deltoide-anterior"],
-  post: ["deltoide-posterior"], biceps: ["biceps"], triceps: ["triceps"], quad: ["quadriceps"], isquio: ["posterior"], gluteo: ["gluteo", "gluteo-medio"],
+  post: ["deltoide-posterior"], biceps: ["biceps"], triceps: ["triceps"], antebraco: ["antebraco"], quad: ["quadriceps"], isquio: ["posterior"], gluteo: ["gluteo", "gluteo-medio"],
   pant: ["panturrilha"], core: ["abdomen", "obliquo"],
 };
 /** Os ids das porções (esquerda e direita) que o músculo pinta. */

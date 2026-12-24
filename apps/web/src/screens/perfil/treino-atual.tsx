@@ -34,7 +34,7 @@ function addExercicio(d: C.DivisaoAtual, id: string) {
   if (d.exercicios.length >= C.TREINO_ATUAL_LIM.exercicios) return toast(`Até ${C.TREINO_ATUAL_LIM.exercicios} exercícios por treino`);
   d.exercicios.push({ id });
   const g = C.grupoDoExercicio(EXB[id]);
-  if (!d.grupos.includes(g)) d.grupos.push(g);
+  if (g && !d.grupos.includes(g)) d.grupos.push(g);
   salvar();
 }
 function addLivre(d: C.DivisaoAtual, texto: string, g: G): boolean {

@@ -6,7 +6,7 @@
 // também o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"} e cortado em uma linha.
 // Função pura e determinística; o Worker busca os dados (filtrados por user_id) e chama contexto().
 
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, doPlano, musculosComVolume } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { DEFAULT_PROFILE, respostasGerais } from "./perfil.ts";
 import { painBlocks } from "./plan-day.ts";
@@ -106,7 +106,8 @@ const hasEx = (id: unknown): id is string => typeof id === "string" && Object.pr
 /** #106 medida só quando não é reps (o padrão), para não pesar a fatia. */
 const medidaInfo = (id: string) => { const e = EXERCISE_BY_ID[id]; return e.medida ? { medida: e.medida, ...(e.medidaPadrao ? { medidaPadrao: e.medidaPadrao } : {}) } : {}; };
 
-const volumeLinha = (s: NonNullable<EstadoContexto["semana"]>) => Object.fromEntries(MUSCLE_IDS.map((m) => {
+const volumeLinha = (s: NonNullable<EstadoContexto["semana"]>) => Object.fromEntries(musculosComVolume(s.feito).map((m) => {
+  if (!doPlano(m)) return [m, `feito ${nn(s.feito[m])} · sem alvo · ${nn(s.freq[m])}×`]; // #692 antebraço: só quando a pessoa treinou
   // #667 os dois rotulados: a meta (cabe na semana, é o que a pessoa vê) e o alvo recomendado (orienta quem monta o treino)
   return [m, `feito ${nn(s.feito[m])} · ${s.meta ? `meta ${nn(s.meta[m])} · ` : ""}alvo ${nn(s.alvo[m])} · ${nn(s.freq[m])}×`];
 })) as Record<MuscleId, string>;
@@ -168,6 +169,8 @@ function fatiaRefeicao(e: EstadoContexto): Record<string, unknown> {
   };
 }
 
+/** #692 Depois das prioridades, os músculos fora do plano: a pessoa só os treina por escolha, e a carga deles não aparecia em lugar nenhum. */
+const comForaDoPlano = (prios: MuscleId[]): MuscleId[] => [...prios, ...MUSCLE_IDS.filter((m) => !doPlano(m))];
 /** Melhor e1RM por exercício na semana (date ≥ inicio) × semana anterior, só nos músculos prioritários (ordem das prioridades). */
 function cargasChave(e: EstadoContexto, prios: MuscleId[]): string[] {
   const ini = e.semana?.inicio ?? addDays(e.data, -6), antes = addDays(ini, -7);
@@ -217,8 +220,8 @@ function fatiaRevisao(e: EstadoContexto, prios: MuscleId[]): Record<string, unkn
   const prot = foodAverages(regs, e.data, metas, Math.min(7, dias)).adherence;
   return {
     volume: s ? volumeLinha(s) : {},
-    cargas: cargasChave(e, prios),
-    proximasCargas: proximasCargas(e, prios), // #249
+    cargas: cargasChave(e, comForaDoPlano(prios)),
+    proximasCargas: proximasCargas(e, comForaDoPlano(prios)), // #249
     aderencia: { presenca: `${s?.presenca?.fui ?? 0}/${s?.presenca?.meta ?? 0}`, checkins: `${s?.checkins ?? 0}/7`, proteina: `${prot.hit}/${prot.of}` },
     medidas: medidas(e),
     // #279 pump por músculo agregado em rótulo (tamanho fixo, cabe no teto) e os músculos com pump baixo; some se não houve pump

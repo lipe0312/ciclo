@@ -98,6 +98,6 @@ export function MapaMusculos(p: MapaProps) {
 
 /** Subdivisões padrão quando o exercício ainda não tem `subMuscles` (conteúdo pendente). */
 export const DEFAULT_SUB: Record<C.MuscleId, SubMuscleId[]> = {
-  peito: ["peito_medio"], costas: ["dorsal"], ombro: ["ombro_lat"], post: ["ombro_post"], biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"],
+  peito: ["peito_medio"], costas: ["dorsal"], ombro: ["ombro_lat"], post: ["ombro_post"], biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"], antebraco: ["antebraco"],
   quad: ["quad"], isquio: ["isquio"], gluteo: ["gluteo"], pant: ["pant"], core: ["abdomen"],
 };

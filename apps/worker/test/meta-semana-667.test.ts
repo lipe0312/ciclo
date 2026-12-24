@@ -2,7 +2,7 @@
 // contexto da IA e não depende de outra conta. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MUSCLE_IDS, weeklyTargets } from "@ciclo/core";
+import { MUSCULOS_DO_PLANO, weeklyTargets } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
 
 const SEG = "2026-11-16", TER = "2026-11-17", QUA = "2026-11-18";
@@ -79,7 +79,7 @@ test("semana guardada antes da meta: é calculada na leitura, sem gravar, e pass
 const pedido = (w: any) => { const o: Record<string, number> = {}; for (const d of w.days) if (d.kind === "treino") for (const [m, v] of Object.entries(d.plan?.perMuscle ?? {})) o[m] = (o[m] ?? 0) + (v as number); return o; };
 const fecha = (w: any, onde: string) => {
   const p = pedido(w);
-  for (const m of MUSCLE_IDS) { assert.ok(w.meta.series[m] <= (p[m] ?? 0), `${onde} ${m}: meta ${w.meta.series[m]}, semana ${p[m] ?? 0}`); assert.ok(w.meta.series[m] <= w.targets[m], `${onde} ${m}: passou do alvo`); }
+  for (const m of MUSCULOS_DO_PLANO) { assert.ok(w.meta.series[m] <= (p[m] ?? 0), `${onde} ${m}: meta ${w.meta.series[m]}, semana ${p[m] ?? 0}`); assert.ok(w.meta.series[m] <= w.targets[m], `${onde} ${m}: passou do alvo`); }
   assert.equal(w.closePct, 100, onde);
 };
 const QUI = "2026-11-19", SEX = "2026-11-20", SAB = "2026-11-21";

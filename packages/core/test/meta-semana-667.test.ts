@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EQUIPMENT, MUSCLE_IDS, PESO_CORPORAL, applyDayAction, capDeSeries, comMeta, deloadTargets, empurrarTreinos, focoDaSemana, fraseDaMeta, metaDaSemana, planWeek,
+  EQUIPMENT, MUSCULOS_DO_PLANO, PESO_CORPORAL, applyDayAction, capDeSeries, comMeta, deloadTargets, empurrarTreinos, focoDaSemana, fraseDaMeta, metaDaSemana, planWeek,
   semanaComGerador, seriesDaSemana, weekDates, weekView, weeklyTargets,
 } from "../src/index.ts";
 import type { DayAction, MetaSemana, MuscleId, Sets, WeekInput, WeekPlan } from "../src/index.ts";
@@ -39,7 +39,7 @@ test("propriedade: a meta nunca passa do alvo nem do tempo, e a semana gerada cu
   for (const dias of [1, 2, 3, 4, 5, 6, 7]) for (const min of [20, 30, 45, 60, 90, 180]) for (const eq of [ACADEMIA, [...PESO_CORPORAL], ["halteres", "banco"]])
     for (const [nivel, prios] of [[0, []], [1, ["ombro", "biceps"]], [3, ["quad", "gluteo", "costas"]]] as [0 | 1 | 3, MuscleId[]][]) {
       const inp = entrada(dias, min, { eq, nivel, prios }), plan = gerar(inp, nivel), p = comMeta(inp, plan), meta = p.meta!.series, onde = `${dias}d ${min}min n${nivel} eq${eq.length}`;
-      for (const m of MUSCLE_IDS) assert.ok(meta[m] <= inp.targets[m], `${onde} ${m}: meta ${meta[m]} > alvo ${inp.targets[m]}`);
+      for (const m of MUSCULOS_DO_PLANO) assert.ok(meta[m] <= inp.targets[m], `${onde} ${m}: meta ${meta[m]} > alvo ${inp.targets[m]}`);
       assert.ok(soma(meta) <= plan.days.reduce((a, d) => a + (d.plan?.setsTotal ?? 0), 0), `${onde}: meta maior que a semana gerada`);
       // com 1 dia curto o planWeek já passa um pouco do tempo (regra dele, fora daqui); com 2 ou mais o gerador respeita
       if (dias >= 2) assert.ok(soma(meta) <= dias * capDeSeries(min), `${onde}: ${soma(meta)} séries não cabem`);
@@ -58,7 +58,7 @@ test("com tempo de sobra a meta é o próprio alvo e não há frase", () => {
 });
 
 test("2× por músculo antes do volume: todo músculo na meta de uma semana cheia tem 2 ou mais séries", () => {
-  for (const dias of [2, 3, 4]) { const p = nascer(entrada(dias, 45)); for (const m of MUSCLE_IDS) assert.ok(p.meta!.series[m] === 0 || p.meta!.series[m] >= 2, `${dias}d ${m}`); }
+  for (const dias of [2, 3, 4]) { const p = nascer(entrada(dias, 45)); for (const m of MUSCULOS_DO_PLANO) assert.ok(p.meta!.series[m] === 0 || p.meta!.series[m] >= 2, `${dias}d ${m}`); }
 });
 
 // ---------- a meta não oscila: nasce com a semana e segue nas versões ----------
@@ -112,12 +112,12 @@ for (const [nome, acao] of Object.entries(ACOES)) test(`${nome}: a meta acompanh
     const inp = { ...inp0, ...acao(inp0, p) }, q = comMeta(inp, planWeek({ ...inp, prev: p }), p, { mudou: true }), meta = q.meta!.series;
     assert.equal(pct(cumprir(q), meta), 100, onde);
     assert.equal(weekView(inp, q).closePct, 100, onde);
-    for (const m of MUSCLE_IDS) assert.ok(meta[m] <= inp.targets[m], `${onde} ${m} passou do alvo`);
+    for (const m of MUSCULOS_DO_PLANO) assert.ok(meta[m] <= inp.targets[m], `${onde} ${m} passou do alvo`);
     assert.ok(soma(meta) > 0 && soma(meta) <= Math.max(soma(p.meta!.series), nome.startsWith("gerar com") || nome === "outro" ? 2 * capDeSeries(min) : 0), `${onde}: dia a mais não sobe a meta`);
     // com a segunda já feita, o que foi feito não sai da conta e o progresso não vira zero
     const f0 = { ...inp0, today: D[1], sets: cumprir(p, (d) => d === D[0]) }, f = { ...f0, ...acao(f0, p) };
     const qf = comMeta(f, planWeek({ ...f, prev: p }), p, { mudou: true });
-    for (const m of MUSCLE_IDS) assert.ok(qf.meta!.series[m] >= Math.min(f.targets[m], feitas(f.sets)[m] ?? 0), `${onde} ${m}: o feito saiu da conta`);
+    for (const m of MUSCULOS_DO_PLANO) assert.ok(qf.meta!.series[m] >= Math.min(f.targets[m], feitas(f.sets)[m] ?? 0), `${onde} ${m}: o feito saiu da conta`);
     assert.equal(pct({ ...cumprir(qf, (d) => d > D[0]), ...f.sets }, qf.meta!.series), 100, `${onde}, com a segunda feita`);
   }
 });
@@ -137,7 +137,7 @@ test("trocas em sequência: sem falta, cumprir a semana dá sempre 100% e a meta
       const meta = p.meta!.series, onde = `${dias}d ${min}min ${feito.join(" > ")}`;
       assert.equal(pct(cumprir(p), meta), 100, onde);
       const pede = feitas(cumprir(p));
-      for (const m of MUSCLE_IDS) assert.ok(meta[m] >= 0 && meta[m] <= Math.min(inp.targets[m], pede[m] ?? 0), `${onde} ${m}: meta ${meta[m]}, semana ${pede[m] ?? 0}`);
+      for (const m of MUSCULOS_DO_PLANO) assert.ok(meta[m] >= 0 && meta[m] <= Math.min(inp.targets[m], pede[m] ?? 0), `${onde} ${m}: meta ${meta[m]}, semana ${pede[m] ?? 0}`);
     }
   }
 });
@@ -189,7 +189,7 @@ test("regenerar: falta continua contando, rotina nova refaz a meta e o que foi f
   const menos = { ...inp, profile: { ...inp.profile, daysUsual: ["seg", "sex"], daysTarget: 2 } };
   const m = comMeta(menos, planWeek({ ...menos, prev: p }), p, { mudou: true }).meta!;
   assert.ok(soma(m.series) < soma(p.meta!.series), "menos dias, meta menor");
-  for (const k of MUSCLE_IDS) assert.ok(m.series[k] >= Math.min(inp.targets[k], feitas(inp.sets)[k] ?? 0), k);
+  for (const k of MUSCULOS_DO_PLANO) assert.ok(m.series[k] >= Math.min(inp.targets[k], feitas(inp.sets)[k] ?? 0), k);
 });
 
 test("semana de quem já usa (guardada sem meta): o progresso nunca cai em relação ao alvo de antes", () => {
@@ -197,10 +197,10 @@ test("semana de quem já usa (guardada sem meta): o progresso nunca cai em rela�
   for (let k = 0; k < 300; k++) {
     const dias = 2 + Math.floor(r() * 5), inp0 = entrada(dias, [30, 45, 60, 90][Math.floor(r() * 4)], { eq: r() < 0.3 ? [...PESO_CORPORAL] : ACADEMIA }), p = gerar(inp0);
     const sets: Record<string, Sets> = {};
-    for (const d of D.slice(0, 4)) if (r() < 0.6) sets[d] = Object.fromEntries(MUSCLE_IDS.filter(() => r() < 0.4).map((m) => [m, 1 + Math.floor(r() * 9)]));
+    for (const d of D.slice(0, 4)) if (r() < 0.6) sets[d] = Object.fromEntries(MUSCULOS_DO_PLANO.filter(() => r() < 0.4).map((m) => [m, 1 + Math.floor(r() * 9)]));
     const inp = { ...inp0, today: D[4], sets };
     const meta = weekView(inp, planWeek({ ...inp, prev: p })).meta.series, feito = feitas(sets);
-    const conta = (alvo: Record<string, number>) => { const t = soma(alvo); return t ? MUSCLE_IDS.reduce((a, m) => a + Math.min(alvo[m], feito[m] ?? 0), 0) / t : 1; };
+    const conta = (alvo: Record<string, number>) => { const t = soma(alvo); return t ? MUSCULOS_DO_PLANO.reduce((a, m) => a + Math.min(alvo[m], feito[m] ?? 0), 0) / t : 1; };
     assert.ok(conta(meta) >= conta(inp.targets) - 1e-9, `caso ${k}`);
   }
 });
@@ -294,7 +294,7 @@ test("propriedade: perfil, falta, folga, extra, outro, gerar, mover e regenerar 
       else continue;
       const meta = p.meta!.series, t = onde.join(" > "), feito = feitas(inp.sets);
       const todas = { ...cumprir(p, (d) => d >= inp.today && inp.attendance[d] == null && !soma(inp.sets[d])), ...inp.sets };
-      for (const m of MUSCLE_IDS) {
+      for (const m of MUSCULOS_DO_PLANO) {
         assert.ok(meta[m] <= p.targets[m], `${t}: ${m} passou do alvo`); // o alvo da versão guardada
         if (refez) assert.ok(meta[m] >= Math.min(inp.targets[m], feito[m] ?? 0), `${t}: o feito em ${m} saiu da conta`);
       }

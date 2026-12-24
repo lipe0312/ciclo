@@ -15,7 +15,7 @@ npm run animacoes -- <id> --prova         # rápido: só 4 quadros de cada tema,
 
 Sem argumento, faz todas as fichas. `--par 2` muda quantos rodam juntos (padrão 3). Um exercício leva de 1,5 a 5 minutos, conforme o uso do Mac.
 
-Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para revisar), `clipes/<id>/` (WebM, MP4 e capa dos dois temas, mais `medidas.json` com os md5) e `quadros/<id>/`.
+Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para revisar, separada pela porção principal), `clipes/<id>/` (WebM, MP4 e capa dos dois temas, mais `medidas.json` com os md5) e `quadros/<id>/`.
 
 ## Criar um exercício
 
@@ -83,7 +83,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | Implemento | Opções | Exercícios |
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
-| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana | 26 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo | 26 |
 | `banco` | reto ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
 | `colchonete` | | 19 |
@@ -113,6 +113,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `afundo` | `Dumbbell_Lunges` | `mergulho_banco` | `Bench_Dips` |
 | `terra` | `Romanian_Deadlift` | `desenvolvimento` | `Seated_Dumbbell_Press` |
 | `extensao_acima` | `Standing_Dumbbell_Triceps_Extension` | `extensao_deitado` | `Lying_Dumbbell_Tricep_Extension` |
+| `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 

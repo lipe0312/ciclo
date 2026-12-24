@@ -2,12 +2,12 @@
 // A regra fica no core (treino-gerado.ts). Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 // Sem chave de API: a revisão roda pela rotina/vigia ou pelo Claude conectado. Com a chave própria (#88/#89), pode rodar na hora.
 import {
-  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, MUSCLE_IDS, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoProfundo, recusaSemTreino,
+  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, MUSCLE_IDS, MUSCULOS_DO_PLANO, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoProfundo, recusaSemTreino,
   mondayOf, pedidoRevisaoTreino, planoDoDiaGerado, revisarTreinoDia, semBaseParaGerar, weekDates,
 } from "@ciclo/core";
 import type { DadosHistorico, DayOpts, DayPlan, Dow, EtapaProfunda, MuscleId, PerfilGerador, PlanoCru, PresencaCrua, PuloCru, SerieCrua, SessaoCrua } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { EMPTY_MSG, parse, profileFromJson } from "./db.ts";
+import { EMPTY_MSG, parse, profileFromJson, soForaSql } from "./db.ts";
 import { HttpError, date, id } from "./http.ts";
 import { today as hojeSP } from "./mcp-tipos.ts";
 import { aplicarNaSemana, dayAction, getWeek } from "./semana.ts";
@@ -36,7 +36,7 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
     q("SELECT region, intensity FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 100"),
     q(`SELECT s.date, l.exercise_id, l.muscle, l.kg, l.reps, l.rir, l.created_at FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY l.created_at DESC LIMIT ?4`, desde, t, L.series),
-    q("SELECT date, started_at, finished_at, closed_by FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY started_at DESC LIMIT ?4", desde, t, L.sessoes),
+    q(`SELECT s.date, s.started_at, s.finished_at, s.closed_by, ${soForaSql("?5")} AS so_fora FROM session s WHERE s.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY s.started_at DESC LIMIT ?4`, desde, t, L.sessoes, JSON.stringify(MUSCULOS_DO_PLANO)),
     q("SELECT date, source, plan FROM day_plan WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND date <> ?4 AND source IN ('claude', 'manual') ORDER BY date DESC LIMIT ?5", desde, fimSemana, d, L.planos),
     q(`SELECT s.date, k.exercise_id FROM exercise_skip k JOIN session s ON s.user_id = k.user_id AND s.id = k.session_id
       WHERE k.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY k.created_at DESC LIMIT ?4`, desde, t, L.pulos),

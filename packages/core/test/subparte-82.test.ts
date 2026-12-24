@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ALVO_PADRAO, EQUIPMENT, EXERCISES, MUSCLE_IDS, SUB_MUSCLES, SUB_MUSCLE_IDS, SUB_PRINCIPAIS, candidates, dividirPorSubparte, entradaTreinoAtual,
+  ALVO_PADRAO, EQUIPMENT, EXERCISES, MUSCULOS_DO_PLANO, SUB_MUSCLES, SUB_MUSCLE_IDS, SUB_PRINCIPAIS, candidates, dividirPorSubparte, entradaTreinoAtual,
   planDay, planWeek, prioritiesFromSubs, subAlvo, subAlvos, weekDates, weeklyTargets,
 } from "../src/index.ts";
 import type { DayInput, MuscleId, SubMuscleId, WeekInput } from "../src/index.ts";
@@ -11,7 +11,7 @@ import type { DayInput, MuscleId, SubMuscleId, WeekInput } from "../src/index.ts
 const ALL = EQUIPMENT.map((e) => e.id);
 
 test("padrão documentado para todo músculo do orçamento, e sempre uma subparte daquele músculo", () => {
-  for (const m of MUSCLE_IDS) {
+  for (const m of MUSCULOS_DO_PLANO) {
     const s = ALVO_PADRAO[m];
     assert.ok(s, `${m} sem padrão`);
     assert.equal(SUB_MUSCLES[s!].muscle, m);
