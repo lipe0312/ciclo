@@ -3,6 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
+import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
 
@@ -198,7 +199,8 @@ export async function restoreSession(id: string) {
   if (sumiu && local && !local.finishedAt) { S.session = null; return; }
   if (!r) { if (!local) S.session = null; return; }
   // #122 terminada (aqui ou lá) fica terminada: cronômetro parado e sem descanso; o fim que ficou na fila vai de novo
-  const t = (await import("@ciclo/core/sessao-dia")).terminadaVence(local, r);
+  const sd = await import("@ciclo/core/sessao-dia");
+  const t = sd.terminadaVence(local, r);
   if (t.terminada) {
     if (t.sessao) S.session = t.sessao;
     if (t.reenviarFim) void send("POST", `/api/sessions/${encodeURIComponent(id)}/finish`, { feedback: local?.feedback ?? {} }).catch(() => {}); // o servidor também apaga o descanso
@@ -207,9 +209,12 @@ export async function restoreSession(id: string) {
   const logs = C.mergeSessionSets(local?.logs ?? {}, r.sets ?? []);
   const skipped = { ...Object.fromEntries((r.skips ?? []).map((k: any) => [k.exerciseId, k.reason])), ...(local?.skipped ?? {}) };
   const rest = local?.rest ?? (r.rest && r.rest.until > Date.now() ? { until: r.rest.until, fired: false } : null);
-  // #706 plano montado do registro (ou cópia sem itens) vem do servidor: o Chat pode ter registrado mais
-  const plan = local?.plan?.items && !local.plan.doRegistro ? local.plan : r.plan;
-  S.session = { ...(local ?? {}), id, date: r.date, startedAt: r.startedAt, finishedAt: null, plan, logs, skipped, rest, gymId: r.gymId ?? local?.gymId, format: local?.format ?? S.ui.format, cur: local?.cur ?? 0 };
+  // #638 quem vence pela versão do plano (core): troca de outro aparelho aparece, a local ainda sendo salva fica, a recusada volta com aviso
+  const v = sd.planoQueVence(local, r.plan, { salvando: planoSalvando(id), comSeries: (r.sets ?? []).map((x: any) => x.exerciseId) });
+  const plan = v.plan as any;
+  if (v.aviso) S.ui.avisoSessao = v.aviso;
+  const cur = Math.max(0, Math.min(local?.cur ?? 0, (plan?.items?.length ?? 1) - 1));
+  S.session = { ...(local ?? {}), id, date: r.date, startedAt: r.startedAt, finishedAt: null, plan, planVisto: v.planVisto, planRecusado: null, logs, skipped, rest, gymId: r.gymId ?? local?.gymId, format: local?.format ?? S.ui.format, cur };
 }
 
 // dados fictícios da demonstração (seg Superior A, ter Inferior A; qua era treino e ficou sem resposta → aviso de falta)

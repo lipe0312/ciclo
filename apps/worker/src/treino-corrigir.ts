@@ -3,7 +3,7 @@
 import { MUSCLE_IDS, fmtSerie, mondayOf, planejarCorrecao, presencaAposDescartar, weekDates } from "@ciclo/core";
 import type { MuscleId, PedidoCorrecao, SerieDia, Sets } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { HttpError, date, str } from "./http.ts";
+import { HttpError, date, id, str } from "./http.ts";
 import { parse, summarizeSession } from "./db.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { sha256Hex } from "./auth.ts";
@@ -54,7 +54,7 @@ export async function removerExercicio(env: Env, uid: string, sid: string, ex: s
   await env.DB.batch([ // tudo ou nada: séries, "não fiz" e o item do plano
     env.DB.prepare("DELETE FROM set_log WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(uid, sid, ex),
     env.DB.prepare("DELETE FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(uid, sid, ex),
-    ...(items ? [env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2").bind(uid, sid, JSON.stringify({ ...plan, items }))] : []),
+    ...(items ? [env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2").bind(uid, sid, JSON.stringify({ ...plan, items, versao: id() }))] : []), // #638 versão nova: o aparelho vê a mudança
   ]);
   const summary = await resumirSeTerminada(env, uid, sid);
   return { ok: true, removed: n?.n ?? 0, summary };
