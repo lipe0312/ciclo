@@ -33,7 +33,7 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
   const [pf, gy, dor, sl, se, dp, sk, at] = await env.DB.batch([
     q("SELECT data FROM profile WHERE user_id = ?1"),
     q("SELECT id, equipment FROM gym WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY sort, created_at"),
-    q("SELECT region, intensity FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 100"),
+    q("SELECT region, intensity, context, exercicios FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 100"),
     q(`SELECT s.date, l.exercise_id, l.muscle, l.kg, l.reps, l.rir, l.created_at FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY l.created_at DESC LIMIT ?4`, desde, t, L.series),
     q(`SELECT s.date, s.started_at, s.finished_at, s.closed_by, ${soForaSql("?5")} AS so_fora FROM session s WHERE s.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY s.started_at DESC LIMIT ?4`, desde, t, L.sessoes, JSON.stringify(MUSCULOS_DO_PLANO)),
@@ -46,7 +46,7 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
   const dados: DadosHistorico = {
     series: rows<SerieCrua>(sl), sessoes: rows<SessaoCrua>(se), planos: rows<PlanoCru>(dp), pulos: rows<PuloCru>(sk), presenca: rows<PresencaCrua>(at),
   };
-  return { json: rows<{ data: string }>(pf)[0]?.data ?? null, gyms: rows<GymRow>(gy), dores: rows<{ region: string; intensity: number }>(dor), dados };
+  return { json: rows<{ data: string }>(pf)[0]?.data ?? null, gyms: rows<GymRow>(gy), dores: rows<{ region: string; intensity: number; context: string | null; exercicios: string | null }>(dor), dados };
 }
 
 /** #605 respostas do "Gerar outro" que viram restrição extra do gerador profundo */
