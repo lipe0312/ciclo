@@ -7,6 +7,8 @@
 //        90 dias e é revogável em Conta. Responde o espelho 2 da #215 (mesma allowlist de tabelas e campos, identidade trocada),
 //        em lotes de até 2 MB; cada uso grava {quando, lote, contagens}, nunca conteúdo. O SQL só lê as tabelas da allowlist,
 //        sempre com o user_id do token: credenciais, convites, administração, mídia, exames, conversas e memória nem são lidos.
+//        #272 O lote 1 lê a conta uma vez e devolve a `carga` assinada (nada é guardado); os seguintes leem só o que levam e
+//        conferem o hash da página contra o da leitura do lote 1 (diferente → 409, a cópia recomeça).
 //   GET/POST /api/account/espelho-token, DELETE /api/account/espelho-token/:id → ver, gerar (Face ID) e revogar o token.
 // Staging (ENVIRONMENT=staging):
 //   cron "0 6 * * SUN" → rodarEspelhoSemanal: busca todos os lotes com o secret ESPELHO_TOKEN, junta, passa de novo pela
@@ -15,10 +17,11 @@
 //   GET /api/espelho/status → faixa "Espelho de <data>" (só para a conta-espelho). GET /api/push/aviso → o service worker
 //        escolhe o texto do push sem carga (descanso ou aviso do espelho).
 import {
+  b64urlDecode, b64urlEncode, leiturasDoLote, loteDoParcial, tabelasIntegras, trechosDosLotes, ESPELHO_CARGA_HEADER, ESPELHO_CARGA_RE,
   ESPELHO_EXPORT_PATH, ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_MAX_LOTES, ESPELHO_LOTE_FORMATO, ESPELHO_SEMANAL_MAX_LINHAS, ESPELHO_TABELAS, ESPELHO_TOKEN_MS,
   avisarDonoDaFalha, avisoEspelho, codigoDoStatus, estadoTokenEspelho, falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, sanitizarEspelho,
 } from "@ciclo/core";
-import type { CodigoEspelho, Espelho, TabelaEspelho } from "@ciclo/core";
+import type { CodigoEspelho, Espelho, LeiturasLote, TabelaEspelho, TrechoLote } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json } from "./http.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
@@ -28,7 +31,7 @@ import { apagar, espelhoLigado, idsDaConta, inserir } from "./dev-espelho.ts";
 import { pushEnabled, sendPush } from "./push.ts";
 import { erroRevisao, foraDeRevisao } from "./conta-revisao.ts";
 import { subirVersao } from "./versao.ts";
-import { chaveIp, contarJanela } from "./limites.ts";
+import { chaveIp, contarJanela, hmacHex } from "./limites.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -40,6 +43,8 @@ export const espelhoProducao = (env: Env) => !env.ENVIRONMENT && env.DEV_NO_AUTH
 const JANELA_EXPORT = { max: 60, windowMs: 60_000 };
 /** espelho_uso guarda 90 dias (o próprio uso apaga o mais velho). */
 const USO_RETENCAO_MS = 90 * DIA;
+/** #272 A carga do lote 1 vale 15 minutos (o cron puxa todos os lotes em seguida). */
+const CARGA_PRAZO_MS = 15 * 60_000;
 
 /** Token do espelho na requisição (qualquer Bearer que comece com cesp_, bem formado ou não) ou null. */
 export function bearerEspelho(req: Request): string | null {
@@ -74,17 +79,78 @@ const SQL: Record<TabelaEspelho, string> = {
   pain: "SELECT id, region, intensity, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at, rowid",
 };
 
-/** Espelho 2 da conta (só a allowlist, só este user_id), já sanitizado: o texto livre e a identidade não saem da produção.
- *  Versão e dados no MESMO batch (uma transação = uma leitura consistente). A impressão (SHA-256 do espelho sem a data) vai em
- *  toda página: qualquer mudança entre as páginas (até sem subir a versão, como o cron apagando a lixeira) faz o staging recusar. */
-async function espelhoDaConta(env: Env, uid: string, agora: number): Promise<{ espelho: Espelho; versao: number; impressao: string }> {
-  const res = await env.DB.batch([env.DB.prepare("SELECT versao FROM conta_versao WHERE user_id = ?1").bind(uid), ...ESPELHO_TABELAS.map((t) => env.DB.prepare(SQL[t]).bind(uid))]);
-  const versao = (res[0].results[0] as { versao?: number } | undefined)?.versao ?? 0;
+/** #272 Sessões só como referência (séries e pulos): o bastante para o sanitizador dar os mesmos s1, s2… O plano que é um
+ *  objeto vira "{}" (nem vem do banco); o que não é continua como está e a sessão é descartada, como na leitura completa. */
+const SQL_SESSAO_IDS = "SELECT id, date, CASE WHEN json_type(CASE WHEN json_valid(plan) THEN plan END) = 'object' THEN '{}' ELSE plan END AS plan, started_at FROM session WHERE user_id = ?1 ORDER BY started_at, rowid";
+
+/** Só o que foi pedido, só este user_id. Versão e dados no MESMO batch (uma transação = uma leitura consistente). */
+async function lerConta(env: Env, uid: string, leituras: LeiturasLote): Promise<{ versao: number; entrada: Record<string, unknown> }> {
+  const pedidas = Object.entries(leituras) as [TabelaEspelho, NonNullable<LeiturasLote[TabelaEspelho]>][];
+  const res = await env.DB.batch([env.DB.prepare("SELECT versao FROM conta_versao WHERE user_id = ?1").bind(uid), ...pedidas.map(([t, l]) =>
+    l === "tudo" ? env.DB.prepare(SQL[t]).bind(uid)
+      : l === "ids" ? env.DB.prepare(SQL_SESSAO_IDS).bind(uid)
+      : env.DB.prepare(`${SQL[t]} LIMIT ?2 OFFSET ?3`).bind(uid, l.limit, l.offset))]);
   const entrada: Record<string, unknown> = { formato: "ciclo-export-1" };
-  ESPELHO_TABELAS.forEach((t, i) => { entrada[t] = t === "profile" ? res[i + 1].results[0] ?? null : res[i + 1].results; });
+  pedidas.forEach(([t], i) => { entrada[t] = t === "profile" ? res[i + 1].results[0] ?? null : res[i + 1].results; });
+  return { versao: (res[0].results[0] as { versao?: number } | undefined)?.versao ?? 0, entrada };
+}
+
+/** Espelho 2 do que foi lido (allowlist): o texto livre e a identidade não saem da produção. */
+function sanitizar(env: Env, entrada: Record<string, unknown>, agora: number): Espelho {
   const r = sanitizarEspelho(entrada, { agora, versaoApp: env.APP_VERSION, maxLinhas: ESPELHO_SEMANAL_MAX_LINHAS });
   if (!r.ok) throw new HttpError(500, "erro interno");
-  return { espelho: r.espelho, versao, impressao: await sha256Hex(JSON.stringify({ ...r.espelho, gerado_em: "" })) };
+  return r.espelho;
+}
+
+/** #272 O que o lote 1 leu, assinado para os lotes seguintes: versão, hora, impressão, contagens, tabelas sem descarte e, por
+ *  lote, o hash e as faixas. Só números, nomes de tabela e hashes; vai e volta pelo cliente, nada é guardado no servidor. */
+interface Carga { v: number; a: number; i: string; c: Espelho["contagens"]; o: TabelaEspelho[]; l: [hash: string, trechos: TrechoLote[]][] }
+const te = new TextEncoder();
+/** Assinatura presa à conta e ao token (falha fechado sem o segredo). */
+function macCarga(env: Env, uid: string, tokenId: string, corpo: string) {
+  if (!env.AUTH_PEPPER) throw new HttpError(503, "espelho indisponível: configuração do servidor incompleta", "config");
+  return hmacHex(env.AUTH_PEPPER, JSON.stringify(["espelho-carga", uid, tokenId, corpo]));
+}
+async function selarCarga(env: Env, uid: string, tokenId: string, c: Carga) {
+  const corpo = b64urlEncode(te.encode(JSON.stringify(c)));
+  return `${corpo}.${await macCarga(env, uid, tokenId, corpo)}`;
+}
+/** Falha fechado: mal formada, assinatura errada ou lida no lote 1 há mais de 15 minutos. */
+async function abrirCarga(env: Env, uid: string, tokenId: string, texto: string, agora: number): Promise<Carga> {
+  const recusar = () => new HttpError(400, "lote fora de ordem: comece pelo lote 1", "lote");
+  const [corpo, mac] = ESPELHO_CARGA_RE.test(texto) ? texto.split(".") : [];
+  if (!corpo || !timingSafeEqualHex(mac, await macCarga(env, uid, tokenId, corpo))) throw recusar();
+  const carga = JSON.parse(new TextDecoder().decode(b64urlDecode(corpo))) as Carga;
+  if (!(agora - carga.a <= CARGA_PRAZO_MS)) throw recusar();
+  return carga;
+}
+
+interface Pagina { lote: Espelho; de: number; versao: number; impressao: string; carga?: string }
+/** Lote 1: a conta inteira, uma vez. A impressão (hash das páginas) vai em toda página. */
+async function primeiroLote(env: Env, uid: string, tokenId: string, agora: number): Promise<Pagina> {
+  const { versao, entrada } = await lerConta(env, uid, Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, "tudo"])));
+  const espelho = sanitizar(env, entrada, agora);
+  const lotes = lotesDoEspelho(espelho, ESPELHO_MAX_BYTES_LOTE);
+  if (lotes.length > ESPELHO_MAX_LOTES) throw new HttpError(400, "lote inválido");
+  const hashes: string[] = [];
+  for (const l of lotes) hashes.push(await sha256Hex(JSON.stringify(l)));
+  const impressao = await sha256Hex(hashes.join());
+  const pagina = { lote: lotes[0], de: lotes.length, versao, impressao };
+  if (lotes.length === 1) return pagina;
+  const trechos = trechosDosLotes(lotes);
+  const carga = await selarCarga(env, uid, tokenId, { v: versao, a: agora, i: impressao, c: espelho.contagens, o: tabelasIntegras(entrada, espelho), l: hashes.slice(1).map((h, i) => [h, trechos[i + 1]]) });
+  return { ...pagina, carga };
+}
+/** Lote 2 em diante: lê só o que o lote leva. A página tem de sair igual à calculada no lote 1; qualquer mudança nela ou na
+ *  versão da conta (até sem subir a versão, como o cron apagando a lixeira) → 409. */
+async function loteSeguinte(env: Env, uid: string, carga: Carga, n: number): Promise<Pagina> {
+  const item = carga.l[n - 2];
+  if (!item) throw new HttpError(400, "lote inválido");
+  const [hash, trechos] = item, leituras = leiturasDoLote(trechos, carga.o);
+  const { versao, entrada } = await lerConta(env, uid, leituras);
+  const lote = versao === carga.v ? loteDoParcial(sanitizar(env, entrada, carga.a), trechos, leituras, carga.c) : null;
+  if (!lote || (await sha256Hex(JSON.stringify(lote))) !== hash) throw new HttpError(409, "a conta mudou durante a cópia: comece pelo lote 1", "lote");
+  return { lote, de: carga.l.length + 1, versao, impressao: carga.i };
 }
 
 /** Token do espelho → conta. 401 = token desconhecido, errado, vencido ou revogado; 403 = conta sem espelho_autorizado. */
@@ -120,17 +186,16 @@ export async function handleExportEspelho(req: Request, env: Env, now = Date.now
     const q = new URL(req.url).searchParams.get("lote");
     if (q != null && !/^\d{1,2}$/.test(q)) throw new HttpError(400, "lote inválido");
     const n = q == null ? 1 : Number(q);
-    const { espelho, versao, impressao } = await espelhoDaConta(env, uid, now);
-    const lotes = lotesDoEspelho(espelho, ESPELHO_MAX_BYTES_LOTE);
-    if (n < 1 || n > lotes.length || lotes.length > ESPELHO_MAX_LOTES) throw new HttpError(400, "lote inválido");
-    const lote = lotes[n - 1];
+    if (n < 1) throw new HttpError(400, "lote inválido");
+    const { lote, de, versao, impressao, carga } = n === 1 ? await primeiroLote(env, uid, tokenId, now)
+      : await loteSeguinte(env, uid, await abrirCarga(env, uid, tokenId, req.headers.get(ESPELHO_CARGA_HEADER) ?? "", now), n);
     const contagens = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (lote.profile ? 1 : 0) : lote[t].length]));
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO espelho_uso (user_id, token_id, at, lote, de, contagens) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, tokenId, now, n, lotes.length, JSON.stringify(contagens)),
+      env.DB.prepare("INSERT INTO espelho_uso (user_id, token_id, at, lote, de, contagens) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, tokenId, now, n, de, JSON.stringify(contagens)),
       env.DB.prepare("UPDATE espelho_token SET last_used_at = ?3 WHERE id = ?1 AND user_id = ?2").bind(tokenId, uid, now),
       env.DB.prepare("DELETE FROM espelho_uso WHERE user_id = ?1 AND at < ?2").bind(uid, now - USO_RETENCAO_MS),
     ]);
-    return json({ formato: ESPELHO_LOTE_FORMATO, lote: n, de: lotes.length, versao, impressao, espelho: lote });
+    return json({ formato: ESPELHO_LOTE_FORMATO, lote: n, de, versao, impressao, espelho: lote, ...(carga ? { carga } : {}) });
   } catch (e) {
     if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
     console.error("espelho-export", e instanceof Error ? e.name : "erro"); // nada de mensagem do banco
@@ -250,12 +315,13 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
   if (contas.length !== 1) throw new Falha("destino"); // nenhuma ou mais de uma conta-espelho: não adivinha
   const uid = contas[0];
   const lotes: unknown[] = [];
+  let carga: Record<string, string> = {}; // #272 devolvida no lote 1; a produção antiga não manda (e ignora o cabeçalho)
   for (let n = 1, de = 1; n <= de; n++) {
     let res: Response;
     try {
-      res = await fetch(`${origem}${ESPELHO_EXPORT_PATH}?lote=${n}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, redirect: "manual" });
+      res = await fetch(`${origem}${ESPELHO_EXPORT_PATH}?lote=${n}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...carga }, redirect: "manual" });
     } catch { throw new Falha("rede"); }
-    if (res.status !== 200) { await res.body?.cancel().catch(() => null); throw new Falha(codigoDoStatus(res.status)); }
+    if (res.status !== 200) { await res.body?.cancel().catch(() => null); throw new Falha(res.status === 409 && n > 1 ? "lotes" : codigoDoStatus(res.status)); }
     const txt = await lerComTeto(res, TETO_LOTE);
     let j: unknown;
     try { j = JSON.parse(txt); } catch { throw new Falha("formato"); }
@@ -263,6 +329,8 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
       const d = (j as { de?: unknown } | null)?.de;
       if (typeof d !== "number" || !Number.isInteger(d) || d < 1 || d > ESPELHO_MAX_LOTES) throw new Falha("lotes");
       de = d;
+      const c = (j as { carga?: unknown }).carga;
+      if (typeof c === "string" && ESPELHO_CARGA_RE.test(c)) carga = { [ESPELHO_CARGA_HEADER]: c };
     }
     lotes.push(j);
   }
