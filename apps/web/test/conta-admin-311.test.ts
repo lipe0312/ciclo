@@ -185,3 +185,34 @@ test("menu Conta: 'saia e entre com a conta de treino' só depois de separar", a
   assert.doesNotMatch(await abrir(false), /saia e entre com ela/);
   assert.match(await abrir(true), /Esta conta só administra convites e pessoas\. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela\./);
 });
+
+const primarios = (r: No, idSecao: string) => secao(r, idSecao).porClasse("pri").map(texto);
+const links = () => (p: string) => Response.json(p === "/api/account/people" ? PESSOAS : { codigo: "ficticio", link: `https://ciclo.exemplo.test/#convite${p.endsWith("/admin") ? "/adm" : "/comum"}` });
+
+test("o link do Separar fica na tela depois de gerar um convite comum, diz que vale 1 hora e respira da dica de cima", async () => {
+  resposta = links();
+  nav.loc.hash = "#conta/pessoas";
+  const r = montar(M.Pessoas);
+  await pronto(r);
+  await enviar(r, "pp-adm", { "pp-adm-email": "adm.teste@exemplo.test" });
+  await ate(() => texto(secao(r, "pp-adm")).includes("#convite/adm"));
+  assert.match(texto(secao(r, "pp-adm")), /Vale 1 hora, uma vez\./);
+  await enviar(r, "pp-conv", { "pp-nome": "Caio", "pp-email": "caio.teste@exemplo.test" });
+  await ate(() => texto(secao(r, "pp-conv")).includes("#convite/comum"));
+  assert.ok(texto(secao(r, "pp-adm")).includes("#convite/adm"), "o do Separar continua");
+  assert.ok(!texto(secao(r, "pp-adm")).includes("#convite/comum"));
+  assert.ok(!texto(secao(r, "pp-conv")).includes("#convite/adm"));
+  assert.match(readFileSync(join(WEB, "src", "app.css"), "utf8"), /\.conta-convite\{[^}]*margin-top:var\(--sp-3\)/);
+});
+
+test("Convidar tem um só .pri: 'Gerar convite' sem link, 'Compartilhar' com link", async () => {
+  resposta = links();
+  nav.loc.hash = "#conta/pessoas";
+  const r = montar(M.Pessoas);
+  await pronto(r);
+  assert.deepEqual(primarios(r, "pp-conv"), ["Gerar convite"]);
+  await enviar(r, "pp-conv", { "pp-nome": "Caio", "pp-email": "caio.teste@exemplo.test" });
+  await ate(() => !!compartilharDe(r, "pp-conv"));
+  await tick();
+  assert.deepEqual(primarios(r, "pp-conv"), ["Compartilhar"]);
+});

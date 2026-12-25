@@ -84,6 +84,7 @@ function LinkConvite({ c }: { c: Gerado }) {
   return <div class="note conta-convite" role="status"><Icon id="key" /><div>
     <p><strong>Convite{c.para ? ` para ${c.para}` : ""}</strong></p>
     <p class="mono tiny">{c.link}</p>
+    {c.adm && <p class="tiny sub">Vale {C.validadeDoConvite(true)}, uma vez.</p>}
     <div class="row wrapx" style="gap:8px;margin-top:6px">
       <Botao v={c.adm ? undefined : "pri"} onClick={() => void compartilhar(c)}>Compartilhar</Botao>
       <Botao onClick={async () => { try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</Botao>
@@ -101,6 +102,7 @@ function AvisoAdmin({ separada }: { separada: boolean | null }) {
 
 export function Pessoas() {
   const [ppl, setPpl] = useState<People | null>(null);
+  const [linkAdm, setLinkAdm] = useState<Gerado | null>(null); // #311 um link por cartão: o do Separar não some ao convidar
   const [gerado, setGerado] = useState<Gerado | null>(null);
   const [email, setEmail] = useState("");
   const [nome, setNome] = useState("");
@@ -179,14 +181,14 @@ export function Pessoas() {
       <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
       <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
         const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites/admin", { email: emailAdm, nome: "Administração" }));
-        setGerado({ ...r, para: undefined, adm: true }); setEmailAdm(""); await load();
+        setLinkAdm({ ...r, para: undefined, adm: true }); setEmailAdm(""); await load();
       }); }} noValidate>
         <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
         <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
         <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</Botao>
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
-      {gerado?.adm && <LinkConvite c={gerado} />}
+      {linkAdm && <LinkConvite c={linkAdm} />}
     </Cartao>}
     {semFaceId === "faceid" && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
     {semFaceId === "entrar" && <p class="small sub" role="note">Sua sessão expirou. <a class="link44 tx" href="#entrar?volta=%23conta%2Fpessoas">Entrar de novo</a></p>}
@@ -204,11 +206,11 @@ export function Pessoas() {
         <input id="pp-nome" class="input" value={nome} onInput={(e) => setNome(e.currentTarget.value)} autocomplete="off" maxLength={40} required />
         <label class="f" for="pp-email">E-mail da pessoa</label>
         <input id="pp-email" class="input" type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} autocomplete="off" maxLength={254} required />
-        <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo || !valido} aria-describedby={motivo ? "pp-motivo" : !valido ? "pp-falta" : undefined}><Icon id="plus" />{motivo ? "Convidar indisponível" : busy === "inv" ? "Aguardando o Face ID…" : "Gerar convite"}</Botao>
+        <Botao v={gerado ? undefined : "pri"} cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo || !valido} aria-describedby={motivo ? "pp-motivo" : !valido ? "pp-falta" : undefined}><Icon id="plus" />{motivo ? "Convidar indisponível" : busy === "inv" ? "Aguardando o Face ID…" : "Gerar convite"}</Botao>
         {motivo && <p id="pp-motivo" class="small" role="note"><Icon id="info" /> {motivo}</p>}
         {!motivo && !valido && !busy && <p id="pp-falta" class="tiny sub" role="note">Preencha o nome e um e-mail válido para gerar o convite.</p>}
       </form>
-      {gerado && !gerado.adm && <LinkConvite c={gerado} />}
+      {gerado && <LinkConvite c={gerado} />}
     </Cartao>
 
     {ppl.invites.length > 0 && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pend">

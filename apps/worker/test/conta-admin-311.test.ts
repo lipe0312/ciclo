@@ -110,3 +110,17 @@ test("/api/account diz à administração se a conta já foi separada (só a del
   assert.equal((await conta(admin.cookie)).separada, true);
   assert.equal("separada" in (await conta(d.cookie)), false, "a conta que virou de treino");
 });
+
+test("recusado no /mcp: só lê o começo do corpo (8 KB); pedido maior sai com id null e o mesmo status", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dona Fictícia");
+  const uid = (await call(env, "GET", "/api/account", { user: d.cookie })).data.account.id as string;
+  const tok = await newMcpToken();
+  env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, uid, tok.hash, Date.now());
+  const pedido = (n: number) => call(env, "POST", "/mcp", { bearer: tok.token, body: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { texto: "a".repeat(n) } } });
+  assert.equal((await pedido(4 * 1024)).data.id, 5);
+  const grande = await pedido(16 * 1024);
+  assert.equal(grande.status, 403, grande.text);
+  assert.equal(grande.data.id, null);
+  assert.equal(grande.data.error.data.code, "conta_admin");
+});

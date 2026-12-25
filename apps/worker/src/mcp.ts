@@ -467,10 +467,10 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
   }
 }
 
-/** #311 Recusa antes do protocolo (`{error, code}`): o mesmo status, como erro JSON-RPC com o id do pedido (lote ou corpo ilegível = null). */
+/** #311 Recusa antes do protocolo (`{error, code}`): o mesmo status, como erro JSON-RPC com o id do pedido (lote, corpo ilegível ou acima de 8 KB = null). */
 export async function recusarMcp(req: Request, recusa: Response): Promise<Response> {
   const { error: message, ...data } = await recusa.json() as { error: string; code: string };
-  const rid = (await readJson<{ id?: unknown } | null>(req, 128 * 1024).catch(() => null))?.id;
+  const rid = (await readJson<{ id?: unknown } | null>(req, 8 * 1024).catch(() => null))?.id; // já recusado: 8 KB bastam para o id
   const id = typeof rid === "number" || (typeof rid === "string" && rid.length <= 200) ? rid : null;
   return json({ jsonrpc: "2.0", id, error: { code: -32003, message, data } }, recusa.status);
 }
