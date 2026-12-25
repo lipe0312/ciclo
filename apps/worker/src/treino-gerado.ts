@@ -163,14 +163,15 @@ export async function revisoesPendentes(env: Env, uid: string, d?: string) {
 
 /** Aplica a revisão da IA a um dia gerado. Válida → o treino revisado; inválida ou sem itens → fica o do app.
  *  Tira o selo "revisão pendente" e resolve o pedido `revisar_treino` daquele dia. */
-export async function revisarTreino(env: Env, uid: string, dia: string, itens: unknown, hoje: string, resposta = "Revisão aplicada") {
+export async function revisarTreino(env: Env, uid: string, dia: string, itens: unknown, hoje: string, resposta = "Revisão aplicada", jaFiltrada = false) {
   const d = date(dia);
   const row = await env.DB.prepare("SELECT plan, gym_id, source FROM day_plan WHERE user_id = ?1 AND date = ?2").bind(uid, d).first<{ plan: string; gym_id: string | null; source: string }>();
   const atual = parse<DayPlan | null>(row?.plan, null);
   // editado à mão depois de gerado: vale a escolha do dono (o selo pode ter ficado no plano editado)
   if (!atual || atual.revisao !== "pendente" || row?.source === "manual") throw new HttpError(404, "nenhum treino gerado com revisão pendente nesse dia");
   // #364 a resposta da IA vai para a caixa: filtrada aqui, para todo chamador (ciclo_revisar_treino não filtrava)
-  resposta = (await limpador(env, uid)).ia(resposta, 1200);
+  // #371 menos quando quem chama já filtrou (ciclo_responder_pedido)
+  if (!jaFiltrada) resposta = (await limpador(env, uid)).ia(resposta, 1200);
   // #604 a revisão confere contra os mesmos limites do profundo (minutos do histórico, dores, desconto da semana)
   const t = date(hoje, "today");
   const l = await lerDados(env, uid, d, t);
