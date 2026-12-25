@@ -3,7 +3,7 @@
 // `npm run deploy` roda isto antes de tudo; `node scripts/predeploy.mjs` também funciona sozinho.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CATALOGO, TEXTOS_LEGAIS, pendenciasDePublicacao } from "../packages/core/src/consentimento.ts";
 
@@ -164,6 +164,37 @@ export function guardaDeployLocal(env = process.env) {
     + "Passo a passo em docs/11-testar-antes-de-subir.md. Só em emergência: CICLO_DEPLOY_LOCAL=1 npm run deploy";
 }
 
+/** #699 O que vai ao ar é o que está no dist: só estes tipos (mais o `_headers` da raiz). Tipo novo no build entra aqui de propósito. */
+const DIST_PERMITIDOS = /\.(html|js|mjs|css|json|txt|svg|png|webmanifest|woff2)$/;
+/** #699 Barrados mesmo com extensão permitida (ex.: "backup.json") e com motivo próprio na mensagem. */
+const DIST_PROIBIDOS = [
+  [/(^|\/)\./, "arquivo ou pasta oculta (.env, .dev.vars, .git…)"],
+  [/\.map$/i, "source map"],
+  [/\.(zip|tar|tgz|gz|7z|rar|bak)(\.|$)|backup/i, "backup ou compactado"],
+  [/\.(sqlite3?|db)$/i, "banco de dados"],
+  [/\.(pem|key|p12|pfx)$/i, "chave"],
+];
+
+/** #699 Trava do artefato publicado (o Worker serve tudo o que estiver em apps/web/dist). */
+export function problemasDoDist(dir = `${ROOT}apps/web/dist`) {
+  if (!existsSync(join(dir, "index.html"))) return ["apps/web/dist ausente: rode `npm run build`"];
+  const p = [];
+  const andar = (rel) => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const nome = rel ? `${rel}/${e.name}` : e.name;
+      const proibido = DIST_PROIBIDOS.find(([re]) => re.test(nome))?.[1];
+      let motivo = proibido;
+      if (!motivo && e.isDirectory()) { andar(nome); continue; }
+      if (!motivo && !e.isFile()) motivo = "link ou arquivo especial";
+      if (!motivo && nome !== "_headers" && !DIST_PERMITIDOS.test(nome)) motivo = "tipo fora da lista de permitidos (DIST_PERMITIDOS em scripts/predeploy.mjs)";
+      if (!motivo && /\.(m?js|css)$/.test(nome) && /[#@] sourceMappingURL=data:/.test(readFileSync(join(dir, nome), "utf8"))) motivo = "source map embutido";
+      if (motivo) p.push(`apps/web/dist/${nome}: não pode ir ao ar (${motivo})`);
+    }
+  };
+  andar("");
+  return p;
+}
+
 /** Valor de `--flag <valor>` nos argumentos (ou null). */
 const argDe = (argv, flag) => { const i = argv.indexOf(flag); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith("--")) throw new Error(`${flag} pede um valor`); return v; };
 
@@ -209,7 +240,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const q = [...staticProblems(cfg, readMigrations()), ...stagingProblems(cfg)];
     const sdb = (cfg.env?.staging?.d1_databases ?? []).find((d) => d.binding === "DB");
     if (PLACEHOLDER_RE.test(sdb?.database_id ?? "0")) q.push("env.staging: database_id ainda é o de exemplo (no CI vem do secret D1_DATABASE_ID do environment staging; local, o `npm run staging` grava depois de criar o D1)");
-    if (argv.includes("--with-build") && !existsSync(`${ROOT}apps/web/dist/index.html`)) q.push("apps/web/dist ausente: rode `npm run build`");
+    if (argv.includes("--with-build")) q.push(...problemasDoDist()); // #699
     // #174: os secrets do staging (`--env staging`); se não der para listar (Worker ainda não existe, token sem Workers Scripts), só avisa
     const nomes = argv.includes("--static") ? undefined : listarSecrets(cfgPath, "staging"); // --static: sem rede (testes)
     if (nomes === undefined) { /* conferência só estática */ }
@@ -228,7 +259,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (!names) console.warn("⚠ não deu para listar os secrets (wrangler login? token sem Workers Scripts?): confira AUTH_PEPPER, KEK_V1 e as duas chaves do Turnstile à mão");
     else { p.push(...secretProblems(names, cfg.vars ?? {})); for (const w of secretAvisos(names, cfg.vars ?? {})) console.warn(`⚠ ${w}`); }
   }
-  if (argv.includes("--with-build") && !existsSync(`${ROOT}apps/web/dist/index.html`)) p.push("apps/web/dist ausente: rode `npm run build`");
+  if (argv.includes("--with-build")) p.push(...problemasDoDist()); // #699
   if (p.length) { console.error("✖ Antes do deploy:\n  - " + p.join("\n  - ")); process.exit(1); }
   console.log(`✔ pré-deploy ok (D1 ${idCurto(db?.database_id)}, ${readMigrations().length} migrations). Secrets exigidos: AUTH_PEPPER, KEK_V1 e as duas chaves do Turnstile (Google: os dois ou nenhum); OWNER_SETUP_CODE e OWNER_EMAIL só no 1º acesso (apague o código depois; nunca no git); VAPID_* opcional → \`npx wrangler secret list --cwd apps/worker\``);
 }

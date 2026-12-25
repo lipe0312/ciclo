@@ -20,7 +20,8 @@ const versaoSw = (): Plugin => ({
 export default defineConfig({
   plugins: [preact(), versaoSw()],
   // #66: autorizar.html = tela de consentimento OAuth (/autorizar), página própria fora da casca do app.
-  build: { outDir: "dist", emptyOutDir: true, target: "es2020", modulePreload: { polyfill: false }, assetsInlineLimit: 0,
+  // #699: sourcemap: false é decisão, não o padrão do Vite: um .map publicado expõe o código-fonte. O predeploy confere o dist.
+  build: { sourcemap: false, outDir: "dist", emptyOutDir: true, target: "es2020", modulePreload: { polyfill: false }, assetsInlineLimit: 0,
     rollupOptions: { input: { main: fileURLToPath(new URL("index.html", import.meta.url)), autorizar: fileURLToPath(new URL("autorizar.html", import.meta.url)) } } },
   server: { port: 5173, proxy: { "/api": "http://localhost:8791", "/auth": "http://localhost:8791", "/mcp": "http://localhost:8791", "/oauth": "http://localhost:8791", "/.well-known": "http://localhost:8791" } },
 });
