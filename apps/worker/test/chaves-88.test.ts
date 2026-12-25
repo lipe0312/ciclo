@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { EQUIPMENT } from "@ciclo/core";
-import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp, relogioParado } from "./fakes.ts";
 import { envConta, treino } from "./conta-helpers.ts";
 import { toolNames } from "../src/mcp.ts";
 import { comChaveDoUsuario } from "../src/chaves.ts";
@@ -219,7 +219,8 @@ test("teto de gasto por chave: o pior caso tem de caber no dia E no mês; bateu 
   assert.ok(lista.usadoEm > 0);
 });
 
-test("rate limit: uso 20/min por conta; validar chave 10/h por conta (429 sem chamar o provedor)", async () => {
+test("rate limit: uso 20/min por conta; validar chave 10/h por conta (429 sem chamar o provedor)", async (t) => {
+  relogioParado(t);
   const env = makeEnv({ KEK_V1: KEK });
   const c = await conta(env, "ana");
   provedorFalso();

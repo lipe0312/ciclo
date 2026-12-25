@@ -68,6 +68,18 @@ async function gerarSemanaPelaTela(c) {
   ok(await c.esperar("document.querySelectorAll('.gd-et').length === 6 && !!document.querySelector('.gd-a')", 15000), "as etapas não mostraram o que saiu das respostas");
   ok(await c.esperar("location.hash === '#hoje' && !document.querySelector('.sheet.open')", 30000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
 }
+/** #649 a folha só cresce do elemento tocado depois que o movimento (lib/folha, baixado 300 ms após montar) está de pé; antes disso
+ *  ela abre direto, sem View Transition. O sinal é o arrasto ligado na própria .sheet (ouvinte de touchstart). */
+async function esperarMovimentoDaFolha(c) {
+  const ligado = async () => {
+    const objectId = (await c.send("Runtime.evaluate", { expression: "document.querySelector('.sheet')" })).result?.result?.objectId;
+    if (!objectId) return false;
+    const r = await c.send("DOMDebugger.getEventListeners", { objectId });
+    await c.send("Runtime.releaseObject", { objectId });
+    return !!r.result?.listeners?.some((l) => l.type === "touchstart");
+  };
+  for (const fim = Date.now() + 15_000; !(await ligado()); await sleep(100)) ok(Date.now() < fim, "o movimento da folha não ligou em 15 s");
+}
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
   const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
@@ -580,6 +592,13 @@ async function boasVindas(c) {
     ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
     // #544 o cartão NASCE do box: o gancho registra quem tinha o view-transition-name "folha" quando a transição começou
     await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem foco o navegador pula a transição
+    // #649 no automático, máquina carregada mede < 28 fps e o app cai no Econômico, que abre a folha sem transição (certo no app):
+    // a prova do #544 vale no Alto, então a preferência é fixada (e a recarga vale para a conta e para o aparelho)
+    ok(await c.ev("fetch('/api/preferencias', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ graf: 'alto' }) }).then((r) => r.ok)"), "não gravou os gráficos no Alto");
+    await c.ev("localStorage.setItem('ciclo:aparencia', JSON.stringify({ ...JSON.parse(localStorage.getItem('ciclo:aparencia') ?? '{}'), graf: 'alto', nivel: 'alto' }))");
+    await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou no Alto");
+    ok(await c.esperar(`!!${rot} && document.documentElement.getAttribute('data-graf') === 'alto'`, 8000), "a caixa de Proteína não voltou no Alto");
+    await esperarMovimentoDaFolha(c);
     ok(await c.ev("(() => { const o = document.startViewTransition?.bind(document); if (!o) return false; window.__vts = []; document.startViewTransition = (f) => { window.__vts.push([...document.querySelectorAll('.met')].find((e) => e.style.viewTransitionName === 'folha')?.getAttribute('aria-label') ?? null); return o(f); }; return true; })()"), "o navegador não tem View Transition");
     await c.ev(`${rot}.click()`);
     ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /Registrar comida/.test(document.querySelector('.sheet').innerText) && !/Registrar 30 g/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o botão Registrar comida");
@@ -609,6 +628,7 @@ async function boasVindas(c) {
     ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "o item da comida continua na lista");
     ok(await c.esperar("fetch('/api/state?date=' + " + HOJE_JS + ").then((r) => r.json()).then((j) => j.profile?.diet?.mode === 'leve')", 8000), "o servidor não gravou diet.mode");
     await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
+    ok(await c.esperar("!!document.querySelector('.hm-prox-passos .linha')", 8000), "o cartão não voltou ao recarregar"); // #649 o título da Hoje chega antes do cartão
     ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "a comida respondida voltou ao recarregar");
   }, c);
   await passo("11. #482 'Lembrar depois' esconde os próximos passos e o 'Sua semana está pronta' volta ao slot", async () => {
@@ -1656,7 +1676,9 @@ async function evolucao(c) {
   await passo("Evolução > Treino abre com gráficos e botões repetir e tabela de 44 px", async () => {
     await abrirNoCenario(c, "evolucao/treino");
     ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card .gr-fig')", 12000), "sem gráfico");
-    await c.ev("document.querySelectorAll('.gr-card:has(.gr-fig)')[0].setAttribute('data-e2e', '')"); // #587 o 1º cartão COM gráfico (14 dias de histórico: "Dias treinados" é tabela por dia)
+    // #649 o cartão pelo nome, não pela ordem: o 1º de Força (#610 tirou o de séries desta aba; em 14 dias "Dias treinados" é só tabela)
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card:has(.gr-fig) [aria-label^=\\\"Ver Força: \\\"]')", 8000), "sem o cartão de Força");
+    await c.ev("document.querySelector('.evo-lista .gr-card:has(.gr-fig) [aria-label^=\\\"Ver Força: \\\"]').closest('.gr-card').setAttribute('data-e2e', '')");
     const m = await c.ev("(() => { const b = [...document.querySelector('.gr-card[data-e2e]').querySelectorAll('.gr-bts .botao-icone')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); return { b, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()");
     ok(m.b.length === 2 && m.b.every(([w, h]) => w >= 44 && h >= 44), `botões menores que 44 px: ${JSON.stringify(m.b)}`);
     ok(m.sw <= m.cw, `rolagem lateral em 390: ${m.sw} > ${m.cw}`);
@@ -1685,14 +1707,14 @@ async function evolucao(c) {
   }, c);
   await passo("o gráfico tem aria-label em frase e o botão tabela troca por <table> com os mesmos números", async () => {
     const r = await c.ev("(() => { const f = document.querySelector('.gr-card[data-e2e]'); return { aria: f.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '', grupo: f.querySelector('.gr-fig')?.getAttribute('aria-label') ?? '' }; })()");
-    ok(/^Séries de .+: .+ \d/.test(r.aria), `aria-label do gráfico: ${r.aria.slice(0, 100)}`);
+    ok(/^Força: .+: \d{1,2} de \S+ \d+(,\d)? kg/.test(r.aria), `aria-label do gráfico: ${r.aria.slice(0, 100)}`);
     ok(/Toque ou arraste/.test(r.grupo), `aria-label da régua: ${r.grupo.slice(0, 100)}`);
     await c.ev("document.querySelector('.gr-card[data-e2e]').querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelector('.gr-card[data-e2e]').querySelector('table.gr-tab tbody tr') && !document.querySelector('.gr-card[data-e2e]').querySelector('.gr-fig')", 3000), "a tabela não substituiu o gráfico");
     const linhas = await c.ev("[...document.querySelector('.gr-card[data-e2e]').querySelectorAll('table.gr-tab tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\\s+/g, ' ')))");
     ok(linhas.length >= 2, `tabela com ${linhas.length} linhas`);
     // "os mesmos números": cada linha (rótulo + valor) é um par do aria-label do gráfico, e o gráfico não tem par que a tabela não tenha
-    const pares = linhas.map(([rot, val]) => `${rot} ${val}`);
+    const pares = linhas.filter(([, val]) => val !== "sem registro").map(([rot, val]) => `${rot} ${val}`); // a linha só diz os dias com valor
     const falta = pares.filter((p) => !r.aria.includes(p));
     ok(falta.length === 0, `a tabela tem linhas que o gráfico não diz: ${JSON.stringify(falta.slice(0, 3))} | gráfico: ${r.aria.slice(0, 160)}`);
     const dig = (t) => (t.match(/\d+(?:,\d+)?/g) ?? []).join("|");
@@ -1721,11 +1743,11 @@ async function evolucao(c) {
     const vs = await vistasDe(c, ".evo-vis");
     ok(vs.n === 5 && vs.atual === "Treino" && m.pers === 1 && m.chips === 0, `#557 visões ${vs.n}/${vs.atual} (título seletor), botão de período ${m.pers}, chips ${m.chips}`);
   }, c);
-  await passo("#528 a Evolução abre em Por músculo: kicker da semana e lista no alto, visões num Seg e o período numa folha", async () => {
+  await passo("#528 a Evolução abre em Por músculo: kicker do período (#610: 3 meses) e lista no alto, visões num Seg e o período numa folha", async () => {
     await abrirNoCenario(c, "evolucao");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 400)}`);
     const m = await c.ev("(() => ({ k: document.querySelector('.mu-k')?.textContent ?? '', h1: [...document.querySelectorAll('h1')].map((h) => h.textContent),  y: Math.round(document.querySelector('.mu-lin').getBoundingClientRect().top), chv: document.querySelectorAll('.mu-lin .lin-chv').length, lin: document.querySelectorAll('.mu-lin').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))()");
-    ok(/^Semana de /.test(m.k) && m.h1.length === 1 && m.h1[0].replace(/\s+/g, ' ').trim() === 'Evolução Músculos', `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
+    ok(/^3 meses · .+ · séries por /.test(m.k) && m.h1.length === 1 && m.h1[0].replace(/\s+/g, ' ').trim() === 'Evolução Músculos', `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
     const vs = await vistasDe(c, '.evo-vis');
     ok(vs.n === 5 && vs.atual === 'Músculos' && m.chv === m.lin && m.sw <= m.cw, `#557 visões ${vs.n}/${vs.atual}, chevrons ${m.chv}/${m.lin}, rolagem ${m.sw}>${m.cw}`);
     ok(m.y <= 420, `a lista começa em y=${m.y} (esperado ≤ 420 em 390)`);
@@ -1765,35 +1787,34 @@ async function evolucao(c) {
   await passo("Por músculo: detalhe com cartões e tabela, e voltar para Evolução", async () => {
     await abrirNoCenario(c, "evolucao/musculo");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), "sem linhas de músculo");
-    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
+    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões (#610): "Séries", "Força: …" (e1RM) e "Último treino: …" série a série
     const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin a.linha')].map((a) => a.getAttribute('href'))");
     ok(hrefs.length >= 1, "sem links de detalhe");
     let completo = null;
     for (const h of hrefs) {
       await c.ev(`location.hash = ${JSON.stringify(h)}`);
-      ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
-      await sleep(400);
+      // #649 o cabeçalho já é do músculo pedido e os cartões estão de pé (antes era um tempo fixo)
+      ok(await c.esperar(`location.hash === ${JSON.stringify(h)} && !!document.querySelector('.mu-detalhe .mu-h') && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1`, 8000), `o detalhe não abriu: ${await c.hash()}`);
       const d = await c.ev(`(() => { const raiz = document.querySelector('.mu-detalhe'), r = raiz.getBoundingClientRect(), cards = [...raiz.querySelectorAll('.gr-card')];
-        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').toLowerCase(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
-        const ser = cards.find((c) => /^séries por semana/.test(tit(c))), exc = cards.filter((c) => c.classList.contains('mu-exc')), e1 = exc.find((c) => c.querySelector('svg[role=img]') && /e1RM (desta semana|da semana de)/.test(txt(c)));
-        // #528 um cartão por exercício: e1RM com miniatura, carga da melhor série e o último treino em barras pareadas (nunca tabela)
-        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ de \\d+/.test(txt(ser)), e1: !!e1 && /\\d+(,\\d)? kg/.test(txt(e1)),
-          carga: !!e1 && /Carga da melhor série · \\d+(,\\d)? kg × \\d+/.test(txt(e1)), ultimo: !!e1 && e1.querySelectorAll('.gr-pa li').length >= 1 && e1.querySelectorAll('.gr-pa .gr-pa-s').length >= 1 && !e1.querySelector('.gr-pa table') && !!e1.querySelector('.sem-foto'),
-          soltos: cards.filter((c) => /^(último treino|carga da melhor série)/.test(tit(c))).length, pref: !!document.querySelector('.mu-detalhe .gr-pref'), voltar: document.querySelector('.voltar span')?.textContent }; })()`);
+        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').trim(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
+        const ser = cards.find((c) => tit(c) === 'Séries'), e1 = cards.find((c) => tit(c).startsWith('Força: ')), ult = cards.find((c) => c.classList.contains('mu-exc') && tit(c).startsWith('Último treino: '));
+        // #528 o último treino em barras pareadas, nunca tabela
+        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ séries?/.test(txt(ser)), e1: !!e1?.querySelector('svg[role=img]') && /\\d+(,\\d)? kg/.test(txt(e1)) && /e1RM/.test(txt(e1)),
+          carga: !!ult && /\\d+(,\\d)? kg × \\d+/.test(txt(ult)) && /melhor série do último treino/.test(txt(ult)), ultimo: !!ult && ult.querySelectorAll('.gr-pa li').length >= 1 && ult.querySelectorAll('.gr-pa .gr-pa-s').length >= 1 && !ult.querySelector('.gr-pa table') && !!ult.querySelector('.sem-foto'),
+          voltar: document.querySelector('.voltar span')?.textContent }; })()`);
       ok(d.visivel, `o detalhe de ${h} não está visível`);
       igual(d.voltar, "Evolução", "texto do voltar no detalhe");
       if (d.serie && d.e1 && d.carga && d.ultimo) { completo = { h, d }; break; }
     }
-    ok(completo, "nenhum músculo mostrou o detalhe completo (séries com meta, e1RM da semana com número, carga da melhor série e último treino série a série)");
+    ok(completo, "nenhum músculo mostrou o detalhe completo (séries, e1RM com número, melhor série do último treino e o treino série a série)");
     await c.ev("document.querySelector('.mu-detalhe .gr-card [aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
-    // #528 o cartão do exercício tem o botão tabela (e1RM e carga por semana), e o último treino fica em barras pareadas mesmo na tabela
-    ok(await c.ev("(() => { const u = document.querySelector('.mu-detalhe .mu-exc'); return !!u?.querySelector('[aria-label^=\"Ver\"][aria-pressed]') && !!u.querySelector('.gr-pa'); })()"), "o cartão do exercício não tem o botão tabela ou as barras pareadas");
     // #528 pareamento: cada série tem a barra do último e a do anterior (na mesma escala), e a tendência do volume no título
     ok(await c.ev("(() => { const l = [...document.querySelectorAll('.mu-detalhe .mu-exc .gr-pa li')]; return l.length >= 1 && l.every((x) => x.querySelector('.gr-pa-s.ult')) && l.some((x) => x.querySelector('.gr-pa-s.ant')) && /barra = carga × reps/.test(document.querySelector('.mu-exc .gr-pa').innerText); })()"), "as barras pareadas (último e anterior por série) não apareceram");
-    // a troca para tabela no cartão do exercício: a tabela traz e1RM e carga por semana, e as barras continuam
-    await c.ev("document.querySelector('.mu-detalhe .mu-exc [aria-label^=\"Ver\"][aria-pressed]').click()");
-    ok(await c.esperar("!!document.querySelector('.mu-detalhe .mu-exc table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão do exercício não trocou o gráfico pela tabela (ou as barras sumiram)");
+    // a troca para tabela no cartão de força: a tabela traz o e1RM, e as barras do último treino continuam
+    const forca = "[...document.querySelectorAll('.mu-detalhe [aria-label^=\"Ver Força: \"]')][0]";
+    await c.ev(forca + ".click()");
+    ok(await c.esperar("!!" + forca + "?.closest('.gr-card').querySelector('table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão de força não trocou o gráfico pela tabela (ou as barras sumiram)");
     await c.ev("document.querySelector('.voltar').click()");
     ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
   }, c);
