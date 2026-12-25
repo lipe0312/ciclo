@@ -56,10 +56,17 @@ def barra(s, P, op):
         o.cx([0, y + .10, 2.05], I, [.66, .02, .02], "estrutura")
     return o
 def banco(s, P, op):
-    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. atravessado: y = banco reto de lado a lado, na frente do corpo. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao"""
+    """encosto: "costas", "peito" ou "lado" = almofada inclinada encostada no tronco; sem ele, banco reto. atravessado: y = banco reto de lado a lado, na frente do corpo. assento: 0 tira. suporte: 1 = apoio da barra. y: [de, ate] = banco reto nessa posicao
+    rolos: 1 = prende as pernas no banco declinado, um rolo atras do joelho e outro na frente do tornozelo"""
     o = Pecas(); hb = op.get("altura") or s.m.get("assento_altura", .45)
     if "encosto" in op:
         c = o.tronco(s, op["encosto"], op.get("comp", .38), op.get("sobe", .28)); r0 = s.P0["raiz"]; o.poste(c[0], c[1], c[2] - .02)
+        if op.get("rolos"):
+            Q, K, A = (s.P0[n] for n in "QKA"); d3, d4 = nrm(K - Q), nrm(A - K); atras = nrm(d4 - d3 * (d3 @ d4)); peito = s.P0["pe"]["frente"]; peito = nrm(peito - d4 * (peito @ d4))
+            a, b = K - d3 * .125 + atras * .107, A - d4 * .07 + peito * .09
+            for p in (a, b): o.cil([-.23, p[1], p[2]], [.23, p[1], p[2]], .045, "estofado", apoio=1)
+            m_ = (a + b) / 2 * [0, 1, 1]; v = (b - a) * [0, 1, 1]; z = nrm(v); o.cx(m_, np.stack([X, np.cross(z, X), z], 1), [.018, .018, np.linalg.norm(v) / 2], "estrutura")
+            o.poste(0, a[1], a[2] - .02); o.poste(0, c[1], c[2] + .02); o.cx([0, (a[1] + c[1]) / 2, .02], I, [.03, abs(a[1] - c[1]) / 2, .02], "estrutura")
         if op.get("assento", 1): o.cx([0, r0[1] - .10, hb - .035], I, [.16, .19, .035], "estofado", apoio=1); o.cx([0, (r0[1] - .10 + c[1]) / 2, hb - .09], I, [.03, abs(c[1] - r0[1] + .10) / 2 + .1, .02], "estrutura"); o.poste(0, r0[1] - .18, hb - .07)
         return o
     if "atravessado" in op:
@@ -102,9 +109,18 @@ def roda(s, P, op):
 def polia(s, P, op):
     """acessorio: barra, barra_larga, corda, triangulo ou alca (uma por mao; so: 1 = so a mao que trabalha).
     batente: "polegar" = na corda, a ponta solta sai do lado do polegar (corda que vem de baixo); sem ele, do lado do minimo.
+    ponta: comprimento de cada lado da corda (17 cm sem ele; mais comprida quando a cabeca fica entre as maos).
+    centro: 1 = com alca, um pegador so nas duas maos e a roldana onde "topo" disser, inclusive de lado.
     topo: [x, y, z] da roldana; x so para a alca; y conta da mao parada (ou do pe, com de: "pe"); z e a altura, ou [dz] contando da mao. coluna: y da coluna."""
     o = Pecas(); tipo = op["acessorio"]; g0 = s.P0["G"]; x, y, z = op["topo"]; y += s.P0["pe"]["tor"][1] if op.get("de") == "pe" else g0[1]; z = g0[2] + z[0] if isinstance(z, list) else z
     top = np.array([x, y, z]); d = top - g0; alta = abs(d[2]) > abs(d[1]) and d[2] > 0; u = (Z * np.sign(d[2])) if abs(d[2]) > abs(d[1]) else Y * np.sign(d[1]); yb = op.get("coluna", y - (.19 if alta else .10)); C = meio(P)
+    if op.get("centro"):
+        v = nrm(top - C); an = C + v * .24; h = nrm((top - meio(s.P0)) * [1, 1, 0] + Y * 1e-6); R = np.stack([h, np.cross(Z, h), Z], 1); zt = top[2] + .065
+        o.cil(C - Z * .095, C + Z * .095, .0145, "metal", mao=1)
+        for sg in (-1, 1): o.liga(C + sg * Z * .09, an, .006, "borracha", mao=1)
+        o.liga(an, top - v * .045, .0045, "cabo"); o.cil(top - R[:, 1] * .012, top + R[:, 1] * .012, .048, "borracha")
+        col = top * [1, 1, 0] + h * .19; o.cx(col + Z * (zt + .035) / 2, R, [.035, .045, (zt + .035) / 2], "estrutura"); o.cx(col + Z * .016, R, [.10, .26, .016], "estrutura"); o.cx(top * [1, 1, 0] + h * .095 + Z * zt, R, [.11, .028, .022], "estrutura")
+        return o
     if tipo == "alca":
         for p, k in lados(P)[:op.get("so", 2)]:
             g, e = p["G"], p["eixo_mao"]; v = nrm(top - g); an = g + v * .10; o.cil((g - e * .055) * k, (g + e * .055) * k, .0145, "metal", mao=1)
@@ -112,7 +128,7 @@ def polia(s, P, op):
             o.cabo(an * k, (top - u * .045) * k, top * k); o.torre(x * k[0], yb, top, alta)
         return o
     if tipo == "corda":
-        G, e = P["G"], P["eixo_mao"] * (-1 if op.get("batente") == "polegar" else 1); a = G - e * .05; fim = a * [0, 1, 1] + u * np.sqrt(max(.17 ** 2 - a[0] ** 2, .03 ** 2))  # cada ponta tem 17 cm: abrir a mao desce o no
+        G, e = P["G"], P["eixo_mao"] * (-1 if op.get("batente") == "polegar" else 1); a = G - e * .05; fim = a * [0, 1, 1] + u * np.sqrt(max(op.get("ponta", .17) ** 2 - a[0] ** 2, .03 ** 2))  # cada ponta tem comprimento fixo: abrir a mao desce o no
         for k in LADOS: o.liga(fim, a * k, .011, "estofado", mao=1); o.liga(a * k, (G + e * .075) * k, .011, "estofado", mao=1); o.cil((G + e * .07) * k, (G + e * .095) * k, .021, "borracha", mao=1)
     elif tipo == "triangulo":
         G = P["G"]; fim = C + u * .075

@@ -8,6 +8,7 @@ FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadri
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
 PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
+DE_UM_LADO = ("giro", "lateral", "joelhos")  # tronco ou joelhos para um lado: os bracos deixam de ser espelho um do outro e o sinal troca no lado direito
 def dentro(p, v):
     """distancia com sinal de cada ponto do corpo ate a peca: negativa = dentro"""
     if p["t"] != "cx": d = p["b"] - p["a"]; L = np.linalg.norm(d); d = d / L; r = v - p["a"]; h = r @ d; q = np.linalg.norm(r - h[:, None] * d, axis=1); return np.maximum(np.abs(h - L/2) - L/2, q - p["r"])
@@ -36,8 +37,9 @@ class Cena:
         # angulo: uma lista tem um valor por quadro-chave; um numero sozinho vale em todos
         s.ang = {k: np.array(v if isinstance(v, list) else [v] * len(s.us), float) for k, v in ficha["angulos"].items() if v is not None}
         pegada = s.pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); b = (ficha["implemento"].get("maquina") or {}).get("braco", {}); s.giro = np.array(b["eixo"], float) if b.get("em") == "mao" else None; corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = 0; s.cache = {}; s.outro = None; s.guia = s
+        s.direita = bool(dona)
         if dona: return
-        if "outro_lado" in ficha: s.outro = Cena(junta({k: v for k, v in ficha.items() if k != "outro_lado"}, ficha["outro_lado"]), corpo, s); s.guia = s.outro.guia = s.outro if s.m.get("apoio") == "outro" else s
+        if "outro_lado" in ficha or any(np.any(s.ang.get(k, 0)) for k in DE_UM_LADO): s.outro = Cena(junta({k: v for k, v in ficha.items() if k != "outro_lado"}, ficha.get("outro_lado", {})), corpo, s); s.guia = s.outro.guia = s.outro if s.m.get("apoio") == "outro" else s
         s.prepara()
     # ---------- tempo ----------
     def quadros(s): return int(round(s.dur * FPS))
@@ -61,6 +63,7 @@ class Cena:
                 i = int(np.clip(np.searchsorted(s.us, u) - 1, 0, n - 2)); t = (u - s.us[i]) / h[i]
                 out[k] = (2*t**3 - 3*t**2 + 1) * v[i] + (t**3 - 2*t**2 + t) * h[i] * m[i] + (-2*t**3 + 3*t**2) * v[i+1] + (t**3 - t**2) * h[i] * m[i+1]
             out[k] = float(out[k]) if np.ndim(out[k]) == 0 else out[k]
+            if s.direita and k in DE_UM_LADO: out[k] = -out[k]
         return out
     # ---------- base (bacia e pes) ----------
     def dist(s, joelho): k = np.radians(joelho); return np.sqrt(s.c.L3**2 + s.c.L4**2 + 2 * s.c.L3 * s.c.L4 * np.cos(k))
@@ -94,7 +97,7 @@ class Cena:
     def meia_pose(s, u, raiz):
         q = s.q(u); r, pe, joelho = s.base(q); raiz = r if raiz is None else raiz; preso = {}
         if "quadril" in q and s.m["base"] != "ajoelhado": pe, joelho = perna_livre(s, q, raiz)
-        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if dedos == "garra" and s.pegada.get("polegar") == "fechado" else dedos; P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
+        braco, dedos = MAOS[s.m["maos"]](s, q, raiz, preso); dedos = "fechada" if dedos == "garra" and s.pegada.get("polegar") == "fechado" else s.pegada.get("dedos", dedos); P = s.c.pose(q, raiz, braco, pe, joelho, dedos); P.update(q=q, pe=pe, raiz=raiz, axila=s.m.get("axila"), **preso); return P
     def pose(s, u):
         """P e o lado esquerdo; P["D"], o direito ainda sem espelhar (o mesmo P quando os lados sao iguais)"""
         P = s.meia_pose(u, None if s.guia is s else s.raiz(u)); P["D"] = P
@@ -103,7 +106,11 @@ class Cena:
             for k, nome in enumerate(s.c.ossos):
                 if nome.endswith(".R"): j = s.c.i[nome[:-2] + ".L"]; P["R"][k] = M @ D["R"][j] @ M; P["H"][k] = M @ D["H"][j]
         if "rola" in s.m:  # deitado de lado: gira o corpo pronto em torno do comprimento; inclina levanta o ombro, para o quadril tambem encostar
-            G = rot(X, s.m.get("inclina", 0)) @ rot(Y, s.m["rola"]); t = Z * s.sobe; P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + t
+            q = P["q"]; G = rot(X, q.get("inclina", s.m.get("inclina", 0))) @ rot(Y, s.m["rola"]); t = Z * s.sobe
+            if "inclina" in q:  # inclina nos angulos: o corpo levanta girando em volta do tornozelo de baixo, que fica onde comecou
+                if "apoio" not in s.cache: n = min(("foot.L", "foot.R"), key=lambda n: (rot(Y, s.m["rola"]) @ P["H"][s.c.i[n]])[2]); s.cache["apoio"] = s.c.i[n], rot(Y, s.m["rola"]) @ P["H"][s.c.i[n]]
+                k, A = s.cache["apoio"]; t = t + A - G @ P["H"][k]
+            P["R"] = G @ P["R"]; P["H"] = P["H"] @ G.T + t
             def gira(p, E):  # o que os implementos leem gira junto; o direito ainda nao foi espelhado, entao gira espelhado
                 g = E @ G @ E; return dict(p, T=g @ p["T"], eixo_mao=g @ p["eixo_mao"], **{k: g @ p[k] + t for k in ("S", "E", "W", "G", "K", "A", "Q", "raiz")})
             D = gira(P["D"], M); P.update(gira(P, np.eye(3))); P["D"] = D
@@ -153,7 +160,7 @@ class Cena:
     def mao_guia(s): return s.m["maos"] in ("barra", "neutro") and s.giro is None and s.pegada.get("caminho") != "angulos"
     def confere(s):
         """olha os mesmos quadros que viram video, mais os quadros-chave: angulos e contato em todos; o que usa a malha, que e lenta, em um a cada dois.
-        Reprova: junta fora da faixa ou longe da ficha, implemento dentro do corpo, mao ou pe fora do lugar, corpo longe do apoio ("encosta": [[parte, implemento, mm]], dos dois lados; com "outro" no fim, so do lado de "outro_lado") e alavanca que estica."""
+        Reprova: junta fora da faixa ou longe da ficha, implemento dentro do corpo, mao ou pe fora do lugar, corpo longe do apoio ("encosta": [[parte, implemento, mm]], dos dois lados; com "outro" no fim, so do lado de "outro_lado", e com "este", so do lado que trabalha) e alavanca que estica."""
         r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, pelo_apoio=[], longe_mm={}, estica_mm=0, erro_contato_mm=0); equil = 0; tam = {}; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
         for k, u in enumerate(us):
             P = s.pose(u)
@@ -162,7 +169,7 @@ class Cena:
                 if not all(np.isfinite(x).all() for x in [v, *(p[n] for p in prims for n in "abcRhr" if n in p)]): r["fora"].append("posicao invalida em u=%.2f" % u)
                 for parte, nome, _, *so in s.f.get("encosta", []):  # cada lado conta sozinho; o quadril e o tronco sao um so
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
-                    for lado in [x < 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
+                    for lado in [x < 0 if so == ["outro"] else x > 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
                 for k, p in enumerate(prims):
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
