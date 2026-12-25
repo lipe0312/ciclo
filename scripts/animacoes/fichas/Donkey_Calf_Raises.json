@@ -1,0 +1,20 @@
+{
+  "molde": "panturrilha",
+  "implemento": {"maquina_panturrilha": {"em": "quadril"}, "banco": {"atravessado": -0.445, "altura": 0.822}},
+  "pegada": {"dedos": "leve"},
+  "montagem": {"ombro_parado": 1, "maos": "antebraco"},
+  "angulos": {"tornozelo": [18, -30], "tronco": 76, "pescoco": -22},
+  "encosta": [["antebraco", "banco", 4], ["quadril", "maquina_panturrilha", 4]],
+  "fases": [
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.35, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "segura em cima", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "descida devagar", "de": 1, "ate": 0, "segundos": 2.0, "esforco": false},
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 112},
+  "adaptacao": "As fontes não dão graus: tronco quase paralelo ao chão, tornozelo de 18° para cima a 30° para baixo, altura do apoio dos antebraços e posição da alavanca são estimativa.",
+  "fontes": [
+    {"titulo": "Donkey Calf Raise (LiftManual)", "url": "https://liftmanual.com/donkey-calf-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "tronco quase paralelo ao chão, peso sobre o quadril e não na coluna, antebraços num apoio, ponta do pé num bloco com o calcanhar descendo abaixo, pausa em cima e descida lenta"}
+  ]
+}

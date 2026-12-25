@@ -1,0 +1,24 @@
+{
+  "molde": "panturrilha",
+  "implemento": {"maquina_panturrilha": null, "parede": {}},
+  "pegada": {"dedos": "aberta"},
+  "montagem": {"bloco_altura": 0, "pes_meia_largura": 0.06, "maos": "chao", "parede": -0.36, "mao_giro": 6, "mao_ponto": [0.2, -0.36, 1.4]},
+  "angulos": {"tornozelo": [0, -36], "polo": [[0.5, -0.2, -1], [0.5, -0.2, -1]]},
+  "outro_lado": {
+    "montagem": {"maos": "livre", "joelho_fundo": 1},
+    "angulos": {"quadril": -4, "quadril_abducao": 2, "joelho": 92, "tornozelo": -15, "ombro_abducao": 9, "ombro_plano": 0, "ombro_rotacao": 0, "cotovelo": 8, "punho": 0, "pronacao": 90}
+  },
+  "encosta": [["mao", "parede", 5, "este"]],
+  "fases": [
+    {"nome": "pé no chão", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true},
+    {"nome": "segura em cima", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "descida em 2 a 3 s", "de": 1, "ate": 0, "segundos": 2.5, "esforco": false},
+    {"nome": "pé no chão", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 116},
+  "adaptacao": "A perna livre dobrada para trás, os 36° de subida, a altura da mão e a distância da parede são estimativa. A mão na parede é a do lado que trabalha, para aparecer. A parede aparece translúcida.",
+  "fontes": [
+    {"titulo": "Single-Leg Calf Raise (Calisthenics)", "url": "https://calisthenics.com/exercise/single-leg-calf-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "uma mão na parede só para equilíbrio, joelho reto sem travar, 1 s em cima, descida de 2 a 4 s, encostando no chão sem quicar"}
+  ]
+}

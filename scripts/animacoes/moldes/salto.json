@@ -1,0 +1,16 @@
+{
+  "implemento": {},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.056, "pes_giro": 8, "maos": "livre"},
+  "quadros": [0, 0.09, 0.16, 0.25, 0.34, 0.41, 0.5, 0.59, 0.66, 0.75, 0.84, 0.91, 1],
+  "angulos": {
+    "pe_z": [0, 0, 0.075, 0.1, 0.075, 0, 0, 0, 0.075, 0.1, 0.075, 0, 0],
+    "joelho": [30, 10, 14, 18, 14, 12, 30, 10, 14, 18, 14, 12, 30],
+    "calcanhar": [6, 30, 36, 38, 34, 24, 6, 30, 36, 38, 34, 24, 6],
+    "quadril_recuo": [0.02, 0, 0, 0, 0, 0, 0.02, 0, 0, 0, 0, 0, 0.02],
+    "tronco": 4
+  },
+  "fases": [
+    {"nome": "dois saltos, sem parar", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true, "constante": true}
+  ],
+  "camera": {"azimute": 156, "elevacao": 8}
+}

@@ -67,7 +67,8 @@ function problemas(id: string, f: Dados): string[] {
     estranhas(nome, op, OPCOES[nome]!.op); estranhas(`${nome}.braco`, op.braco ?? {}, OPCOES[nome]!.braco);
   }
   for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (["outro", "este"].includes(lado) && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
-  if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
+  // sem nada (salto) só quem treina com o peso do corpo
+  if (!Object.values(r.implemento).some(Boolean) && CATALOG.find((e) => e.id === id)!.kind !== "corpo") p.push("sem implemento");
   if (r.implemento.parede && !Number.isFinite(r.montagem.parede)) p.push("parede sem posição");
   return p;
 }
@@ -80,6 +81,7 @@ test("#675 toda ficha de animação bate com o catálogo e com o molde", () => {
 test("#675 a conferência pega ID, porção, molde, fonte e repetição errados", () => {
   const id = "Side_Lateral_Raise", f = FICHAS[id]!;
   assert.deepEqual(problemas("Nao_Existe", f), ["ID fora do catálogo"]);
+  assert.match(problemas(id, { ...f, implemento: { halteres: null } }).join("; "), /sem implemento/);
   const fases = [{ ...MOLDES[f.molde]!.fases[0], segundos: 0 }];
   for (const [troca, erro] of [[{ porcoes: ["nada"] }, /porção sem região/], [{ porcoes: porcoes(id, {}) }, /repete o catálogo/], [{ molde: "nada" }, /molde inexistente/],
     [{ fontes: [] }, /sem fonte/], [{ fontes: [...f.fontes, { ...f.fontes[0], url: "http://a.b" }] }, /sem https/], [{ camera: MOLDES[f.molde]!.camera }, /repete o molde/],

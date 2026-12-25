@@ -23,8 +23,9 @@ def perna_livre(s, q, raiz):
     return pe, Rb @ f
 
 def em_pe(s, q):
-    """pe_y e pe_z deslocam o pe (passada, degrau); calcanhar o levanta"""
-    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w, .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
+    """pe_y e pe_z deslocam o pe (passada, degrau); pe_x o afasta para o lado (positivo = pernas abertas); calcanhar o levanta.
+    Salto: pe_z tira os pes do chao e a bacia sobe junto"""
+    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w + q.get("pe_x", 0), .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
     if "calcanhar" in q: pe = na_ponta(s, tor + (c.dedo - c.tor) * [0, 1, 1], q["calcanhar"]); tor = pe["tor"]
     a, k = np.radians(q.get("tornozelo", q["joelho"] * .5)), np.radians(q["joelho"]); avanca = c.L4 * np.sin(a) - c.L3 * np.sin(k - a)
     Q = np.array([o[0], tor[1] + avanca * fre[1] + q.get("quadril_recuo", 0), 0]); Q[2] = altura(s.dist(q["joelho"]), Q, tor)
@@ -43,12 +44,27 @@ def remada(s, q):
     w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; D = s.dist(q["joelho"]); z = s.m["assento_altura"] - .02; tor = np.array([w, Q[1] - np.sqrt(D*D - (z-Q[2])**2 - (w-Q[0])**2), z])
     return raiz, dict(tor=tor, frente=nrm([.10, -.30, 1]), cima=nrm([0, 1, .30])), nrm([.12, -.2, 1])
 def leg_press(s, q):
+    """com "tornozelo" nos angulos (panturrilha no leg): a bola do pe fica na placa e o calcanhar, solto; o pe gira e empurra a placa pelo trilho"""
     m = s.m; w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; t = np.radians(m["trilho"]); dr = np.array([0, -np.cos(t), np.sin(t)]); tr = np.array([0, np.sin(t), np.cos(t)])
     D = s.dist(q["joelho"]); placa = Q + tr * m["pes_altura"]; placa[0] = w; r = placa - Q; bb = r @ dr; x = -bb + np.sqrt(bb*bb - r @ r + D*D)
-    Ri = rot(X, m["placa_inclina"]); return raiz, dict(tor=placa + dr * x, frente=nrm(Ri @ tr + .12 * X), cima=Ri @ -dr), nrm(tr * 1. + .16 * X)
+    Ri = rot(X, m["placa_inclina"]); joelho = nrm(tr * 1. + .16 * X)
+    if "tornozelo" not in q: return raiz, dict(tor=placa + dr * x, frente=nrm(Ri @ tr + .12 * X), cima=Ri @ -dr), joelho
+    t = np.radians(q["tornozelo"]); alto, sola, canela = Ri @ tr, Ri @ -dr, dr
+    for _ in range(4):  # o tornozelo conta a partir da canela, que inclina um pouco com o pe
+        f = nrm(alto - canela * (alto @ canela)); frente = np.cos(t) * f - np.sin(t) * canela; cima = -np.cos(t) * canela - np.sin(t) * f
+        off = fr(frente, cima) @ s.c.Fpe.T @ (s.c.dedo - s.c.tor); r = placa - off - Q; bb = r @ dr; tor = placa - off + dr * (-bb + np.sqrt(bb*bb - r @ r + D*D))
+        canela = nrm(tor - s.c.ik(Q, tor, s.c.L3, s.c.L4, joelho)[0])
+    return raiz, dict(tor=tor, frente=frente, cima=cima, dedo_R=fr(alto, sola), bola=tor + off), joelho
 def panturrilha(s, q):
+    """montagem.ombro_parado: tronco inclinado e apoiado nos antebracos (burrinho). O ombro fica onde comecou e o tronco gira para o quadril ir aonde as pernas levam"""
     c = s.c; w, _ = pes(s); o = coxa(s, q)[1]; pe = na_ponta(s, np.array([w, 0, s.m["bloco_altura"] + c.dedo[2]]), -q["tornozelo"]); tor = pe["tor"]
-    Q = tor + np.array([0, .012, 0]); Q[0] = o[0]; Q[2] = altura(s.dist(q["joelho"]), Q, tor)
+    Q = tor + np.array([0, .012, 0]); Q[0] = o[0]; D = s.dist(q["joelho"]); Q[2] = altura(D, Q, tor)
+    if s.m.get("ombro_parado"):
+        S = c.tronco(q, np.zeros(3))[3]
+        if "S" not in s.cache: s.cache["S"] = Q - o + S  # o primeiro quadro e quem diz onde o ombro fica
+        v = (o - S)[1:]; a = (tor - s.cache["S"])[1:]; r, d = np.linalg.norm(v), np.linalg.norm(a); plano = D*D - (o[0] - tor[0])**2
+        gira = np.arctan2(a[1], a[0]) + np.arccos((r*r + d*d - plano) / (2*r*d)) - np.arctan2(v[1], v[0]); gira = np.degrees((gira + np.pi) % (2*np.pi) - np.pi)
+        q["tronco"] += gira; return s.cache["S"] - c.tronco(q, np.zeros(3))[3], pe, FR
     return Q - o, pe, FR
 
 def prancha(s, q):
