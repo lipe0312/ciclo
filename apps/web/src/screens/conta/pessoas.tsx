@@ -26,7 +26,7 @@ export function motivoParada(e: HttpError): "faceid" | "entrar" | "aceite" {
   const c = (e.data as { code?: string } | null)?.code;
   return c === "entrar" ? "entrar" : c === "aceite" ? "aceite" : "faceid";
 }
-interface Gerado { codigo: string; link: string; para?: string }
+interface Gerado { codigo: string; link: string; para?: string; adm?: boolean }
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "sem data");
 
 /** #165 Cartão da fase: "Fase Piloto 2027 · 13 de 50 vagas · 3 convites pendentes" e a edição (teto, fim dos testes, aberta). */
@@ -74,16 +74,28 @@ function CartaoFase({ fase, vagas, onSalvo }: { fase: Fase; vagas: C.VagasFase; 
 }
 
 async function compartilhar(c: Gerado) {
-  const texto = `${c.para ? `${c.para}, você` : "Você"} foi convidado para o Ciclo. Abra o link no iPhone (vale 7 dias, uma vez):`;
+  const texto = `${c.para ? `${c.para}, você` : "Você"} foi convidado para o Ciclo. Abra o link no iPhone (vale ${C.validadeDoConvite(!!c.adm)}, uma vez):`;
   if (navigator.share) { try { await navigator.share({ title: "Convite para o Ciclo", text: texto, url: c.link }); return; } catch (e) { if ((e as { name?: string })?.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); }
+}
+
+/** O link gerado, no cartão de quem o gerou (#311: o do Separar não vai para o Convidar). No Separar o .pri é o botão do cartão. */
+function LinkConvite({ c }: { c: Gerado }) {
+  return <div class="note conta-convite" role="status"><Icon id="key" /><div>
+    <p><strong>Convite{c.para ? ` para ${c.para}` : ""}</strong></p>
+    <p class="mono tiny">{c.link}</p>
+    <div class="row wrapx" style="gap:8px;margin-top:6px">
+      <Botao v={c.adm ? undefined : "pri"} onClick={() => void compartilhar(c)}>Compartilhar</Botao>
+      <Botao onClick={async () => { try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</Botao>
+    </div>
+  </div></div>;
 }
 
 /** #287 Aviso fixo do topo: esta conta só administra. null = ainda sem a lista (antes do Face ID); a frase final depende da separação. */
 function AvisoAdmin({ separada }: { separada: boolean | null }) {
   const fim = separada === null ? "Treino, Chat e IA ficam na conta de treino."
     : separada ? "Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela."
-    : "Para treinar com os seus dados, separe a conta de administração: esta conta vira a sua conta de treino.";
+    : "Para treinar com os seus dados, separe a conta de administração.";
   return <div class="note" role="note" style="margin-bottom:var(--sp-3)"><Icon id="info" /><span>Esta conta só administra convites e pessoas. {fim}</span></div>;
 }
 
@@ -110,8 +122,8 @@ export function Pessoas() {
   useEffect(() => { if (liberando) pergunta.current?.focus(); }, [liberando]);
   const load = async () => { ger.current.nova(); const r = await comFaceId(() => api<People>("GET", "/api/account/people")); ger.current.nova(); setPctVivo(undefined); setSemFaceId(null); setPpl(r); };
   useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
-  // #284 faixa de cota viva, só quando a pessoa volta à aba (visível/focus/online, janela de 1 s): sem intervalo, para não manter a sessão
-  // admin "ativa" (#288). Só o percentual muda (sem trocar a lista nem os campos em edição); sem reauth/401 a agenda para.
+  // #284 faixa de cota viva, só quando a pessoa volta à aba (visível/focus/online, janela de 1 s): sem intervalo. #311 lê só o percentual,
+  // numa rota que não conta como atividade (não segura a sessão admin, #288); sem reauth/401 a agenda para.
   const aberta = ppl !== null;
   useEffect(() => {
     if (!aberta) return;
@@ -119,7 +131,7 @@ export function Pessoas() {
     const ag = criarAgenda({
       conferir: async () => {
         const vale = ger.current.iniciar();
-        try { const r = await apiQuieto<People>("GET", "/api/account/people"); if (vivo && vale()) { setPctVivo(r.alertaEscritasPct ?? null); setSemFaceId(null); } return "igual"; }
+        try { const r = await apiQuieto<Pick<People, "alertaEscritasPct">>("GET", "/api/account/cota"); if (vivo && vale()) { setPctVivo(r.alertaEscritasPct ?? null); setSemFaceId(null); } return "igual"; }
         catch (e) {
           if (e instanceof HttpError && (e.status === 401 || e.status === 403)) { if (vivo) setSemFaceId(motivoParada(e)); return "parar"; }
           return "falhou";
@@ -167,13 +179,14 @@ export function Pessoas() {
       <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
       <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
         const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites/admin", { email: emailAdm, nome: "Administração" }));
-        setGerado({ ...r, para: undefined }); setEmailAdm(""); await load();
+        setGerado({ ...r, para: undefined, adm: true }); setEmailAdm(""); await load();
       }); }} noValidate>
         <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
         <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
         <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</Botao>
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
+      {gerado?.adm && <LinkConvite c={gerado} />}
     </Cartao>}
     {semFaceId === "faceid" && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
     {semFaceId === "entrar" && <p class="small sub" role="note">Sua sessão expirou. <a class="link44 tx" href="#entrar?volta=%23conta%2Fpessoas">Entrar de novo</a></p>}
@@ -182,7 +195,7 @@ export function Pessoas() {
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-conv">
       <div class="row between"><h2 id="pp-conv">Convidar</h2><span class={`badge num${ppl.vagas.cheio ? " warn" : ""}`}>{ppl.vagas.livres} {ppl.vagas.livres === 1 ? "vaga livre" : "vagas livres"}</span></div>
-      <p class="small sub">O convite vale 7 dias, uma vez, e só para este e-mail. O link aparece uma vez: compartilhe agora.</p>
+      <p class="small sub">O convite vale {C.validadeDoConvite(false)}, uma vez, e só para este e-mail. O link aparece uma vez: compartilhe agora.</p>
       <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!valido) { setErro("Informe o e-mail e o nome de quem você vai convidar."); return; } act("inv", async () => {
         const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites", { email, nome }));
         setGerado({ ...r, para: C.nomeValido(nome) ?? undefined }); setEmail(""); setNome(""); await load();
@@ -195,14 +208,7 @@ export function Pessoas() {
         {motivo && <p id="pp-motivo" class="small" role="note"><Icon id="info" /> {motivo}</p>}
         {!motivo && !valido && !busy && <p id="pp-falta" class="tiny sub" role="note">Preencha o nome e um e-mail válido para gerar o convite.</p>}
       </form>
-      {gerado && <div class="note conta-convite" role="status"><Icon id="key" /><div>
-        <p><strong>Convite{gerado.para ? ` para ${gerado.para}` : ""}</strong></p>
-        <p class="mono tiny">{gerado.link}</p>
-        <div class="row wrapx" style="gap:8px;margin-top:6px">
-          <Botao v="pri" onClick={() => void compartilhar(gerado)}>Compartilhar</Botao>
-          <Botao onClick={async () => { try { await navigator.clipboard.writeText(gerado.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</Botao>
-        </div>
-      </div></div>}
+      {gerado && !gerado.adm && <LinkConvite c={gerado} />}
     </Cartao>
 
     {ppl.invites.length > 0 && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pend">

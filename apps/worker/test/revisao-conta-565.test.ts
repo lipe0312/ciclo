@@ -103,7 +103,7 @@ test("MCP: idade de menor pela IA marca a conta; depois /mcp e /mcp/media respon
   assert.match(r.data.result.content[0].text, /revisão/);
   assert.equal(env.DB.raw.prepare("SELECT em_revisao AS m FROM user WHERE email = 'ana@dev.localhost'").get().m, 1);
   const depois = await mcp(env, t, "ciclo_contexto", {});
-  assert.equal(depois.status, 423); assert.equal(depois.data.code, "conta_revisao");
+  assert.equal(depois.status, 423); assert.equal(depois.data.error.data.code, "conta_revisao");
   assert.equal((await call(env, "POST", "/mcp/media", { bearer: t, raw: new Uint8Array([1]), ct: "image/png" })).status, 423);
 });
 

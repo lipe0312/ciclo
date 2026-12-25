@@ -28,7 +28,7 @@ import { servirDoR2 } from "./midia-r2.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, contaSeparada, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves, temChaveAtiva } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
@@ -102,7 +102,8 @@ on("GET", "/api/account", async (_req, env, _p, u) => json({
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
-  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
+  // #311 `separada`: o aviso "entre com a conta de treino" só vale quando ela existe
+  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id), separada: await contaSeparada(env, u.id) } : {}),
 }));
 const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTrocaEmail(env, uid); return t != null && Date.now() - t < TROCA_EMAIL_MS ? t : null; };
 
