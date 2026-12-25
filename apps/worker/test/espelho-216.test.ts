@@ -5,7 +5,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
-import { call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, relogioParado } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
 import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
@@ -381,7 +381,8 @@ test("revisão: token e export só na produção (404 no staging e no local)", a
   assert.equal((await call(dev, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${"1".repeat(64)}` })).status, 404);
 });
 
-test("revisão: limite por origem vale antes do 401 (token inválido repetido → 429)", async () => {
+test("revisão: limite por origem vale antes do 401 (token inválido repetido → 429)", async (t) => {
+  relogioParado(t);
   const { env } = await producao();
   let ultimo = 0;
   for (let i = 0; i < 61; i++) ultimo = (await call(env, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${String(i).padStart(64, "1")}` })).status;

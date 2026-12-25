@@ -8,7 +8,7 @@ import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { agregadoVisivel } from "@ciclo/core/uso";
 import { ESCRITAS_TRAVA, diaUtc } from "@ciclo/core";
-import { PUBLICADOS, aceitarTodos, call, makeEnv as base } from "./fakes.ts";
+import { PUBLICADOS, aceitarTodos, call, makeEnv as base, relogioParado } from "./fakes.ts";
 import { pseudonimoDe, rodarUso, saltDe } from "../src/uso.ts";
 import { usoGlobal } from "../src/limites.ts";
 
@@ -120,7 +120,8 @@ test("rejeição: evento fora da lista, botão de saúde, chaves demais, proprie
   assert.deepEqual([tab(env, "uso_marca_dia"), detalhado(env)], [[], []]);
 });
 
-test("custo: 1 lote por minuto por conta (429), fora da cota diária da pessoa, peso real na cota global; não sobe a versão; sem cookie novo", async () => {
+test("custo: 1 lote por minuto por conta (429), fora da cota diária da pessoa, peso real na cota global; não sobe a versão; sem cookie novo", async (t) => {
+  relogioParado(t);
   const env = makeEnv();
   const v0 = (await as(env, "ana", "GET", "/api/version")).data.version;
   const esc = () => env.DB.raw.prepare("SELECT COALESCE(SUM(escritas), 0) AS n FROM uso_dia WHERE dia = ?").get(diaUtc(Date.now())).n;

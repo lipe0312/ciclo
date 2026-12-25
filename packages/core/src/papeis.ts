@@ -4,11 +4,19 @@
 // e-mails dos convidados. Regras puras aqui; o Worker só confere (api.ts, index.ts, oauth.ts).
 
 import { emailValido, faceIdRecente } from "./cadastro.ts";
+import { INVITE_MS } from "./conta.ts";
 
 export type Papel = "owner" | "user";
 
 /** Convite da conta de administração: 1 hora (o comum vale 7 dias). Link vazado vence rápido. */
 export const INVITE_ADMIN_MS = 60 * 60_000;
+
+/** #311 "1 hora", "7 dias": a validade de cada tipo de convite para os textos, das mesmas constantes que o servidor usa para vencê-lo. */
+export function validadeDoConvite(admin: boolean): string {
+  const ms = admin ? INVITE_ADMIN_MS : INVITE_MS;
+  const [n, um, varios] = ms % 86_400_000 === 0 ? [ms / 86_400_000, "dia", "dias"] : [ms / 3_600_000, "hora", "horas"];
+  return `${n} ${n === 1 ? um : varios}`;
+}
 
 /** Como a sessão confirmou que é a pessoa por último (sessions.reauth_via). */
 export type ReauthVia = "passkey" | "recuperacao" | "google";
@@ -38,6 +46,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "GET /api/admin/uso",
   // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
   "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
+  // #311 só o percentual da cota, para a releitura automática da faixa de Pessoas
+  "GET /api/account/cota",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -130,9 +140,10 @@ export const sessaoAdminPorPasskey = (via: string | null | undefined, reauthVia:
  *  para o app não acusar erro. Depois, o Face ID por passkey libera o resto. */
 export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = ["GET /api/version"];
 
-/** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível) não contam como uso: a sessão da administração
- *  vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */
-export const contaComoAtividade = (method: string, path: string) => !(method === "GET" && path === "/api/version");
+/** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível; #311 a cota ao voltar à aba) não contam como uso:
+ *  a sessão da administração vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */
+const AUTOMATICOS = new Set(["/api/version", "/api/account/cota"]);
+export const contaComoAtividade = (method: string, path: string) => !(method === "GET" && AUTOMATICOS.has(path));
 
 /** Passkey adicionada numa sessão aberta por código de recuperação: por 24 h a administração não troca o e-mail, não apaga
  *  passkey nem gera códigos novos (um código vazado não vira tomada total antes de o dono ver o registro). */

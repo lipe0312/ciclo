@@ -3,7 +3,8 @@
 // fictício de scripts/cenarios/<nome>.mjs. No localhost o app já abre logado na conta do cenário (usuário de dev, como o DEV_NO_AUTH)
 // e direto na --tela. `--reset` (de outro terminal) ou o botão "↺ cenário" do app voltam o banco ao início sem derrubar o servidor.
 // NUNCA toca a produção: só --local (garantirLocal recusa --remote) e o D1 deste cenário. Documento: docs/11-testar-antes-de-subir.md
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -12,7 +13,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CENARIOS, PORTA_CTRL, ROOT, comandos, garantirLocal, lerArgs, textoLista, urlAbertura } from "./cenarios/index.mjs";
 import { hojeSP, limparTudo, somarDias } from "./cenarios/lib.mjs";
-import { esperarEstavel, esperarPrimeiroBuild, usarWatch } from "./cenarios/estavel.mjs";
+import { esperarEstavel, esperarPrimeiroBuild, semearComRepeticao, usarWatch } from "./cenarios/estavel.mjs";
 
 const WORKER = join(ROOT, "apps/worker");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,11 +21,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** ctx de verdade: SQL pelo wrangler (arquivo temporário) e API pelo fetch com o usuário de dev do cenário. */
 export function ctxReal(cmd, base, slug) {
   const agora = Date.now(), hoje = hojeSP(agora);
-  const sql = (texto) => {
+  // #649 sem bloquear o event loop: com execFileSync o fetch não via o servidor fechar a conexão ociosa do pool e o pedido seguinte
+  // caía em "fetch failed" (UND_ERR_SOCKET), sobretudo com a máquina carregada
+  const sql = async (texto) => {
     const dir = mkdtempSync(join(tmpdir(), "ciclo-cenario-")), arq = join(dir, "q.sql");
     try {
       writeFileSync(arq, texto + ";\n", { mode: 0o600 });
-      const out = execFileSync("npx", cmd.sql(arq), { cwd: WORKER, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+      const { stdout: out, stderr } = await promisify(execFile)("npx", cmd.sql(arq), { cwd: WORKER, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+      if (stderr) process.stderr.write(stderr);
       return JSON.parse(out.slice(out.indexOf("[")))[0]?.results ?? [];
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
@@ -41,7 +45,7 @@ export function ctxReal(cmd, base, slug) {
     if (status ? r.status !== status : r.status >= 300) throw new Error(`${method} ${path} → ${r.status} ${txt.slice(0, 200)}`);
     try { return JSON.parse(txt); } catch { return null; }
   };
-  return { sql: async (t) => sql(t), api, agora, hoje, dia: (n) => somarDias(hoje, n) };
+  return { sql, api, agora, hoje, dia: (n) => somarDias(hoje, n) };
 }
 
 const wrangler = (args) => { garantirLocal(args); return spawn("npx", args, { cwd: WORKER, stdio: "inherit" }); };
@@ -91,15 +95,16 @@ async function main() {
   if (!(await esperarEstavel(() => viva(base)))) console.log("⚠ o Worker não ficou estável em 30 s; semeando mesmo assim");
 
   const ctx = () => ctxReal(cmd, base, cen.slug);
+  const semear = () => semearComRepeticao(() => cen.seed(ctx()), async () => { await esperarEstavel(() => viva(base)); await limparTudo(ctx()); });
   if (!o.comLogin) {
-    await cen.seed(ctx());
+    await semear();
     // controle do reset (só 127.0.0.1; o cabeçalho próprio impede que uma página qualquer dispare)
     let ocupado = false;
     ctrl = createServer(async (req, res) => {
       if (req.method !== "POST" || req.url !== "/reset" || req.headers["x-ciclo-cenario"] !== "reset") { res.writeHead(404).end(); return; }
       if (ocupado) { res.writeHead(409).end("reset em andamento"); return; }
       ocupado = true;
-      try { await limparTudo(ctx()); await cen.seed(ctx()); res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}'); console.log(`↺ cenário ${o.nome} voltou ao início`); }
+      try { await limparTudo(ctx()); await semear(); res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}'); console.log(`↺ cenário ${o.nome} voltou ao início`); }
       catch (e) { console.error(`✖ reset: ${e.message}`); res.writeHead(500).end("falhou"); }
       finally { ocupado = false; }
     }).listen(ctrlPorta, "127.0.0.1");
