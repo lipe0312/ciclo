@@ -54,22 +54,30 @@ def panturrilha(s, q):
 def prancha(s, q):
     """corpo rigido girando nas pontas dos pes; a inclinacao sai do cotovelo da ficha.
     dobra: flexao do quadril em graus, com as pernas na mesma reta e o tronco caido para as maos (corpo em V)
-    montagem.joelhos_no_chao: o corpo gira nos joelhos, com a canela deitada atras e a ponta do pe no chao"""
-    c = s.c; w, _ = pes(s); joelhos = s.m.get("joelhos_no_chao"); bola = np.array([w, 0, .048 if joelhos else c.dedo[2]]); D = c.L3 if joelhos else s.dist(2)  # joelhos: o pivo e a junta do joelho
+    montagem.joelhos_no_chao: o corpo gira nos joelhos, com a canela deitada atras e a ponta do pe no chao
+    montagem.parede: y de uma parede; as maos vao nela, na altura do ombro + mao_recuo, e o corpo gira nos tornozelos, com o pe inteiro no chao"""
+    c = s.c; w, fre = pes(s); parede = s.m.get("parede"); joelhos = s.m.get("joelhos_no_chao"); bola = np.array([w, 0, .048 if joelhos else c.dedo[2]]); D = c.L3 if joelhos else s.dist(2)  # joelhos: o pivo e a junta do joelho
     def atras():  # pe na ponta, a uma canela exata do joelho
         pe = na_ponta(s, np.array([w, 0, c.dedo[2]]), 82); d = pe["tor"] - bola; return dict(pe, tor=pe["tor"] + Y * (np.sqrt(c.L4**2 - d[2]**2) - d[1]))
     def monta(inc, dobra):
         th = 90 - inc; Rl = rot(X, th); Rb, o = coxa(s, dict(tronco=th + dobra)); up = Rl @ Z; fd = Rl @ FR; de = np.radians(q.get("tornozelo", 0)); f2 = np.cos(de) * fd + np.sin(de) * up; ci = np.cross(X, f2); ci = -ci if ci @ up < 0 else ci
-        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); tor = bola if joelhos else tor; Q = tor + up * D; Q[0] = o[0]; return Q - o, atras() if joelhos else dict(tor=tor, frente=f2, cima=ci, dedo_R=fr(FR, Z)), fd, th + dobra
+        Rf = fr(f2, ci) @ c.Fpe.T; tor = bola - Rf @ (c.dedo - c.tor); tor = bola if joelhos else tor
+        if parede is not None: tor, f2, ci = np.array([w, 0, c.tor[2]]), fre, Z
+        Q = tor + up * D; Q[0] = o[0]; return Q - o, atras() if joelhos else dict(tor=tor, frente=f2, cima=ci, **({} if parede is not None else {"dedo_R": fr(FR, Z)})), fd, th + dobra
     def busca(ang, lo, mao):
         """inclinacao em que ombro e punho ficam a distancia que o cotovelo pede; mao(ombro) da o ponto no chao"""
         alvo = np.sqrt(c.L1**2 + c.L2**2 + 2*c.L1*c.L2*np.cos(np.radians(ang["cotovelo"]))); dobra = ang.get("dobra", 0); hi = 45. + dobra / 3
+        if parede is not None: lo, hi = 50., 90.
         for _ in range(40):
             md = (lo + hi) / 2; raiz, _, _, th = monta(md, dobra); S = c.tronco(dict(ang, tronco=th), raiz)[3]; G = mao(S); lo, hi = (lo, md) if np.linalg.norm(S - punho_chao(s, G)) > alvo else (md, hi)
         return (lo + hi) / 2, G
-    if "mao" not in s.cache: s.cache["mao"] = busca(s.q(0), 0., lambda S: np.array([s.meia, S[1] + s.m["mao_recuo"], 0]))[1]
+    mao = lambda S: np.array([s.meia, S[1] + s.m["mao_recuo"], 0] if parede is None else [s.meia, parede, S[2] + s.m["mao_recuo"]])
+    if "mao" not in s.cache: s.cache["mao"] = busca(s.q(0), 0., mao)[1]
     raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0], q.get("dobra", 0)); q["tronco"] = th; return raiz, pe, fd
-def punho_chao(s, G): g = np.radians(s.m["mao_giro"]); dh = np.array([np.sin(g), -np.cos(g), 0]); return G - fr(dh, -Z) @ s.c.palma
+def palma(s):
+    """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora."""
+    g = np.radians(s.m["mao_giro"]); dedos, n = (Z, FR) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * X, n
+def punho_chao(s, G): return G - fr(*palma(s)) @ s.c.palma
 
 def pendurado(s, q):
     """maos presas em pega_altura (barra fixa, paralelas); o corpo sobe e desce. As pernas vem dos angulos; sem "quadril", os pes ficam no chao."""

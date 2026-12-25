@@ -1,0 +1,10 @@
+{
+  "molde": "flexao",
+  "implemento": {"colchonete": null, "parede": {}},
+  "montagem": {"parede": -0.7, "mao_recuo": -0.02, "pes_meia_largura": 0.1, "chao_z": 0},
+  "angulos": {"cotovelo": [8, 132], "tornozelo": null, "pescoco": -40, "polo": [[0.6, 0, -1], [0.6, 0, -1]]},
+  "encosta": [["mao", "parede", 5]],
+  "camera": {"azimute": 62, "elevacao": 10},
+  "adaptacao": "A parede aparece translúcida para não esconder o peito. As mãos ficam na parte alta do peito: mais baixas, o punho passaria do limite com o braço esticado. A distância dos pés é estimativa. No fim o rosto fica a uns 5 cm da parede; o pescoço recua um pouco. Os graus são estimativa.",
+  "fontes": [{"titulo": "How to Do a Wall Push-Up (UltraFit360)", "url": "https://ultrafit360.com/exercises/wall-push-up", "leitura": "página inteira, por resumo automático", "usado_para": "mãos na altura do peito e um pouco mais abertas que os ombros, corpo reto dos pés à cabeça, calcanhar no chão, peito em direção à parede, cotovelos sem abrir demais, erros"}]
+}

@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm), barra guiada fora do trilho (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):
@@ -45,6 +45,7 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `meia_largura` e `eixo` da pegada também podem ir em `angulos`, para mudar ao longo do movimento (a corda que abre no fim).
 - `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes. `pegada.dedos: "aberta"` abre a mão que não segura nada (no peito, no quadril, no ar).
 - `montagem.joelhos_no_chao: true`: na `prancha`, o corpo gira nos joelhos em vez da ponta dos pés (flexão de joelhos).
+- `montagem.parede`: o `y` de uma parede, na `prancha` (flexão na parede). As mãos vão nela, na altura do ombro mais `mao_recuo`, com os dedos para cima, e o corpo gira nos tornozelos. O implemento `parede` desenha a parede, translúcida para não esconder o peito.
 - `"constante": true` numa fase: velocidade igual do começo ao fim, sem acelerar nem frear. É para o movimento em ciclo (os passos), que não pode parar na emenda.
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
 - `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `mao`, `braco` (do ombro ao cotovelo), `antebraco` (do cotovelo ao punho), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`, e com `"este"`, só para o lado que trabalha.
@@ -78,7 +79,7 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 | `panturrilha` | ponta do pé no degrau | 5 |
 | `ajoelhado` | joelho no chão ou no banco | 3 |
 | `andar` | passos no lugar, um ciclo por movimento (`passo`, `pe_alto`; o outro lado leva `fase` 0.5) | 1 |
-| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`) / remada baixa / leg press | 3 / 2 / 1 |
+| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`; `parede`) / remada baixa / leg press | 4 / 2 / 1 |
 
 Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
 
@@ -88,15 +89,15 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
 | `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento de cada lado da corda, do nó até a mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado | 26 |
-| `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `rolos` prende as pernas (banco declinado) | 24 |
-| `barra` | reta, W (`w`) ou no Smith (`guiada`) | 22 |
+| `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `suporte` guarda a barra, no reto ou no inclinado. `rolos` prende as pernas (banco declinado) | 24 |
+| `barra` | reta, W (`w`) ou no Smith (`guiada`; um número acima de 1 é a altura dos trilhos) | 22 |
 | `colchonete` | | 19 |
-| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão; a mão anda no arco dele | 16 |
+| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão (a mão anda no arco dele), ou que gira em cima do ombro com o pegador pendurado (`em: "cima"`: voador e o inverso dele) | 16 |
 | `degrau` | altura e lugar | 7 |
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
 | `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
 | `elastico` / `scott` | `scott`: `centro` e `comp` levam a almofada ao cotovelo sem pegar o peito, `coluna` afasta a coluna das pernas | 3 / 3 |
-| `roda` / `leg_press` / `maquina_panturrilha` | | 1 / 1 / 1 |
+| `roda` / `leg_press` / `maquina_panturrilha` / `parede` | | 1 / 1 / 1 / 1 |
 
 **Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `chao`, `antebraco`, `alca`, `alca_ombro`.
 
@@ -119,7 +120,10 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `extensao_acima` | `Standing_Dumbbell_Triceps_Extension` | `extensao_deitado` | `Lying_Dumbbell_Tricep_Extension` |
 | `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
 | `rosca_punho` | `Palms-Up_Barbell_Wrist_Curl_Over_A_Bench` | `caminhada` | `Farmers_Walk` |
+| `crucifixo` | `Dumbbell_Flyes` | `supino_inclinado` | `Barbell_Incline_Bench_Press_-_Medium_Grip` |
 | `alternado` | `Dead_Bug` | | |
+
+`crucifixo` é o braço quase esticado que abre e fecha, com o cotovelo parado: serve ao banco reto e inclinado, ao voador (`maquina` com `em: "cima"`) e às duas polias do crossover.
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 
@@ -131,7 +135,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (7):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback`, `Star_Jump` e `Wall_Push-Up`.
+**Ainda sem peça (6):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback` e `Star_Jump`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 

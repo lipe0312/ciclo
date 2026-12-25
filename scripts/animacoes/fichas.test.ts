@@ -68,6 +68,7 @@ function problemas(id: string, f: Dados): string[] {
   }
   for (const [parte, nome, mm, lado] of r.encosta ?? []) if (!PARTES.has(parte) || !r.implemento[nome] || !(Number.isFinite(mm) && mm >= 0) || !(lado === undefined || (["outro", "este"].includes(lado) && r.outro_lado))) p.push(`encosta ${parte}/${nome} inválido`);
   if (!Object.values(r.implemento).some(Boolean)) p.push("sem implemento");
+  if (r.implemento.parede && !Number.isFinite(r.montagem.parede)) p.push("parede sem posição");
   return p;
 }
 
@@ -82,7 +83,7 @@ test("#675 a conferência pega ID, porção, molde, fonte e repetição errados"
   const fases = [{ ...MOLDES[f.molde]!.fases[0], segundos: 0 }];
   for (const [troca, erro] of [[{ porcoes: ["nada"] }, /porção sem região/], [{ porcoes: porcoes(id, {}) }, /repete o catálogo/], [{ molde: "nada" }, /molde inexistente/],
     [{ fontes: [] }, /sem fonte/], [{ fontes: [...f.fontes, { ...f.fontes[0], url: "http://a.b" }] }, /sem https/], [{ camera: MOLDES[f.molde]!.camera }, /repete o molde/],
-    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ montagem: { maos: "nada" } }, /mãos nada/], [{ pegada: { dedos: "abertaa" } }, /dedos abertaa/], [{ implemento: { nada: {} } }, /implemento nada/],
+    [{ angulos: { cotovelo: [1, 2, 3] } }, /precisa de 2/], [{ fases }, /fase sem duração/], [{ montagem: { base: "nada" } }, /base nada/], [{ montagem: { maos: "nada" } }, /mãos nada/], [{ pegada: { dedos: "abertaa" } }, /dedos abertaa/], [{ implemento: { parede: {} } }, /parede sem posição/], [{ implemento: { nada: {} } }, /implemento nada/],
     [{ outro_lado: { angulos: { cotovelo: [1, 2, 3] } } }, /precisa de 2/],
     [{ cabeca: "longa" }, /ficha\.cabeca não existe/], [{ angulos: { troncoo: 1 } }, /angulos\.troncoo/], [{ montagem: { pes: 1 } }, /montagem\.pes /], [{ camera: { zoom: 1 } }, /camera\.zoom/],
     [{ implemento: { banco: { encostoo: "peito" } } }, /banco\.encostoo/], [{ implemento: { nada: false } }, /implemento nada/], [{ implemento: { banco: false } }, /precisa ser objeto ou null/],

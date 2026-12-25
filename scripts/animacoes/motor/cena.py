@@ -160,8 +160,8 @@ class Cena:
     def mao_guia(s): return s.m["maos"] in ("barra", "neutro") and s.giro is None and s.pegada.get("caminho") != "angulos"
     def confere(s):
         """olha os mesmos quadros que viram video, mais os quadros-chave: angulos e contato em todos; o que usa a malha, que e lenta, em um a cada dois.
-        Reprova: junta fora da faixa ou longe da ficha, implemento dentro do corpo, mao ou pe fora do lugar, corpo longe do apoio ("encosta": [[parte, implemento, mm]], dos dois lados; com "outro" no fim, so do lado de "outro_lado", e com "este", so do lado que trabalha) e alavanca que estica."""
-        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, pelo_apoio=[], longe_mm={}, estica_mm=0, erro_contato_mm=0); equil = 0; tam = {}; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
+        Reprova: junta fora da faixa ou longe da ficha, implemento dentro do corpo, mao ou pe fora do lugar, corpo longe do apoio ("encosta": [[parte, implemento, mm]], dos dois lados; com "outro" no fim, so do lado de "outro_lado", e com "este", so do lado que trabalha), alavanca que estica e barra guiada fora do trilho."""
+        r = dict(faixas={}, fora=[], invasao_mm=0, onde=None, desvio_ficha={}, pelo_apoio=[], longe_mm={}, estica_mm=0, trilho_mm=0, erro_contato_mm=0); equil = 0; tam = {}; us = sorted({s.instante(i)[0] for i in range(s.quadros())} | set(s.us))
         for k, u in enumerate(us):
             P = s.pose(u)
             if k % 2 == 0 or u in s.us:
@@ -174,6 +174,7 @@ class Cena:
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
             r["erro_contato_mm"] = max(r["erro_contato_mm"], round(P["erro"] * 1000, 2))
+            if (s.f["implemento"].get("barra") or {}).get("guiada"): r["trilho_mm"] = max(r["trilho_mm"], round(1000 * abs(float(np.subtract(*(p.get("barra", p["G"])[1] for p in (P, s.P0))))), 1))
             lados = [(s, P)] + [(s.outro, P["D"])] * bool(s.outro)
             for k, x in (y for _, p in lados for y in p["med"].items()): a = r["faixas"].setdefault(k, [x, x]); a[0], a[1] = min(a[0], x), max(a[1], x)
             for k in ("cotovelo", "joelho", "tornozelo"):
@@ -190,4 +191,4 @@ class Cena:
             if k in r["faixas"] and (r["faixas"][k][0] < a - .5 or r["faixas"][k][1] > b + .5): r["fora"].append(k)
         if equil: r["barra_fora_do_meio_do_pe_mm"] = round(equil * 1000, 1)
         r["estica_mm"] = round(1000 * max((b - a for a, b in tam.values()), default=0), 1)
-        r["ok"] = not r["fora"] and r["invasao_mm"] <= 12 and r["erro_contato_mm"] <= 5 and max(r["desvio_ficha"].values(), default=0) <= LIMITE_GRAUS and r["estica_mm"] <= LIMITE_ALAVANCA * 1000 and all(r["longe_mm"]["%s/%s" % (a, b)] <= mm for a, b, mm, *_ in s.f.get("encosta", [])); return r
+        r["ok"] = not r["fora"] and r["invasao_mm"] <= 12 and r["erro_contato_mm"] <= 5 and max(r["desvio_ficha"].values(), default=0) <= LIMITE_GRAUS and max(r["estica_mm"], r["trilho_mm"]) <= LIMITE_ALAVANCA * 1000 and all(r["longe_mm"]["%s/%s" % (a, b)] <= mm for a, b, mm, *_ in s.f.get("encosta", [])); return r

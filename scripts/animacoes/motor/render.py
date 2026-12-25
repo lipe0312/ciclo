@@ -18,7 +18,8 @@ def no(nt, tipo, **k):
     return n
 def material(nome, rug, metal=0):
     m = bpy.data.materials.new(nome); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = rug; b.inputs["Metallic"].default_value = metal; b.inputs["Specular IOR Level"].default_value = .35; return m, b
-MAT = {k: material(k, r, me) for k, r, me in (("metal", .34, .35), ("borracha", .62, 0), ("estofado", .70, 0), ("estrutura", .5, .1), ("cabo", .5, 0), ("pele", .60, 0))}
+MAT = {k: material(k, r, me) for k, r, me in (("metal", .34, .35), ("borracha", .62, 0), ("estofado", .70, 0), ("estrutura", .5, .1), ("cabo", .5, 0), ("parede", .7, 0), ("pele", .60, 0))}
+mv, bv_ = MAT["parede"]; mv.surface_render_method = "BLENDED"; bv_.inputs["Alpha"].default_value = .30  # ve-se o corpo atraves da parede
 mp, bp = MAT["pele"]; nt = mp.node_tree; at = no(nt, "ShaderNodeAttribute", attribute_name="musculo"); sp = no(nt, "ShaderNodeSeparateColor"); nt.links.new(at.outputs["Color"], sp.inputs[0]); mix = no(nt, "ShaderNodeMix", data_type="RGBA"); nt.links.new(sp.outputs[0], mix.inputs["Factor"]); nt.links.new(mix.outputs["Result"], bp.inputs["Base Color"])
 cinza, verm = [s for s in mix.inputs if s.name == "A" and s.type == "RGBA"][0], [s for s in mix.inputs if s.name == "B" and s.type == "RGBA"][0]
 principal, *secundarias = PORCOES.split(","); pri = reg[principal]; sec = np.zeros(corpo.n)
@@ -33,7 +34,7 @@ def forma(p):
     if bv: ed = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .6]; bmesh.ops.bevel(bm, geom=ed, offset=bv, segments=3, profile=.5, affect="EDGES")
     m = bpy.data.meshes.new("p"); bm.to_mesh(m); bm.free(); m.materials.append(MAT[p["mat"]][0]); m.shade_smooth() if p["t"] != "cx" else None
     if p["t"] != "cabo": m.set_sharp_from_angle(angle=math.radians(38))
-    o = bpy.data.objects.new("p", m); sc.collection.objects.link(o); return o
+    o = bpy.data.objects.new("p", m); sc.collection.objects.link(o); o.visible_shadow = p["mat"] != "parede"; return o
 def poe(o, p):
     from mathutils import Matrix
     if p["t"] == "cx": R, c, e = p["R"], p["c"], 1.

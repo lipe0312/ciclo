@@ -1,0 +1,9 @@
+{
+  "molde": "maquina_empurrar",
+  "implemento": {"maquina": {"assento": "costas", "braco": {"em": "mao", "lado": 1, "eixo": [0.38, -0.7, 0.3]}}},
+  "angulos": {"ombro_abducao": [80, 100], "ombro_plano": [-12, 82], "cotovelo": [136, 12], "tronco": -30},
+  "camera": {"azimute": 48},
+  "adaptacao": "Desenho genérico de máquina com alavanca, igual ao do supino reto na máquina, com o encosto mais deitado (30° para trás da vertical) e o pegador mais alto. O eixo da alavanca e os graus são estimativa.",
+  "fontes": [{"titulo": "Incline Machine Chest Press (Gravitus)", "url": "https://gravitus.com/guides/exercises/incline-machine-chest-press/", "leitura": "página inteira, por resumo automático", "usado_para": "pegadores na linha da parte alta do peito, logo abaixo da clavícula, encosto de 30 a 45°, cotovelos a 45 a 60°, para cima e à frente sem travar, 2 a 3 s na volta, erros"}],
+  "pegada": {"eixo": [0.08, -0.55, -0.83], "polegar": "fechado"}
+}

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Maos: como cada braco segura ou apoia. Peca nova = uma funcao aqui + o nome em MAOS.
 Cada funcao recebe (cena, angulos, raiz, preso) e devolve (braco, dedos): braco(T, S, H, R) da o braco; em preso fica onde a mao segura, para o implemento acompanhar."""
-from boneco import *
+from boneco import *; from bases import palma
 
 def polo(q, T): p = q["polo"]; return T @ np.array([p[0], -p[1], p[2]])
 def livre(s, q, raiz, preso):
@@ -14,9 +14,9 @@ def barra_costas(s, q, raiz, preso):
     def braco(T, S, H, R): preso["barra"] = H["spine01"] + T @ (s.trap - s.c.c("spine01")); return s.c.braco_ik(S, preso["barra"] + np.array([s.meia, 0, 0]), X, T @ np.array([.10, .30, -1]), q["punho"])
     return braco, "garra"
 def chao(s, q, raiz, preso):
-    """palma aberta apoiada: no ponto que a base achou ou em mao_ponto (banco)"""
-    G = s.cache["mao"] if "mao" in s.cache else np.array(s.m["mao_ponto"], float); g = np.radians(s.m["mao_giro"]); dh = np.array([np.sin(g), -np.cos(g), 0])
-    return lambda T, S, H, R: s.c.braco_ik(S, G, np.cross(dh, -Z), polo(q, T), 0, dh, s.c.palma), "aberta"
+    """palma aberta apoiada (no chao ou na parede): no ponto que a base achou ou em mao_ponto (banco)"""
+    G = s.cache["mao"] if "mao" in s.cache else np.array(s.m["mao_ponto"], float); dh, n = palma(s)
+    return lambda T, S, H, R: s.c.braco_ik(S, G, np.cross(dh, n), polo(q, T), 0, dh, s.c.palma), "aberta"
 def antebraco(s, q, raiz, preso):
     """antebraco apoiado no chao, cotovelo embaixo do ombro"""
     def braco(T, S, H, R): E = S - Z * s.c.L1; return dict(d=-Z, f=FR, d2=FR, f2=Z, E=E, W=E + FR * s.c.L2, dh=FR, nh=-Z)
