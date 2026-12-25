@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm), barra guiada fora do trilho (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):

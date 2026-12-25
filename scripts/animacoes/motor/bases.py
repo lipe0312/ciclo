@@ -76,7 +76,7 @@ def prancha(s, q):
     raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0], q.get("dobra", 0)); q["tronco"] = th; return raiz, pe, fd
 def palma(s):
     """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora."""
-    g = np.radians(s.m["mao_giro"]); dedos, n = (Z, FR) if "parede" in s.m else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * X, n
+    g = np.radians(s.m["mao_giro"]); dedos, n = (Z, FR) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * X, n
 def punho_chao(s, G): return G - fr(*palma(s)) @ s.c.palma
 
 def pendurado(s, q):
