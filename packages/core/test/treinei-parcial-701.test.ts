@@ -66,3 +66,14 @@ test("quem registra tudo (Terminar) ou só marca Treinei: a semana não muda", (
     assert.deepEqual(terminar.projected, semPresenca.projected);
   }
 });
+
+test("Treinei explícito sobre a presença do próprio treino (Terminar/registro): passa a ser da pessoa; o relato do Chat não troca", async () => {
+  const { presencaAoResponder } = await import("../src/index.ts");
+  for (const modo of ["substituir", "checkout"] as const) {
+    assert.equal(presencaAoResponder({ status: "fui", source: "fim" }, true, modo), "fui", modo);
+    assert.equal(presencaAoResponder({ status: "fui", source: "inicio" }, true, modo), "fui", modo);
+  }
+  assert.equal(presencaAoResponder({ status: "fui", source: "fim" }, true, "completar"), null);
+  assert.equal(presencaAoResponder({ status: "fui", source: "app" }, true), null, "já é da pessoa: não regrava");
+  assert.equal(presencaAoResponder({ status: "fui", source: "fim" }, false), null, "o 'não' segue sem vencer o treino gravado");
+});

@@ -2,7 +2,7 @@
 // da semana (vale o maior entre o planejado e o registrado). Terminar sem "Treinei" segue valendo o registrado. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, mcp } from "./fakes.ts";
 
 const SEG = "2026-11-16", TER = "2026-11-17";
 const EQ = ["halteres", "banco", "polia", "barra", "puxador", "legpress", "extensora", "flexora"];
@@ -39,4 +39,22 @@ test("Treinei + 1 série no dia planejado: o fechamento não cai; só Terminar c
   await b.umaSerie(planoB);
   const soTerminar = await b.semana(TER);
   assert.ok(soTerminar.closePct < soTreinei, `${soTerminar.closePct}%`);
+});
+
+test("registro pelo Chat e depois Treinei pelo Diário, com série parcial: o fechamento não cai", async (t) => {
+  em(t, SEG);
+  const env = makeEnv(), a = await conta(env, "ana"), b = await conta(env, "bia");
+  const plano = (await b.semana(SEG)).days[0].plan;
+  await a.semana(SEG);
+  em(t, TER);
+  await a.c("PUT", `/api/attendance/${SEG}`, { status: "fui" });
+  const soTreinei = (await a.semana(TER)).closePct;
+  const token = (await b.c("POST", "/api/account/tokens", { label: "teste" })).token as string;
+  const r = await mcp(env, token, "ciclo_treino_registrar", { date: SEG, exercicioId: plano.items[0].exerciseId, series: [{ kg: 20, reps: 10 }] });
+  assert.equal(r.status, 200, r.text); assert.ok(!r.data.result.isError, r.text);
+  const soRegistro = (await b.semana(TER)).closePct;
+  assert.ok(soRegistro < soTreinei, "só o registro: vale o registrado");
+  await b.c("PUT", `/api/checkout/${SEG}`, { trained: true });
+  const depois = (await b.semana(TER)).closePct;
+  assert.ok(depois >= soTreinei, `Treinei pelo Diário depois do registro ficou em ${depois}% (só Treinei: ${soTreinei}%)`);
 });

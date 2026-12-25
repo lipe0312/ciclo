@@ -21,7 +21,8 @@ const doTreino = (source: string) => (PRESENCA_DO_TREINO as readonly string[]).i
 /**
  * Resposta do "Treinou?" (checkout, resumo dos dias, recap) → status a gravar em attendance, "apagar" ou null = não mexe.
  * Folga já é "não treinou" e o treino gravado no app ('inicio'/'fim') vence o "não" e o "desfazer"; a mesma resposta não
- * troca a origem. "completar" (relato do Chat) só preenche o dia sem presença. "checkout" (o formulário inteiro do dia):
+ * troca a origem, salvo o "Treinei" explícito sobre a presença do próprio treino: passa a ser da pessoa, como no PUT do app (#701:
+ * com séries parciais, vale o maior entre o planejado e o registrado). "completar" (relato do Chat) só preenche o dia sem presença. "checkout" (o formulário inteiro do dia):
  * sem resposta desfaz a presença marcada à mão. O Worker repete as guardas no próprio SQL (corrida entre a leitura e a escrita).
  */
 export function presencaAoResponder(
@@ -29,6 +30,7 @@ export function presencaAoResponder(
 ): Attendance | "apagar" | null {
   if (treinou == null) return modo === "checkout" && atual && !(atual.status === "fui" && doTreino(atual.source)) ? "apagar" : null;
   if (atual) {
+    if (modo !== "completar" && treinou && atual.status === "fui" && doTreino(atual.source)) return "fui"; // #701
     if (modo === "completar" || treinouDaPresenca(atual.status) === treinou) return null;
     if (!treinou && atual.status === "fui" && doTreino(atual.source)) return null;
   }
