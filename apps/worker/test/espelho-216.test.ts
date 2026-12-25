@@ -15,7 +15,8 @@ import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
 // sob carga) fazia o Face ID de `producao()`/`staging()` vencer no meio do teste (403 de reauth) e os 61 pedidos cruzarem a virada da
 // janela (401 em vez de 429). A janela de produção não muda; o teste só para de depender de quanto tempo ele leva.
 const AGORA = Date.now();
-mock.method(Date, "now", () => AGORA);
+let adiantado = 0; // um teste adianta o relógio para vencer a carga
+mock.method(Date, "now", () => AGORA + adiantado);
 
 const W = (await import("../src/index.ts")).default as any;
 const ORIGEM = "https://ciclo.exemplo-ficticio.workers.dev";
@@ -545,6 +546,20 @@ test("#272 séries partidas entre lotes: as sessões entram só pelos IDs e a nu
   const ids = new Set(ls[0].data.espelho.session.map((s: any) => s.id));
   assert.ok(ls.every((l) => l.data.espelho.set_log.every((x: any) => ids.has(x.session_id))), "toda série aponta para uma sessão do espelho");
   assert.equal(ls.reduce((n, l) => n + l.data.espelho.set_log.length, 0), 300 * 45 + 3);
+});
+
+test("#272 carga vale 15 minutos a partir do lote 1: no prazo passa; vencida → 400", async () => {
+  const { env, uidA, token } = await producao();
+  encher(env, uidA);
+  const um = await pedir(env, token, 1);
+  try {
+    adiantado = 15 * 60_000;
+    assert.equal((await pedir(env, token, 2, um.data.carga)).status, 200, "no limite do prazo");
+    adiantado += 1;
+    const r = await pedir(env, token, 2, um.data.carga);
+    assert.equal(r.status, 400);
+    assert.equal(r.data.code, "lote");
+  } finally { adiantado = 0; }
 });
 
 test("#272 carga: sem ela, mexida ou de outro token não há lote 2; conta que mudou → 409", async () => {

@@ -43,6 +43,8 @@ export const espelhoProducao = (env: Env) => !env.ENVIRONMENT && env.DEV_NO_AUTH
 const JANELA_EXPORT = { max: 60, windowMs: 60_000 };
 /** espelho_uso guarda 90 dias (o próprio uso apaga o mais velho). */
 const USO_RETENCAO_MS = 90 * DIA;
+/** #272 A carga do lote 1 vale 15 minutos (o cron puxa todos os lotes em seguida). */
+const CARGA_PRAZO_MS = 15 * 60_000;
 
 /** Token do espelho na requisição (qualquer Bearer que comece com cesp_, bem formado ou não) ou null. */
 export function bearerEspelho(req: Request): string | null {
@@ -113,10 +115,14 @@ async function selarCarga(env: Env, uid: string, tokenId: string, c: Carga) {
   const corpo = b64urlEncode(te.encode(JSON.stringify(c)));
   return `${corpo}.${await macCarga(env, uid, tokenId, corpo)}`;
 }
-async function abrirCarga(env: Env, uid: string, tokenId: string, texto: string): Promise<Carga> {
+/** Falha fechado: mal formada, assinatura errada ou lida no lote 1 há mais de 15 minutos. */
+async function abrirCarga(env: Env, uid: string, tokenId: string, texto: string, agora: number): Promise<Carga> {
+  const recusar = () => new HttpError(400, "lote fora de ordem: comece pelo lote 1", "lote");
   const [corpo, mac] = ESPELHO_CARGA_RE.test(texto) ? texto.split(".") : [];
-  if (!corpo || !timingSafeEqualHex(mac, await macCarga(env, uid, tokenId, corpo))) throw new HttpError(400, "lote fora de ordem: comece pelo lote 1", "lote");
-  return JSON.parse(new TextDecoder().decode(b64urlDecode(corpo))) as Carga;
+  if (!corpo || !timingSafeEqualHex(mac, await macCarga(env, uid, tokenId, corpo))) throw recusar();
+  const carga = JSON.parse(new TextDecoder().decode(b64urlDecode(corpo))) as Carga;
+  if (!(agora - carga.a <= CARGA_PRAZO_MS)) throw recusar();
+  return carga;
 }
 
 interface Pagina { lote: Espelho; de: number; versao: number; impressao: string; carga?: string }
@@ -182,7 +188,7 @@ export async function handleExportEspelho(req: Request, env: Env, now = Date.now
     const n = q == null ? 1 : Number(q);
     if (n < 1) throw new HttpError(400, "lote inválido");
     const { lote, de, versao, impressao, carga } = n === 1 ? await primeiroLote(env, uid, tokenId, now)
-      : await loteSeguinte(env, uid, await abrirCarga(env, uid, tokenId, req.headers.get(ESPELHO_CARGA_HEADER) ?? ""), n);
+      : await loteSeguinte(env, uid, await abrirCarga(env, uid, tokenId, req.headers.get(ESPELHO_CARGA_HEADER) ?? "", now), n);
     const contagens = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (lote.profile ? 1 : 0) : lote[t].length]));
     await env.DB.batch([
       env.DB.prepare("INSERT INTO espelho_uso (user_id, token_id, at, lote, de, contagens) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, tokenId, now, n, de, JSON.stringify(contagens)),
