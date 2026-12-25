@@ -3,7 +3,7 @@
 //  - dado JÁ SALVO (gerar a semana, "Gerar treino"): saneado, nunca 400 (dor legada de região que saiu do catálogo ou perfil
 //    antigo fora das faixas não pode travar a pessoa). A regra fica no core; aqui só a validação.
 // O perfil é dado de saúde (docs/03-seguranca.md): nada daqui vai para log, e o erro só nomeia o campo (nunca o valor).
-import { AVISOS_SAUDE, DOWS, PAIN_REGIONS, mensagemPerfil } from "@ciclo/core";
+import { AVISOS_SAUDE, DOWS, PAIN_REGIONS, mensagemPerfil, dorDaLinha } from "@ciclo/core";
 import type { AvisoSaude, BaseGerador, Dow, Pain } from "@ciclo/core";
 import { HttpError, int, oneOf } from "./http.ts";
 
@@ -68,8 +68,8 @@ const inteiro = (v: unknown, lo: number, hi: number, padrao: number) => (typeof 
 export function entradaGeradorSalva(v: Bruto): EntradaGerador {
   const dias = Array.isArray(v.daysUsual) ? DOWS.filter((d) => (v.daysUsual as unknown[]).includes(d)) : [];
   const dores = (Array.isArray(v.pains) ? v.pains : []).flatMap((p): Pain[] => {
-    const x = (p ?? {}) as { region?: unknown; intensity?: unknown };
-    return typeof x.region === "string" && REGIOES.includes(x.region) ? [{ region: x.region, intensity: inteiro(x.intensity, 1, 3, 2) as 1 | 2 | 3 }] : [];
+    const x = (p ?? {}) as { region?: unknown; intensity?: unknown; context?: unknown };
+    return typeof x.region === "string" && REGIOES.includes(x.region) ? [dorDaLinha({ region: x.region, intensity: inteiro(x.intensity, 1, 3, 2), context: x.context })] : [];
   });
   const saude = AVISOS_SAUDE.filter((s) => Array.isArray(v.saude) && v.saude.includes(s));
   return {

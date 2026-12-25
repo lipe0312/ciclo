@@ -3,6 +3,7 @@
 import {
   EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, PRESENCA_DO_TREINO, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, MUSCULOS_DO_PLANO, soForaDoPlano, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
+  dorDaLinha,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -81,7 +82,7 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
       daysUsual: strs(p.daysUsual), daysTarget: typeof p.daysTarget === "number" ? p.daysTarget : 4, minutes: typeof p.minutes === "number" ? p.minutes : 60,
       priorities: (p.priorities ?? []).filter((m) => MUSCULOS_DO_PLANO.includes(m)), dayGym: (p.dayGym ?? {}) as Record<string, string>,
       gyms: gyms.map((g) => ({ id: g.id, equipment: g.equipment })), equipamentos: strs(p.equipamentos), prefs: p.prefs, pinned: p.pinned, avoid: p.avoid,
-      pains: week.pains.map((x) => ({ region: x.region, intensity: x.intensity })),
+      pains: week.pains.map(dorDaLinha),
       goalId: typeof (p.goal as { id?: unknown } | undefined)?.id === "string" ? (p.goal as { id: string }).id : null,
       ...entradaTreinoAtual(p), // #74 "Meu treino atual": só prioriza; sem cadastro, igual a antes
       formato: formatoDe(p.dynamics), // #125 superséries = preferir pares

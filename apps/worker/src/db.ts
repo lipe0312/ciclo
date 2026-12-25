@@ -9,7 +9,7 @@ import type { Env } from "./env.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
-import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
+import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES, dorDaLinha } from "@ciclo/core";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 
 export interface Profile {
@@ -642,7 +642,7 @@ export async function buildDayInput(env: Env, uid: string, a: DayArgs): Promise<
       priorities: profile.priorities, daysLeft: a.daysLeft, minutes: a.minutes ?? profile.minutes, lastGroup: lg,
       mode: a.mode ?? "normal", focus: a.focus ?? null, equipment: gym ? gym.equipment : equipamentoSemAcademia(profile as { equipamentos?: unknown }), crowded: !!a.crowded,
       prefs: profile.prefs, pinned: profile.pinned, avoid: profile.avoid,
-      pains: week.pains.map((p) => ({ region: p.region, intensity: p.intensity })),
+      pains: week.pains.map(dorDaLinha), // #443 com o exercício apontado
       ...entradaTreinoAtual(profile), // #74 "Meu treino atual"
       formato: formatoDe(profile.dynamics), // #125 superséries = preferir pares
     },
