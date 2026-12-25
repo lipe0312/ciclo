@@ -1,0 +1,20 @@
+{
+  "molde": "panturrilha",
+  "implemento": {"maquina_panturrilha": null, "parede": {}},
+  "pegada": {"dedos": "aberta"},
+  "montagem": {"bloco_altura": 0, "maos": "chao", "parede": -0.36, "mao_giro": 6, "mao_ponto": [0.2, -0.36, 1.4]},
+  "angulos": {"tornozelo": [0, -36], "polo": [[0.5, -0.2, -1], [0.5, -0.2, -1]]},
+  "encosta": [["mao", "parede", 5]],
+  "fases": [
+    {"nome": "pés no chão", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "segura em cima", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "descida devagar", "de": 1, "ate": 0, "segundos": 2.0, "esforco": false},
+    {"nome": "pés no chão", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 116},
+  "adaptacao": "No chão o calcanhar parte do apoio e sobe 36°. Esse ângulo, a altura das mãos, a distância da parede e os tempos além do 1 s em cima são estimativa. A parede aparece translúcida.",
+  "fontes": [
+    {"titulo": "Lower limb strengthening activities (Kent Community Health NHS)", "url": "https://www.kentcht.nhs.uk/leaflet/lower-limb-strengthening-activities/", "leitura": "página inteira, por resumo automático", "usado_para": "palmas na parede só para equilíbrio, pés na largura do quadril e apontados para a frente, subir o máximo e descer devagar"}
+  ]
+}
