@@ -127,7 +127,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 
-`salto` é o molde do corpo que sai do chão: `pe_z` é a altura do pé, `pe_x` abre as pernas e `calcanhar` faz chegar e sair pela ponta do pé, em quadros-chave com uma fase `constante`. Exercício só com o peso do corpo pode ficar sem implemento.
+`salto` é o molde do corpo que sai do chão: `pe_z` é a altura do pé, `pe_x` abre as pernas e `calcanhar` faz chegar e sair pela ponta do pé, em quadros-chave com uma fase `constante`. Com `calcanhar`, o pé aponta sempre para a frente e o `pes_giro` só abre o joelho para fora. Exercício só com o peso do corpo pode ficar sem implemento.
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 
