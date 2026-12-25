@@ -137,7 +137,7 @@ export async function resumoDaConta(env: Env, uid: string, d: string, now = Date
   const [gyms, saude, r] = await Promise.all([
     listGyms(env, uid), healthOfWeek(env, uid, d),
     env.DB.batch([
-      env.DB.prepare("SELECT region, intensity, context FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 8").bind(uid),
+      env.DB.prepare("SELECT region, intensity, context, exercicios FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 8").bind(uid),
       env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} LIMIT 400`).bind(uid, addDays(d, -6), d),
       env.DB.prepare("SELECT summary_json FROM health_exam WHERE user_id = ?1 AND status = 'analisado' AND summary_json IS NOT NULL ORDER BY analyzed_at DESC LIMIT 2").bind(uid),
       env.DB.prepare("SELECT date, source FROM day_plan WHERE user_id = ?1 AND source <> 'core' ORDER BY created_at DESC LIMIT 5").bind(uid),
@@ -151,7 +151,7 @@ export async function resumoDaConta(env: Env, uid: string, d: string, now = Date
   const e: EstadoResumo = {
     data: d, perfil: profile,
     academias: gyms.map((g) => ({ id: g.id, tipo: g.kind, aparelhos: g.equipment.length })),
-    dores: pains.map((p) => dorDaLinha(p as { region: string; intensity: number; context: string | null })),
+    dores: pains.map((p) => dorDaLinha(p as { region: string; intensity: number; context: string | null; exercicios: string | null })),
     saude: { sonoMedio: saude.medias.sleepAvg, alcoolDias: saude.medias.alcoolDias, alcoolMl: saude.medias.alcoolMl, alcoolKcal: saude.medias.alcoolKcal, fumoDias: saude.medias.smokeDays, cardioMin: saude.medias.cardioMin },
     proteina: avg.daysLogged && diet.protein ? { mediaG: avg.avgProt ?? 0, metaG: diet.protein, bateu: avg.adherence.hit, dias: avg.adherence.of } : null,
     exames: exams.map((x) => {

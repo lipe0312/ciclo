@@ -134,7 +134,8 @@ export function gymChanged(g: { id: string; name: string; equipment: string[]; b
 }
 
 export function addPain(p: { region: string; intensity: number; kind?: string; context?: string }) {
-  const row = { id: uid(), created_at: Date.now(), ...p };
+  const exercicios = C.exerciciosApontados(S.pains.find((x) => x.region === p.region) ?? {}, p); // #443 somam
+  const row = { id: uid(), created_at: Date.now(), ...p, exercicios };
   S.pains = S.pains.filter((x) => x.region !== p.region).concat(row);
   send<{ id: string }>("POST", "/api/pains", { region: p.region, intensity: p.intensity, kind: p.kind, context: p.context }).then((r) => { if (r?.id) row.id = r.id; }).catch(() => {});
   S.ui.locked = false;

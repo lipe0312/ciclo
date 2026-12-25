@@ -16,15 +16,26 @@ export type Pref = "livre" | "maquina" | "cabo" | "tanto_faz";
 /** `exercicios`: #443 os apontados pela pessoa em "Em qual exercício?" (saem em qualquer intensidade). */
 export interface Pain { region: string; intensity: 1 | 2 | 3; exercicios?: string[] }
 
-// #443 O exercício apontado vai gravado no contexto da dor ("quando · exercício · nota"): vale o nome inteiro do catálogo num trecho.
+// #443 O exercício apontado vai no texto do contexto ("quando · exercício · nota"), que passa pelo filtro de dado pessoal, e o id
+// do catálogo é guardado à parte (`pain.exercicios`): é ele que a regra usa. No texto, vale o nome inteiro do catálogo num trecho.
 const ID_PELO_NOME = new Map(EXERCISES.map((e) => [norm(e.nm), e.id]));
 export function exerciciosDaDor(context: unknown): string[] {
   if (typeof context !== "string") return [];
   return [...new Set(context.split("·").flatMap((t) => ID_PELO_NOME.get(norm(t)) ?? []))];
 }
+/** `exercicios` como veio: o JSON da coluna `pain.exercicios` ou a lista; só ids do catálogo passam. */
+function idsGuardados(v: unknown): string[] {
+  let x = v;
+  if (typeof x === "string") try { x = JSON.parse(x); } catch { return []; }
+  return Array.isArray(x) ? x.filter((id): id is string => typeof id === "string" && Object.hasOwn(EXERCISE_BY_ID, id)) : [];
+}
+/** Os apontados se somam: ids guardados e nomes no contexto de todas as linhas (a dor ativa e o registro novo). Só a dor resolvida zera. */
+export function exerciciosApontados(...linhas: { context?: unknown; exercicios?: unknown }[]): string[] {
+  return [...new Set(linhas.flatMap((l) => [...idsGuardados(l.exercicios), ...exerciciosDaDor(l.context)]))];
+}
 /** Linha da dor → o que o treino usa. O texto livre do contexto não segue adiante. */
-export function dorDaLinha(l: { region: string; intensity: number; context?: unknown }): Pain {
-  const exercicios = exerciciosDaDor(l.context);
+export function dorDaLinha(l: { region: string; intensity: number; context?: unknown; exercicios?: unknown }): Pain {
+  const exercicios = exerciciosApontados(l);
   return { region: l.region, intensity: l.intensity as Pain["intensity"], ...(exercicios.length ? { exercicios } : {}) };
 }
 /** Contexto com o exercício apontado por id (MCP), no mesmo formato do app; até 300 caracteres. */

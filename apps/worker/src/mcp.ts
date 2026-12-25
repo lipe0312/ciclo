@@ -237,10 +237,10 @@ export const TOOLS: Tool[] = [
     name: "ciclo_registrar_dor",
     description: `Registra dor no mapa. Regiões: ver o enum (articulações e porções <porção>-e/-d). Intensidade 1 leve, 2 média, 3 forte. Num músculo, leve tira só os exercícios que usam a região; média ou forte tira o músculo inteiro. exerciseId = o exercício que dói (sai em qualquer intensidade). Dor forte/persistente: recomendar profissional.`,
     inputSchema: obj({ region: { type: "string", enum: PAIN_REGIONS.map((r) => r.id) }, intensity: { type: "integer", minimum: 1, maximum: 3 }, exerciseId: { type: "string" }, kind: { type: "string" }, context: { type: "string" } }, ["region", "intensity"]),
-    run: async ({ exerciseId, ...a }, env, uid) => {
-      // #443 vai no contexto, no mesmo formato do campo "Em qual exercício?" do app
-      if (exerciseId != null) a.context = contextoDaDor(oneOf(exerciseId, "exerciseId", EXERCISES.map((e) => e.id)), str(a.context, "context", 300, false));
-      return upsertPain(env, uid, a);
+    run: async (a, env, uid) => {
+      // #443 o id vai à parte (upsertPain valida e guarda); o nome vai no contexto, no formato do campo "Em qual exercício?" do app
+      const context = a.exerciseId == null ? a.context : contextoDaDor(oneOf(a.exerciseId, "exerciseId", EXERCISES.map((e) => e.id)), str(a.context, "context", 300, false));
+      return upsertPain(env, uid, { ...a, context });
     },
   },
   {

@@ -2,7 +2,7 @@
 // porção com músculo (adutores e serrátil foram os casos da decisão). Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EQUIPMENT, EXERCISES, EXERCISE_BY_ID, PAIN_PORCOES, contextoDaDor, dorDaLinha, exerciciosDaDor, gerarSemana, painBlocks, validarSemana } from "../src/index.ts";
+import { EQUIPMENT, EXERCISES, EXERCISE_BY_ID, PAIN_PORCOES, contextoDaDor, dorDaLinha, exerciciosApontados, exerciciosDaDor, gerarSemana, painBlocks, validarSemana } from "../src/index.ts";
 import { filtrarPii, suspeitaPii } from "../src/pii.ts";
 import { carregaDor } from "../src/gerador.ts";
 import type { MuscleId, Pain, PerfilGerador } from "../src/index.ts";
@@ -104,4 +104,13 @@ test("dor leve: sai o apontado mais os de carga alta; sem apontar, a regra de ci
   // apontar só soma: a cadeira adutora (mira a parte) continua fora e a carga alta também
   assert.equal(painBlocks(EXERCISE_BY_ID.Thigh_Adductor, [{ region: "adutores-d", intensity: 1, exercicios: ["Leg_Extensions"] }]), true);
   assert.equal(painBlocks(EXERCISE_BY_ID["Barbell_Bench_Press_-_Medium_Grip"], [{ region: "ombro_e", intensity: 1, exercicios: ["Leg_Extensions"] }]), true);
+});
+
+test("os apontados se somam: o id guardado vale mesmo sem o nome no texto, e um registro novo não solta o anterior", () => {
+  const guardada = { context: "durante exercício · [nome removido]", exercicios: '["Leg_Extensions"]' }; // como vem do banco
+  assert.deepEqual(exerciciosApontados(guardada), ["Leg_Extensions"]);
+  assert.deepEqual(exerciciosApontados(guardada, { context: EXERCISE_BY_ID.Leg_Press.nm }), ["Leg_Extensions", "Leg_Press"]);
+  assert.deepEqual(exerciciosApontados(guardada, { exercicios: ["Leg_Extensions"] }, { context: "pontada" }), ["Leg_Extensions"], "sem repetir");
+  assert.deepEqual(dorDaLinha({ region: "joelho_d", intensity: 1, ...guardada }).exercicios, ["Leg_Extensions"]);
+  for (const x of [null, undefined, "", "não é json", '{"a":1}', '["nao_existe",7]', 7]) assert.deepEqual(exerciciosApontados({ exercicios: x }), [], String(x));
 });

@@ -68,8 +68,8 @@ const inteiro = (v: unknown, lo: number, hi: number, padrao: number) => (typeof 
 export function entradaGeradorSalva(v: Bruto): EntradaGerador {
   const dias = Array.isArray(v.daysUsual) ? DOWS.filter((d) => (v.daysUsual as unknown[]).includes(d)) : [];
   const dores = (Array.isArray(v.pains) ? v.pains : []).flatMap((p): Pain[] => {
-    const x = (p ?? {}) as { region?: unknown; intensity?: unknown; context?: unknown };
-    return typeof x.region === "string" && REGIOES.includes(x.region) ? [dorDaLinha({ region: x.region, intensity: inteiro(x.intensity, 1, 3, 2), context: x.context })] : [];
+    const x = (p ?? {}) as { region?: unknown; intensity?: unknown; context?: unknown; exercicios?: unknown };
+    return typeof x.region === "string" && REGIOES.includes(x.region) ? [dorDaLinha({ region: x.region, intensity: inteiro(x.intensity, 1, 3, 2), context: x.context, exercicios: x.exercicios })] : [];
   });
   const saude = AVISOS_SAUDE.filter((s) => Array.isArray(v.saude) && v.saude.includes(s));
   return {

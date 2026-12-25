@@ -59,3 +59,40 @@ test("MCP: exerciseId vai para o contexto da dor e tira o exercício; id fora do
   assert.equal(p.context, `${EXERCISE_BY_ID[id].nm} · pontada`);
   assert.ok(!(await planejado(env, a.token)).includes(id));
 });
+
+const registrar = async (a: Awaited<ReturnType<typeof conta>>, context?: string) =>
+  assert.equal((await a.c("POST", "/api/pains", { region: "cervical", intensity: 1, context })).status, 201, context);
+const abertas = async (a: Awaited<ReturnType<typeof conta>>) => (await a.c("GET", `/api/state?date=${QUA}`)).data.week.pains;
+
+test("registrar de novo a mesma região soma os exercícios; só saem da lista quando a dor passa", async (t) => {
+  naQuarta(t);
+  const env = makeEnv(), a = await conta(env, "ana");
+  const [x, y] = await planejado(env, a.token);
+  await registrar(a, `durante exercício · ${EXERCISE_BY_ID[x].nm}`);
+  await registrar(a, `durante exercício · ${EXERCISE_BY_ID[y].nm}`);
+  await registrar(a, "depois do treino · nota fictícia");
+  await registrar(a);
+  const fora = await planejado(env, a.token);
+  assert.ok(!fora.includes(x), x);
+  assert.ok(!fora.includes(y), y);
+  const [p] = await abertas(a);
+  assert.equal(p.context, "depois do treino · nota fictícia", "o texto é o do último registro");
+  assert.equal((await a.c("POST", `/api/pains/${p.id}/resolve`)).status, 200);
+  await registrar(a, "nota fictícia nova");
+  assert.deepEqual(JSON.parse((await abertas(a))[0].exercicios ?? "[]"), [], "dor nova começa sem os antigos");
+  assert.ok((await planejado(env, a.token)).includes(x), x);
+});
+
+test("o filtro de dado pessoal corta o nome do exercício no texto, mas o exercício sai assim mesmo", async (t) => {
+  naQuarta(t);
+  const env = makeEnv(), a = await conta(env, "ana");
+  const id = (await planejado(env, a.token))[0], nm = EXERCISE_BY_ID[id].nm;
+  // nome fictício da conta igual a uma palavra do exercício: o filtro tira a palavra do texto livre
+  env.DB.raw.prepare("UPDATE user SET name = ?").run(nm.split(/\s+/).sort((p, q) => q.length - p.length)[0]);
+  await registrar(a, `durante exercício · ${nm}`);
+  const [p] = await abertas(a);
+  assert.ok(!p.context.includes(nm), `o texto continua filtrado: ${p.context}`);
+  assert.deepEqual(JSON.parse(p.exercicios), [id]);
+  assert.ok(!(await planejado(env, a.token)).includes(id), id);
+  assert.ok(!(await gerado(a)).includes(id), id);
+});
