@@ -132,4 +132,28 @@ def andar(s, q):
     Q = np.array([o[0], .03, baixa + (alta - baixa) * (1 - np.cos(4 * np.pi * q["u"])) / 2])
     return Q - o, dict(tor=np.array([w, .03 + y, c.tor[2] + z]), frente=fre, cima=Z), fre
 
-BASES = {f.__name__: f for f in (andar, em_pe, supino, sentado, remada, leg_press, carrinho, panturrilha, prancha, pendurado, ajoelhado, ponte)}
+def apoiado(s, q):
+    """quadril parado no ar, em montagem.quadril_altura (banco romano, mesa). As pernas vem dos angulos: para ficarem paradas, "quadril" anda junto com "tronco"."""
+    o = coxa(s, q)[1]; return np.array([o[0], 0, s.m["quadril_altura"]]) - o, None, None
+
+def sob_barra(s, q):
+    """de costas sob uma barra baixa (montagem.pega_altura): corpo reto que gira nos calcanhares, com a cabeca para +Y. A inclinacao sai do cotovelo da ficha.
+    montagem.mao_recuo: quanto a barra fica do ombro, de braco esticado (negativo = para o lado dos pes)."""
+    c = s.c; w, _ = pes(s)
+    def monta(th):
+        x = dict(q, tronco=th - 90); Rb, o = coxa(s, x); up = Rb @ Z; tor = np.array([w, 0, 0]) + Rb @ np.array([0, -.060, c.tor[2] - .012]); D = s.dist(x["joelho"])
+        Q = tor + up * np.sqrt(D*D - (o[0] - w)**2); Q[0] = o[0]; return x, Q - o, dict(tor=tor, frente=Rb @ FR, cima=up), Rb @ FR
+    def cotovelo(th, y):
+        x, raiz = monta(th)[:2]; _, _, T, S, _ = c.tronco(x, raiz); y = S[1] + s.m["mao_recuo"] if y is None else y; e = s.ik_mao(T, S, np.array([s.meia, y, s.m["pega_altura"]]), x); return ang(e["d"], e["d2"]), y
+    def busca(alvo, y):
+        lo = 0.
+        for hi in range(3, 61, 3):  # a primeira subida do corpo que dobra o cotovelo o bastante
+            if cotovelo(hi, y)[0] >= alvo: break
+            lo = hi
+        for _ in range(24):
+            md = (lo + hi) / 2; lo, hi = (lo, md) if cotovelo(md, y)[0] > alvo else (md, hi)
+        return lo
+    if "barra_y" not in s.cache: x = s.q(0); s.cache["barra_y"] = cotovelo(busca(x["cotovelo"], None), None)[1]
+    x, raiz, pe, fd = monta(busca(q["cotovelo"], s.cache["barra_y"])); q["tronco"] = x["tronco"]; q["G"] = np.array([s.meia, s.cache["barra_y"], s.m["pega_altura"]]); return raiz, pe, fd
+
+BASES = {f.__name__: f for f in (andar, em_pe, supino, sentado, remada, leg_press, carrinho, panturrilha, prancha, pendurado, ajoelhado, ponte, apoiado, sob_barra)}

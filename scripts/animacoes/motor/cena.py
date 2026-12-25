@@ -6,7 +6,7 @@ FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
 FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
-PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
+PARTES = dict(cabeca=("head",), mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
 DE_UM_LADO = ("giro", "lateral", "joelhos")  # tronco ou joelhos para um lado: os bracos deixam de ser espelho um do outro e o sinal troca no lado direito
 def dentro(p, v):
@@ -33,7 +33,7 @@ class Cena:
     """Calcula o lado esquerdo, que e o que trabalha, e espelha. Com "outro_lado" na ficha, o direito e outra Cena
     com as diferencas dele; tronco e bacia sao os mesmos. montagem.apoio = "outro" diz que e a perna do outro lado que sustenta a bacia."""
     def __init__(s, ficha, corpo, dona=None):
-        s.f, s.c = ficha, corpo; s.m = ficha["montagem"]; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
+        s.f, s.c = ficha, corpo; s.m = {k: v for k, v in ficha["montagem"].items() if v is not None}; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
         # angulo: uma lista tem um valor por quadro-chave; um numero sozinho vale em todos
         s.ang = {k: np.array(v if isinstance(v, list) else [v] * len(s.us), float) for k, v in ficha["angulos"].items() if v is not None}
         pegada = s.pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); b = (ficha["implemento"].get("maquina") or {}).get("braco", {}); s.giro = np.array(b["eixo"], float) if b.get("em") == "mao" else None; corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = 0; s.cache = {}; s.outro = None; s.guia = s
