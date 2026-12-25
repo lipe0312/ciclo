@@ -246,8 +246,10 @@ test("#717 o SQL do índice recusa valor fora do formato, mesmo que a leitura da
   assert.match(sqlDoIndice([bom]), new RegExp(`VALUES \\('${EX}', 'claro', 'mp4', '${hash}', '${bom.chave}', 40\\)`));
   const golpe = "x'); DROP TABLE users; --";
   for (const troca of [{ exercicio: golpe }, { exercicio: "Fora_Do_Catalogo" }, { exercicio: "__proto__" }, { tema: golpe }, { tema: "claro\n" }, { formato: golpe }, { formato: "toString" }, { hash: golpe }, { hash: "A".repeat(16) },
-    { hash: `${hash}\n` }, { chave: golpe }, { chave: `${bom.chave}'` }, { bytes: "40); DROP TABLE users; --" }, { bytes: 1.5 }, { bytes: -1 }, { bytes: NaN }]) {
+    { hash: `${hash}\n` }, { chave: golpe }, { chave: `${bom.chave}'` }, { bytes: "40); DROP TABLE users; --" }, { bytes: 1.5 }, { bytes: -1 }, { bytes: NaN }, { bytes: 2 * 1024 ** 2 + 1 },
+    { exercicio: [EX] }, { tema: ["claro"] }, { formato: ["mp4"] }, { hash: [hash] }, { chave: [bom.chave] }]) {
     const c = { ...bom, ...troca }; // a chave acompanha a troca: cada campo é recusado por si, e não pela chave que não bate
     assert.throws(() => sqlDoIndice([bom, { ...c, chave: "chave" in troca ? c.chave : chaveDoClipe(c.exercicio, c.tema, c.hash, c.formato) }]), /valor inválido/, JSON.stringify(troca));
   }
+  for (const lista of [[], [false, bom], [bom, 0]] as any[]) assert.throws(() => sqlDoIndice(lista), /valor inválido/, JSON.stringify(lista));
 });

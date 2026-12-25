@@ -47,11 +47,11 @@ export function lerPasta(pasta) {
 }
 
 /** #717 O `wrangler d1 execute` não tem bind: cada valor é conferido aqui, contra a lista ou o formato exato, antes de virar texto do SQL. */
-const valorSeguro = (c) => /^[\w-]+$/.test(c.exercicio) && noCatalogo(c.exercicio) && TEMAS_CLIPE.includes(c.tema) && Object.hasOwn(MIME_CLIPE, c.formato) &&
-  /^[0-9a-f]{16}$/.test(c.hash) && c.chave === chaveDoClipe(c.exercicio, c.tema, c.hash, c.formato) && Number.isSafeInteger(c.bytes) && c.bytes > 0;
+const valorSeguro = (c) => [c.exercicio, c.tema, c.formato, c.hash, c.chave].every((v) => typeof v === "string") &&
+  /^[\w-]+$/.test(c.exercicio) && noCatalogo(c.exercicio) && TEMAS_CLIPE.includes(c.tema) && Object.hasOwn(MIME_CLIPE, c.formato) &&
+  /^[0-9a-f]{16}$/.test(c.hash) && c.chave === chaveDoClipe(c.exercicio, c.tema, c.hash, c.formato) && Number.isSafeInteger(c.bytes) && c.bytes > 0 && c.bytes <= MAX_BYTES;
 export function sqlDoIndice(clipes) {
-  const ruim = clipes.find((c) => !valorSeguro(c));
-  if (ruim) throw new Error(`Índice: valor inválido em ${JSON.stringify(ruim)}`);
+  if (!clipes.length || !clipes.every(valorSeguro)) throw new Error(`Índice: valor inválido em ${JSON.stringify(clipes.filter((c) => !valorSeguro(c)))}`);
   return `INSERT INTO catalogo_midia (exercicio, tema, formato, hash, r2_key, bytes) VALUES ${clipes
   .map((c) => `('${c.exercicio}', '${c.tema}', '${c.formato}', '${c.hash}', '${c.chave}', ${c.bytes})`).join(", ")}
   ON CONFLICT(exercicio, tema, formato) DO UPDATE SET hash = excluded.hash, r2_key = excluded.r2_key, bytes = excluded.bytes`;
