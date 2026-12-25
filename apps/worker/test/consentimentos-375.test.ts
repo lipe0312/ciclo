@@ -114,7 +114,7 @@ test("re-aceite: versão nova de item obrigatório bloqueia só a escrita (app e
     env.catalogoConsent = PUBLICADO; // o dono publicou: conta antiga precisa aceitar os itens novos
     const bloq = await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14");
     assert.equal(bloq.status, 403); assert.equal(bloq.data.code, "aceite");
-    const r = await rpc(env, tok); assert.equal(r.status, 403); assert.equal(r.data.code, "aceite");
+    const r = await rpc(env, tok); assert.equal(r.status, 403); assert.equal(r.data.error.data.code, "aceite");
     for (const [m, p] of [["GET", "/api/account"], ["GET", "/api/account/export"], ["GET", "/api/account/consents"]] as const) assert.equal((await as(env, ana.cookie, m, p)).status, 200, p);
     const est = (await as(env, ana.cookie, "GET", "/api/account/consents")).data;
     assert.deepEqual(est.pendentes, ["aviso_saude", "saude_dados", "transferencia_internacional"]);
@@ -190,7 +190,7 @@ test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só 
   // app e MCP bloqueiam a escrita; ler, exportar e apagar seguem
   const b = await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14");
   assert.equal(b.status, 403); assert.equal(b.data.code, "aceite");
-  const m = await rpc(env, tok); assert.equal(m.status, 403); assert.equal(m.data.code, "aceite");
+  const m = await rpc(env, tok); assert.equal(m.status, 403); assert.equal(m.data.error.data.code, "aceite");
   assert.equal((await as(env, ana.cookie, "GET", "/api/account")).status, 200);
   const exp = (await as(env, ana.cookie, "GET", "/api/account/export")).data.consent as any[];
   assert.deepEqual(exp.filter((c) => c.item === "saude_dados").map((c) => c.acao), ["aceito", "revogado"], "o histórico mostra o aceite e a revogação");

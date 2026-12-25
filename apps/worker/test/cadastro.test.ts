@@ -239,7 +239,7 @@ test("convite sem e-mail (anterior à #62) é recusado; MCP espera o aceite de v
   assert.equal((await rpc()).status, 200);
   const uid = await uidDe(env, ana.cookie);
   env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'privacidade', 'velha', ?2)").run(uid, Date.now());
-  const r = await rpc(); assert.equal(r.status, 403); assert.equal(r.data.code, "aceite");
+  const r = await rpc(); assert.equal(r.status, 403); assert.equal(r.data.error.data.code, "aceite");
   assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })).status, 200);
   assert.equal((await rpc()).status, 200);
 });

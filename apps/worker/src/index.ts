@@ -1,11 +1,11 @@
 // Worker "ciclo": serve o app (assets estáticos), /api (JSON) e /mcp (connector do Claude) + cron.
-import type { Env } from "./env.ts";
+import type { AuthUser, Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
 import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
-import { handleMcp } from "./mcp.ts";
+import { handleMcp, recusarMcp } from "./mcp.ts";
 import { purgePrevias } from "./mcp-previa.ts";
 import { closeStaleSessions, hitRateLimit, purgeTrash } from "./db.ts";
 import { sendDueRests } from "./push.ts";
@@ -35,6 +35,15 @@ const assistenteSemAceite = async (env: Env, uid: string): Promise<Response | nu
   (await podeEnviar(env, uid, { recurso: "ia_propria", operador: "assistente" })).ok ? null
     : json({ error: "autorize no app do Ciclo, em Perfil → Sua IA, o envio dos seus dados à sua IA", code: "sem_autorizacao" }, 403);
 
+/** Por que esta conta não usa o /mcp agora (`{error, code}`); null = pode. */
+async function barradoNoMcp(env: Env, u: AuthUser): Promise<Response | null> {
+  if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
+  const revisao = barreiraDaConta(u); // #565
+  if (revisao) return revisao;
+  if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
+  return assistenteSemAceite(env, u.id);
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     // #230 limite na borda, antes de qualquer leitura no D1 (ADR-0018)
@@ -57,12 +66,8 @@ export default {
     if (url.pathname === "/mcp") {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
-      if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
-      const revisao = barreiraDaConta(u); // #565
-      if (revisao) return revisao;
-      if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
-      const semAceite = await assistenteSemAceite(env, u.id);
-      if (semAceite) return semAceite;
+      const recusa = await barradoNoMcp(env, u);
+      if (recusa) return recusarMcp(req, recusa); // #311 toda recusa do /mcp sai em JSON-RPC, por aqui
       return handleMcp(req, env, u, ctx);
     }
 
