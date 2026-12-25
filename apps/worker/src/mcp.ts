@@ -196,21 +196,18 @@ export const TOOLS: Tool[] = [
     description: "Responde um pedido da caixa (o app mostra a resposta). Se 'itens' vier, vira o treino do dia após validação.",
     inputSchema: obj({ id: { type: "string" }, resposta: { type: "string", maxLength: 1200 }, date: S.date, daysLeft: { type: "integer" }, gymId: { type: "string" }, itens: S.compactItems, motivo: { type: "string" } }, ["id", "resposta"]),
     run: async (a, env, uid) => {
-      const iid = str(a.id, "id", 60), bruta = str(a.resposta, "resposta", 1200)!;
-      const filtrada = async () => (await limpador(env, uid)).ia(bruta, 1200); // #231
+      const iid = str(a.id, "id", 60), resposta = (await limpador(env, uid)).ia(str(a.resposta, "resposta", 1200), 1200); // #231
       const own = await env.DB.prepare("SELECT action, text FROM inbox WHERE id = ?1 AND user_id = ?2").bind(iid, uid).first<{ action: string; text: string }>();
       if (!own) throw new HttpError(404, "pedido não encontrado");
       let change: unknown = null;
       // #108 revisar_treino: os itens são a revisão do treino gerado (validador do core; inválida → fica a do app)
       const revisao = own.action === ACAO_REVISAR_TREINO ? dataDoPedidoRevisao(own.text) : null;
       // dia já revisado ou editado à mão (404): o pedido sai da fila assim mesmo, com a nota
-      if (revisao) change = await revisarTreino(env, uid, revisao, Array.isArray(a.itens) && a.itens.length ? a.itens : null, today(), bruta)
+      if (revisao) change = await revisarTreino(env, uid, revisao, Array.isArray(a.itens) && a.itens.length ? a.itens : null, today(), resposta!, true) // #371 já filtrada: não filtrar de novo
         .catch((e) => { if (e instanceof HttpError && e.status === 404) return { revisao: "ignorada", date: revisao, nota: "já revisado/editado: nada mudou" }; throw e; });
       else if (Array.isArray(a.itens) && a.itens.length) change = await saveCompact(env, uid, { ...a, motivo: a.motivo ?? a.resposta });
-      // #371 revisão aplicada: revisarTreino já filtrou e gravou a resposta neste pedido (não filtrar de novo)
-      if (revisao && (change as { revisao: string }).revisao !== "ignorada") return { ok: true, change };
       await env.DB.prepare("UPDATE inbox SET status = 'respondido', response = ?2, change = ?3, answered_at = ?4, cerebro = 'claude-assinatura' WHERE id = ?1 AND user_id = ?5")
-        .bind(iid, await filtrada(), change ? JSON.stringify(change) : null, Date.now(), uid).run();
+        .bind(iid, resposta, change ? JSON.stringify(change) : null, Date.now(), uid).run();
       return { ok: true, change };
     },
   },

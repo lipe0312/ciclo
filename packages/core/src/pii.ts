@@ -608,10 +608,18 @@ function temPrenome(d: string): boolean {
 // #371 lista curta de lugar, alimento e "São/Santa/Santo": só valem para nomesSoltos, logo antes de ":"
 const LUGAR_OU_ALIMENTO: ReadonlySet<string> = new Set("clinica hospital farmacia padaria restaurante academia escola colegio igreja parque bolo torta biscoito bolacha doce pudim".split(" "));
 const SANTO: ReadonlySet<string> = new Set(["sao", "santa", "santo"]);
-/** #371 "Bolo Maria:", "São Paulo:", "Clínica Santa Maria:": [lugar ou alimento] [São/Santa/Santo] + UM prenome e ":". No
- *  erro, sobra no máximo um prenome sozinho, que o filtro já deixa ("Maria: arroz"); sobrenome, hífen ou 2+ nomes cortam. */
+/** #371 Só no começo do texto ou da linha: depois de rótulo ("Acompanhante:"), de nome ("Ana Souza,") ou de qualquer palavra
+ *  na mesma linha, a exceção de lugar não vale. */
+function comecoDeLinha(s: string, i: number): boolean {
+  let quebra = false;
+  for (; i > 0 && ehEspaco(s.charCodeAt(i - 1)); i--) { const c = s.charCodeAt(i - 1); if (c === 10 || c === 13) quebra = true; }
+  return i === 0 || (quebra && !":,".includes(s[i - 1]));
+}
+/** #371 "Bolo Maria:", "São Paulo:", "Clínica Santa Maria:": [lugar ou alimento] [São/Santa/Santo] + UM prenome e ":", no
+ *  começo da linha. No erro, sobra no máximo um prenome sozinho, que o filtro já deixa ("Maria: arroz"); sobrenome, hífen ou
+ *  2+ nomes cortam. */
 function lugarComPrenome(s: string, ini: number, fim: number): boolean {
-  if (s[fim] !== ":" || fim - ini > 60) return false;
+  if (s[fim] !== ":" || fim - ini > 60 || !comecoDeLinha(s, ini)) return false;
   const ws = dobrar(s.slice(ini, fim)).split(/[ \t\u00a0]+/), nome = ws.pop()!;
   if (!PRENOMES.has(nome) || SOBRENOMES.has(nome)) return false;
   if (ws.length === 2) return LUGAR_OU_ALIMENTO.has(ws[0]) && SANTO.has(ws[1]);

@@ -102,3 +102,12 @@ test("item 4: \"Professor Pardal\" é limite (Pardal também é sobrenome): text
   assert.equal(f(s), s); assert.equal(suspeitaPii(s), true);
   assert.equal(filtrarPiiIa(s).texto, "o Professor [nome removido] veio");
 });
+
+test("revisão de segurança: depois de rótulo de pessoa, de um nome ou de palavra na mesma linha, a exceção de lugar não vale", () => {
+  for (const antes of ["Nome completo: ", "Acompanhante: ", "Responsável: ", "Ana Souza, ", "Ana Souza; ", "Ana Souza. ", "acompanhante ", "Nome\t", "Acompanhante:\n", "Ana Souza,\n"]) {
+    const s = `${antes}Santa Maria: retorno`;
+    tira(s, ["Maria"], [": retorno"]);
+  }
+  tira("Nome completo: Bolo Maria: 1", ["Maria"], [": 1"]);
+  tira("Mãe: Santa Maria: 60 anos", ["Maria"], [": 60 anos"]);
+});
