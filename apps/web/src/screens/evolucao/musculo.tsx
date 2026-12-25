@@ -5,7 +5,7 @@
 // `Exercicio` (último treino série a série, do aparelho) continua exportado: o Detalhe do exercício, no Treino, usa.
 import { useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { degrauDoMusculo, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
+import { degrauNoPeriodo, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
 import type { TendenciaE1rm, TreinoMusculo } from "@ciclo/core/evolucao-musculo";
 import type { EvolucaoView, MusculoEvo } from "@ciclo/core/evolucao";
 import { C, S, calc } from "../../lib/store/index.ts";
@@ -81,14 +81,14 @@ export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, r
 const DEGRAUS = ["sem séries", "até metade da meta", "mais da metade", "meta batida"];
 const DEGRAUS_REC = ["sem séries", "até metade do recomendado", "mais da metade", "no recomendado"];
 /** Frente e Costas lado a lado (uma figura por lado, cada uma com o próprio toque); a lista completa é o "Ver em lista" (a cor não é o único sinal: cada músculo tem nome e valor lá).
- *  #610 A cor é a média semanal do período contra a meta semanal (a mesma conta da barra da lista).
+ *  #610 A cor é a média semanal do período contra a meta semanal (a mesma conta da barra da lista); #703 com série no período, nunca apagado.
  *  #667 Sem meta (períodos com semanas passadas), a referência é o alvo recomendado de hoje, escrito assim: não diz se a meta de então foi batida. */
 function Mapa({ linhas, temMeta, rotaMusculo }: { linhas: MusculoEvo[]; temMeta: boolean; rotaMusculo: (m: string) => string }) {
   const dor: Record<string, number> = {};
   const rec = temMeta ? null : C.weeklyTargets(calc().level, S.profile.priorities), base = rec ? DEGRAUS_REC : DEGRAUS;
   // #692 músculo sem meta (antebraço) que teve série pinta no 1º degrau, e a legenda diz isso só quando ele está no mapa
   const degraus = linhas.some((l) => l.total > 0 && !C.doPlano(l.muscle as M)) ? base.map((t, i) => (i === 1 ? `${t} (ou músculo sem meta)` : t)) : base;
-  for (const l of linhas) { const d = degrauDoMusculo(l.muscle as M, l.mediaSemanal ?? 0, rec ? rec[l.muscle as M] : l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
+  for (const l of linhas) { const d = degrauNoPeriodo(l.muscle as M, l.total, l.mediaSemanal ?? 0, rec ? rec[l.muscle as M] : l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
   const abrir = (ids: string[]) => { const m = ids.map(musculoDaRegiao).find((x): x is M => !!x && linhas.some((l) => l.muscle === x)); if (m) go(rotaMusculo(m)); };
   const rotulo = (lado: string) => `Corpo, ${lado}, pintado pela média semanal de séries do período contra ${rec ? "o recomendado para você hoje" : "a meta"}; toque num músculo para abrir. Ver em lista escreve cada valor`;
   return <Cartao cls="mu-mapa-c">

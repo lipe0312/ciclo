@@ -71,6 +71,8 @@ import { doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 /** O degrau do músculo no mapa. #692 Fora do plano não há meta para comparar: com série, pinta no 1º degrau. */
 export const degrauDoMusculo = (m: MuscleId, total: number, meta: number): 0 | 1 | 2 | 3 => (doPlano(m) ? degrauMapa(total, meta) : total > 0 ? 1 : 0);
+/** #703 No mapa de um período: com pelo menos uma série, o músculo pinta no mínimo no 1º degrau, ainda que a média semanal arredonde para 0. */
+export const degrauNoPeriodo = (m: MuscleId, series: number, media: number, meta: number): 0 | 1 | 2 | 3 => (series > 0 ? degrauDoMusculo(m, media, meta) || 1 : 0);
 /** Base do id da região do mapa de dor (sem o lado) → o músculo do treino que ela mostra. Cada região é de um só músculo. */
 export const REGIOES_MUSCULO: Record<MuscleId, readonly string[]> = {
   peito: ["peito-superior", "peito-inferior"], costas: ["dorsal", "romboides", "trapezio", "lombar"], ombro: ["deltoide-lateral", "deltoide-anterior"],
