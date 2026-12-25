@@ -27,9 +27,9 @@ function foco(view: C.HomeView) {
 
 export function Hero({ view }: { view: C.HomeView }) {
   const sem = getSemana(), d = sem?.days.find((x) => x.date === today) ?? null, p = d ? planoDoDia(d) : null;
-  // #692 folga em que só houve antebraço continua folga na semana (nada a reorganizar), mas teve treino: a tela diz que foi feito
+  // #692 #707 "extra" = treino feito fora de um dia planejado (dia extra, ou folga com antebraço): feito, salvo com a sessão ainda aberta
   const rodando = !!S.session && !S.session.finishedAt && S.session.date === today;
-  const feito = d?.status === "feito" || (d?.kind === "folga" && d.status === "extra" && !rodando);
+  const feito = d?.status === "feito" || (d?.status === "extra" && !rodando);
   const f = foco(view), centro = !f ? "—" : f.pct == null ? String(f.feitas) : `${f.pct}%`; // semana passada: só a contagem, sem %
   const prox = sem ? C.proximoTreino(sem.days.map((x) => ({ date: x.date, kind: x.kind, status: x.status, temPlano: !!x.plan })), today).proximo : null;
   const [kicker, titulo, sub] = !sem ? ["Treino de hoje", "Carregando a semana", "Um instante."]
