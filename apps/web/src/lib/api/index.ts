@@ -104,8 +104,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (r.status === 423 && data?.code === "conta_revisao") { marcarLocal(true); if (!quieto) paraEntrar("revisao"); } // #565
   if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false))) marcarLocal(false); // #565 liberada
-  if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
-  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) { contaAdmin = false; marcarLocal(false); } // #268 sessão nova (ou saída): o papel e a revisão se descobrem de novo
+  if (r.status === 403 && data?.code === "conta_admin") { marcarPapel(true); paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
+  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) { marcarPapel(data?.papel === "owner"); marcarLocal(false); } // #268 sessão nova (ou saída): a revisão se descobre de novo; #311 o papel vem junto
+  if (r.ok && data?.account?.role && (path === "/api/account" || path.startsWith("/api/state"))) marcarPapel(data.account.role === "owner"); // #311
   // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
   // de outra conta (ou com a tela sem conta carregada) não recarrega: ele só fica preso à conta de origem, sem laço de recargas.
   if (r.status === 409 && data?.code === "conta_mudou" && conta && conta === perfilDaConta.atual()) recarga.app();
@@ -142,12 +143,26 @@ const marcarLocal = (v: boolean) => { if (v !== emRevisao) { emRevisao = v; lsSe
 export const souContaEmRevisao = () => emRevisao;
 export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && e.status === 423 && (e.data as { code?: string } | null)?.code === "conta_revisao";
 
-/** #234/#287 Conta de administração recusada numa rota de treino (403 conta_admin): abre Conta → Pessoas. Fica onde está nas telas que
- *  abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas da própria Conta, que ela usa. */
-let contaAdmin = false;
-/** #268 Já se viu o 403 conta_admin nesta sessão: o app só mostra a administração e não busca dado de treino. */
+/** #268/#311 Conta de administração: o app só mostra a administração e não busca dado de treino. Quem diz é o servidor (login, cadastro,
+ *  recuperação e /api/account); o aparelho lembra, para abrir sem pedir o treino. O 403 conta_admin fica de reserva. Só a marca, sem dado. */
+const PAPEL = "ciclo:v1:admin";
+let contaAdmin = lsGet<boolean>(PAPEL, false) === true;
+const marcarPapel = (v: boolean) => { if (v !== contaAdmin) { contaAdmin = v; lsSet(PAPEL, v); } };
 export const souContaAdmin = () => contaAdmin;
+/** #311 Arranque num aparelho marcado: confere o papel em /api/account em vez de pedir o treino. false = a sessão é de treino (carregue);
+ *  sem rede vale a marca; 401 sobe (o api() já abriu o #entrar). */
+export async function abrirAdministracao(): Promise<boolean> {
+  let aceite = false;
+  try {
+    aceite = !!(await api<{ aceitePendente?: boolean }>("GET", "/api/account")).aceitePendente;
+    if (!contaAdmin) return false;
+  } catch (e) { if (e instanceof HttpError && e.status === 401) throw e; }
+  if (aceite) paraEntrar("aceite"); else paraAdministracao();
+  return true;
+}
 export const ehContaAdmin = (e: unknown) => e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "conta_admin";
+/** #234/#287 Abre Conta → Pessoas. Fica onde está nas telas que abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas
+ *  da própria Conta, que a administração usa. */
 export function paraAdministracao() {
   if (/^#(convite|entrar|termos|privacidade|seguranca|conta)\b/.test(location.hash)) return;
   location.hash = "#conta/pessoas";

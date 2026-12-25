@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
+import { assentar } from "./ate.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const nav = instalarNavegador("#convite"); // antes de importar o app: o api/index.ts lê `location` ao carregar
@@ -101,7 +102,7 @@ before(async () => {
   M = await import(pathToFileURL(out).href);
   rmSync(dir, { recursive: true, force: true });
 });
-const tick = () => new Promise((r) => setTimeout(r, 60));
+const tick = () => assentar(60);
 const montados: No[] = [];
 const montar = async (props: object, tela = M.Cadastro) => { const raiz = document.createElement("div") as unknown as No; montados.push(raiz); M.render(M.h(tela, props), raiz); await tick(); await tick(); return { raiz, fim: () => M.render(null, raiz) }; };
 after(() => { for (const r of montados) M.render(null, r); }); // solta o setInterval da contagem do convite (senão o node não sai)

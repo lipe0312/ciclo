@@ -11,7 +11,7 @@ import { validarPatchGerador } from "./gerador.ts";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 import { EMPTY_MSG, buildDayInput, closeStaleSessions, countGyms, getProfile, hitRateLimit, listGyms, previaDaCorrecaoDoPerfil, saveProfile, sessoesDeCarga, upsertPain, weekState } from "./db.ts";
 import { cargasPorLocal, faixasDoDia, linhaCarga } from "./carga-sugerida.ts";
-import { HttpError, date, id, int, json, num, oneOf, str } from "./http.ts";
+import { HttpError, date, id, int, json, num, oneOf, readJson, str } from "./http.ts";
 import { FOOD_COLS, basePessoal, foodOut } from "./comida.ts";
 import { TOOLS_COMIDA } from "./mcp-comida.ts";
 import { TOOLS_COMIDA_EDITAR } from "./mcp-comida-editar.ts";
@@ -468,6 +468,14 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
       if (m.method.startsWith("notifications/")) return null;
       return err(m.id, -32601, "método não suportado");
   }
+}
+
+/** #311 Recusa antes do protocolo (`{error, code}`): o mesmo status, como erro JSON-RPC com o id do pedido (lote, corpo ilegível ou acima de 8 KB = null). */
+export async function recusarMcp(req: Request, recusa: Response): Promise<Response> {
+  const { error: message, ...data } = await recusa.json() as { error: string; code: string };
+  const rid = (await readJson<{ id?: unknown } | null>(req, 8 * 1024).catch(() => null))?.id; // já recusado: 8 KB bastam para o id
+  const id = typeof rid === "number" || (typeof rid === "string" && rid.length <= 200) ? rid : null;
+  return json({ jsonrpc: "2.0", id, error: { code: -32003, message, data } }, recusa.status);
 }
 
 export async function handleMcp(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {

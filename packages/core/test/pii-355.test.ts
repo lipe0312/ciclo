@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ONDE_NOME_PII, filtrarPii, filtrarPiiIa, previaPiiExame, reduzirLaudo, suspeitaPii } from "../src/pii.ts";
+import { cpuMs, melhorCpu, razaoCpu } from "./tempo.ts";
 
 const f = (s: string) => filtrarPii(s).texto;
 /** Pego = cortado pelo filtro OU, se algo sobrou, marcado como suspeito (o Worker recusa com 422). */
@@ -152,26 +153,25 @@ test("item 7: verbo depois de senhora continua não sendo nome", () => {
 
 // ---- desempenho (metas da #346; os tempos saem no console) ----
 const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
-const melhor = (fn: () => unknown, vezes = 5) => { for (let i = 0; i < 2; i++) fn(); let m = Infinity; for (let i = 0; i < vezes; i++) { const a = performance.now(); fn(); m = Math.min(m, performance.now() - a); } return m; };
 test("desempenho: regras novas dentro das metas da #346 e linear em entrada hostil", () => {
   const base = "Paciente: Maria Silva\tSexo: F\nGlicose 92 mg/dL 70 a 99\nQUINTANILHA, ZULEICA\tHemoglobina 13,5 g/dL\nSra.\nzuleica Dona Zuleica prof. Zacarias\n"
     + "Supino, máquina 3x10 com 20 kg\nSILVA , MARIA Silva,Maria a senhora zuleide ligou\nColesterol Total 180 mg/dL\n";
   const s60 = encher(base, 60_000), s256 = encher(base, 256 * 1024);
-  const filtro60 = melhor(() => filtrarPii(s60)), laudo60 = melhor(() => reduzirLaudo(s60)), laudo256 = melhor(() => reduzirLaudo(s256), 3);
-  const ia60 = melhor(() => filtrarPiiIa(s60));
+  const filtro60 = melhorCpu(() => filtrarPii(s60)), laudo60 = melhorCpu(() => reduzirLaudo(s60)), laudo256 = melhorCpu(() => reduzirLaudo(s256), 3);
+  const ia60 = melhorCpu(() => filtrarPiiIa(s60));
   console.log(`pii-355: filtrarPii 60 mil ${filtro60.toFixed(1)} ms · reduzirLaudo 60 mil ${laudo60.toFixed(1)} ms · 256 KB ${laudo256.toFixed(1)} ms · filtrarPiiIa 60 mil ${ia60.toFixed(1)} ms`);
   assert.ok(filtro60 < 200 && laudo60 < 300 && ia60 < 400, `60 mil: ${filtro60.toFixed(1)}/${laudo60.toFixed(1)}/${ia60.toFixed(1)} ms`);
   assert.ok(laudo256 < 1500, `256 KB: ${laudo256.toFixed(1)} ms`);
   for (const p of ["Sra. Ana ", "Sra Ana ", "Dona ", "Dona Zuleica ", "Sr.ª ", "Sra.\n", "SILVA , ", "Silva,", "QUINTANILHA, ", "Zuleica ", "Zuleica\t",
     "paciente zuleica ", "senhora zuleide ", "de quintanilha ", "Quintanilha", "Sra. Zuleica de quintanilha ", "[nome removido]\t"]) {
     const conta = { nome: "Maria" };
-    const ms = melhor(() => { const t = encher(p, 60_000); filtrarPii(t, { conta }); suspeitaPii(t); filtrarPiiIa(t, { conta }); }, 2);
+    const ms = melhorCpu(() => { const t = encher(p, 60_000); filtrarPii(t, { conta }); suspeitaPii(t); filtrarPiiIa(t, { conta }); }, 2);
     assert.ok(ms < 600, `"${p}": ${ms.toFixed(1)} ms`);
   }
   // sem os tetos de 12 palavras/40 letras, uma sequência hostil de tratamentos + nome não pode ficar quadrática
   for (const p of ["Sra Zuleica ", "Dr. Zuleica ", "Paciente: Zuleica ", "Zuleica Quintanilha "]) {
     let razao = Infinity;
-    for (let r = 0; r < 3 && razao >= 8; r++) razao = Math.min(razao, melhor(() => filtrarPiiIa(encher(p, 256 * 1024)), 2) / melhor(() => filtrarPiiIa(encher(p, 64 * 1024)), 2));
+    for (let r = 0; r < 3 && razao >= 8; r++) razao = Math.min(razao, razaoCpu(() => filtrarPiiIa(encher(p, 64 * 1024)), () => filtrarPiiIa(encher(p, 256 * 1024)), 3));
     assert.ok(razao < 8, `"${p}": razão ${razao.toFixed(1)} (linear ~4)`);
   }
 });
@@ -187,7 +187,7 @@ test("revisão A/B: entrada hostil de 256 KB (palavra sem espaço com Dr., vírg
   };
   for (const [k, s] of Object.entries(casos)) {
     for (const [fn, f] of [["filtrarPiiIa", () => filtrarPiiIa(s)], ["suspeitaPii", () => suspeitaPii(s)], ["laudo", () => reduzirLaudo(s)]] as const) {
-      const a = performance.now(); f(); const ms = performance.now() - a;
+      const ms = cpuMs(f);
       assert.ok(ms < 1500, `${k} ${fn}: ${ms.toFixed(0)} ms`);
     }
   }
