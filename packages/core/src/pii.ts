@@ -162,6 +162,8 @@ const RE_NUM_LONGO = /(?<![\d.,])(?:\d{4}(?: \d{4}){2,}|\d(?:\.?\d){6,})(?!\d)(?
 // ponto ("Sra.Odete") e seguido de prenome minúsculo ("Sr. joão"). #355 também Dona, prof./profa., professor(a),
 // enfermeiro(a), Mrs. (não Mr./Ms.: "Mr. Olympia"), srª/Sr.ª/Drª e, depois da abreviação com ponto, UMA quebra de linha
 // ("Sra.\nzuleica"); palavra inteira (professor, Dona) só com espaço: "Falei com o professor. Ele…" fica
+// #371 limite: "Professor Pardal" conta como nome (Pardal também é sobrenome): o texto da pessoa fica suspeito e o da IA
+// perde o "Pardal"
 const RE_SUSPEITO = new RegExp(`(?<![${L}])(?:(?:(?:d|s)r(?:a|\\.?ª)?|srta|profa?|mrs)(?:\\.[ \\t]{0,3}(?:\\r?\\n[ \\t]{0,3})?|[ \\t]{1,3})`
   + `|(?:doutora?|senhora?|paciente)(?:\\.[ \\t]{0,3}|[ \\t]{1,3})|(?:dona|professora?|enfermeir[ao])[ \\t]{1,3})`, "gi");
 /** #355 grupo do tratamento (pela grafia sem pontuação): S = Sr/Sra/Srta/senhor(a) (uma palavra minúscula com cara de
@@ -603,13 +605,25 @@ function temPrenome(d: string): boolean {
   for (const x of d.split("-")) if (PRENOMES.has(x)) return true;
   return false;
 }
+// #371 lista curta de lugar, alimento e "São/Santa/Santo": só valem para nomesSoltos, logo antes de ":"
+const LUGAR_OU_ALIMENTO: ReadonlySet<string> = new Set("clinica hospital farmacia padaria restaurante academia escola colegio igreja parque bolo torta biscoito bolacha doce pudim".split(" "));
+const SANTO: ReadonlySet<string> = new Set(["sao", "santa", "santo"]);
+/** #371 "Bolo Maria:", "São Paulo:", "Clínica Santa Maria:": [lugar ou alimento] [São/Santa/Santo] + UM prenome e ":". No
+ *  erro, sobra no máximo um prenome sozinho, que o filtro já deixa ("Maria: arroz"); sobrenome, hífen ou 2+ nomes cortam. */
+function lugarComPrenome(s: string, ini: number, fim: number): boolean {
+  if (s[fim] !== ":" || fim - ini > 60) return false;
+  const ws = dobrar(s.slice(ini, fim)).split(/[ \t\u00a0]+/), nome = ws.pop()!;
+  if (!PRENOMES.has(nome) || SOBRENOMES.has(nome)) return false;
+  if (ws.length === 2) return LUGAR_OU_ALIMENTO.has(ws[0]) && SANTO.has(ws[1]);
+  return ws.length === 1 && (LUGAR_OU_ALIMENTO.has(ws[0]) || SANTO.has(ws[0]));
+}
 /** 2+ palavras com inicial maiúscula em sequência (com de/da/do/e no meio), uma delas prenome comum → "[nome removido]".
  *  #239 tabulação e espaços também ligam as palavras ("92 mg/dL\tMaria\tSilva"; #313 sem limite de quantidade); só a
  *  quebra de linha separa. */
 function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
   const n = s.length;
   let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false, soSobrenome = true, inv = false, ult = "";
-  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; soSobrenome = true; inv = false; };
+  const fechar = () => { if (palavras >= 2 && prenome && !lugarComPrenome(s, ini, fim)) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; soSobrenome = true; inv = false; };
   const nomeEm = (i: number) => ocupado[i] === 2;
   for (let p = 0; p < n; ) {
     let g = p, esp = 0, quebra = false;
