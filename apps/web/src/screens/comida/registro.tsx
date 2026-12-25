@@ -31,6 +31,7 @@ import { escolhasDoFim } from "./dia-regras.ts";
 import { aoPararRolagemAoFim, rolarAoFim } from "./rolagem.ts";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
+import { mostrarMacros } from "./macros.tsx";
 import "./comida.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
@@ -97,7 +98,7 @@ function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string
   const meal = a.meal ?? guessMeal(a.texto, hourNow()), e = estimarTexto(a.texto);
   const kcal = a.over ? a.over.kcal : e.kcal || null, prot = a.over ? a.over.prot : e.prot || null;
   const id = `${PEND_PREFIXO}${Math.random().toString(36).slice(2)}`, conta = perfilDaConta.atual();
-  const row: FoodRow = { id, date: a.dia, text: a.texto, kcal, prot, meal, source: "local", confidence: null };
+  const row: FoodRow = { id, date: a.dia, text: a.texto, kcal, prot, meal, source: "local", confidence: null, carb: a.over ? null : e.carb, gord: a.over ? null : e.gord };
   S.food.push(row); a.aposEntrar(row);
   const corpo = { date: a.dia, text: a.texto, meal, ...(a.over ? { kcal: a.over.kcal, protein: a.over.prot } : {}) };
   agendar({
@@ -296,7 +297,7 @@ export function Conversa({ dia }: { dia: string }) {
     const itens = PORC && !f.bebida ? PORC.estimarItens(f.text, FOODBASE.itens, PESSOAIS).itens : [];
     return <CartaoRefeicao modo="registrado" id={f.id} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
       itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
-      bebida={f.bebida ? metaBebida(f) : undefined}
+      bebida={f.bebida ? metaBebida(f) : undefined} macros={!f.bebida && mostrarMacros() ? { carb: f.carb ?? null, gord: f.gord ?? null } : undefined}
       onEditarBebida={f.bebida ? () => abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => { editarBebida(f, text, medida); commit(); toast("Bebida atualizada"); },
         onApagar: () => { deleteFood(f.id); commit(); toast("Registro apagado"); } }) : undefined}
       onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); }}

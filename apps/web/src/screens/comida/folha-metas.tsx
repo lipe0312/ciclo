@@ -5,7 +5,7 @@ import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { DIET as MODOS } from "../../lib/perfil-dados.ts";
 import { SERVER } from "../../lib/api/index.ts";
-import { Metas } from "./metas.tsx";
+import { Metas, MetasMacros } from "./metas.tsx";
 import { Metricas } from "./metricas.tsx";
 import { Ajustes } from "./ajustes.tsx";
 import { StatusGravacao } from "./gravar-preferencia.tsx";
@@ -22,7 +22,7 @@ function FolhaMetas() {
     {offline && <Estado tipo="offline">Os ajustes feitos aqui ficam neste aparelho até a conexão voltar.</Estado>}
     {!DIET.loaded && cargaDiet.falhou && !offline && <Estado tipo="erro" titulo="Não deu para carregar as preferências"
       acao={{ label: "Tentar de novo", onClick: () => void loadDiet() }} />}
-    {DIET.loaded || offline ? <><Metas /><Metricas /><Ajustes /><StatusGravacao /></> : !cargaDiet.falhou && <Esqueleto linhas={4} />}
+    {DIET.loaded || offline ? <><Metas /><MetasMacros /><Metricas /><Ajustes /><StatusGravacao /></> : !cargaDiet.falhou && <Esqueleto linhas={4} />}
   </div>;
 }
 

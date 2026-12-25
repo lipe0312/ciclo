@@ -1,6 +1,6 @@
 # D-03 · Comida: conversa do dia, por refeição, métricas e imagens
 
-> Issue #382 · parte 2 (comida) · zona `design` · Status: **FECHADA na rodada 2 (dezembro de 2026). O dono decidiu os 6 pontos: 1 A, 2 A, 3 C, 4 A, 5 A, 6 A; carboidrato e gordura ficam para depois. Nada aberto.** Este PR só tem documento. O preview interativo fica fora do repositório (`myko-design-preview/d03-comida/`, arquivo único em `publicar/index.html`, publicado pelo orquestrador como artifact privado). Todos os dados, alimentos e imagens do preview são fictícios.
+> Issue #382 · parte 2 (comida) · zona `design` · Status: **FECHADA na rodada 2 (dezembro de 2026). O dono decidiu os 6 pontos: 1 A, 2 A, 3 C, 4 A, 5 A, 6 A; carboidrato e gordura ficaram para depois e entraram na #573 (decisão nova do dono, 25/12/2026, na tabela abaixo). Nada aberto.** Este PR só tem documento. O preview interativo fica fora do repositório (`myko-design-preview/d03-comida/`, arquivo único em `publicar/index.html`, publicado pelo orquestrador como artifact privado). Todos os dados, alimentos e imagens do preview são fictícios.
 
 ## Padrões aprovados (comida)
 
@@ -14,7 +14,7 @@ Lista no mesmo formato da D-02. **A comida está FECHADA**: mudança daqui em di
 | **Meta por refeição: A · Sem meta** | D-03 rodada 2 (§2.4) | A meta é do dia; a coluna mostra a parte da meta do dia |
 | **Sugestões: A · Pelo contexto** | D-03 rodada 2 (§2.5) | No máximo 3 chips: refeição da hora, o que falta ("Faltam 80 g: o que como?") e "Não X"; ontem tem as suas |
 | **Registrar: A · Regra "Pedir aprovação" + Desfazer** | D-03 rodada 2 (§2.6) | Padrão "Só nas dúvidas": o que está claro entra com Desfazer por 5 s; porção vaga vem como prévia com Registrar e Ajustar |
-| **Carboidrato e gordura: depois** | D-03 rodada 2 (§4) | Não ativar agora. Futuro, depende do core (`FoodRow` só tem kcal e proteína); o interruptor saiu da sheet |
+| **Carboidrato e gordura: aparecem, sem meta** | Decisão do dono, 25/12/2026 (#573; substitui "depois" da rodada 2) | Aparecem por padrão numa linha discreta abaixo da proteína, no cartão da refeição e no resumo do dia ("Carboidrato 42 g · Gordura 3 g"). Sem o valor = "—" (registro antigo, item sem o dado), nunca 0; dia com registro sem o dado diz "incompleto". "Mostrar no resumo do dia → Carboidrato e gordura" esconde a linha nos dois lugares. **Meta personalizada opcional** para cada um, desligada por padrão, em Metas ("Meta de carboidrato", "Meta de gordura"); a proteína continua a única meta padrão. **As calorias não mudam**: o kcal de item, refeição e dia segue vindo da fonte (TACO, rótulo, base pessoal, valor informado), nunca de 4·P + 4·C + 9·G, e a meta de kcal adaptativa fica igual |
 
 ### A proporção da proteína (fórmula)
 
@@ -124,7 +124,8 @@ Cresce do botão de sliders. Em ordem:
 
 1. Linha de contexto: dieta flexível e modo de registro, com o caminho para Perfil → Comida e registro.
 2. **Metas**: proteína em g/kg (stepper, mostra g/dia e peso), calorias com faixa adaptativa (stepper de 50, "Por que mudou?" com o histórico), ritmo de ganho (lento, moderado, rápido, com o alerta de cintura), água (stepper).
-3. **Mostrar no resumo**: proteína (sempre), calorias, por refeição, água. Carboidrato e gordura **não entram agora** (decisão do dono): futuro, depende do core (hoje `FoodRow` só tem kcal e proteína).
+3. **Mostrar no resumo**: proteína (sempre), calorias, por refeição, água, carboidrato e gordura (#573: ligado por padrão; desligar esconde a linha no resumo e no cartão).
+   **Carboidrato e gordura** (#573, entre Metas e Mostrar no resumo): uma meta personalizada para cada um, desligada por padrão; ligada, abre o campo − valor + em g por dia (carboidrato 20 a 1.000 g, começa em 200; gordura 10 a 400 g, começa em 60). Com meta, o resumo diz "de 250 g" ao lado do valor; sem meta, só o valor.
 4. **O que entra na média**: refeições completadas pela média (chips por refeição) e dia sem registro (fora da média ou conta 0).
 5. **Pedir aprovação** do que foi dito no Chat: Sempre, Só nas dúvidas, Nunca.
 
@@ -173,7 +174,7 @@ Levantamento de `apps/web/src/screens/comida` e de onde a comida aparece fora de
 | Core comida-correcao #87 (corrigir qualquer dia, vários dias numa frase) | A conversa aceita a mesma frase; ontem tem sugestões próprias | coberta |
 | Perfil → Comida e registro (modo, dia típico por voz, restrições, suplementos) | Inalterado; a sheet aponta para lá | readaptada |
 | Diário: check-in "comida ontem", checkout de bebidas, recap das refeições faltando | Inalterado; o recap abre a conversa de ontem | readaptada |
-| Carboidrato e gordura no resumo | Não entra agora (decisão do dono) | futuro (precisa de core) |
+| Carboidrato e gordura no resumo e no cartão | Linha discreta abaixo da proteína, "—" sem o dado; meta personalizada opcional em Metas (#573) | coberta (`food_log.carb`/`fat`, core `comida-macros.ts`) |
 | Foto do prato | Atalho "em breve" no "+" | novo (depende de #385) |
 
 ## 6. Medidas
@@ -210,5 +211,5 @@ Rodada 2: 390 (Reishi escuro, Enoki claro ontem, Lume pelo `publicar/index.html`
 2. Resumo com por refeição e faixa compacta.
 3. Sheet Metas e métricas (junta Metas, Métricas e Ajustes de hoje).
 4. Anel da proporção da proteína no cartão (`propProt` em `packages/core` com teste; front desenha o anel e o rótulo).
-5. Carboidrato e gordura: futuro, só quando o core (`FoodRow`) tiver os campos; não entra nesta leva.
+5. Carboidrato e gordura: entrou na #573 (migration `0573_573_carb_gordura.sql`, core `comida-macros.ts`, MCP 1.10.0).
 6. Cartão de comida na tela Hoje e no Chat com o mesmo componente.

@@ -2,6 +2,9 @@ import { useRef } from "preact/hooks";
 import { PACES, PACE_NM } from "@ciclo/core";
 import type { NomeCampo, Pace } from "@ciclo/core";
 import { proteinaDaMeta } from "@ciclo/core/comida-medias";
+import { META_CARB, META_GORD } from "@ciclo/core";
+import { Liga } from "../../lib/ui/liga.tsx";
+import { metasDaPessoa } from "./macros.tsx";
 import type { ComponentChildren } from "preact";
 import { S, calc, commit } from "../../lib/store/index.ts";
 import { DIET, profileChanged } from "../../lib/store/regras.ts";
@@ -41,6 +44,33 @@ function HistoricoCalorias() {
       {motivo} Registre refeições e anote o peso 2 a 3 vezes por semana no check-in.
     </Estado>}
   </details>;
+}
+
+/** #573 Meta personalizada de carboidrato e gordura: opcional, desligada por padrão (a proteína segue a única meta padrão). 0 = desligada. */
+export function MetasMacros() {
+  const m = metasDaPessoa();
+  const mudar = (campo: "carbMeta" | "gordMeta", valor: number) => {
+    const diet = S.profile.diet as typeof S.profile.diet & { carbMeta?: number; gordMeta?: number };
+    if ((diet[campo] ?? 0) === valor) return;
+    diet[campo] = valor;
+    profileChanged();
+    commit();
+  };
+  const linhas = [
+    { campo: "carbMeta", nome: "Carboidrato", tipo: "comidaCarb", v: m.carb, lim: META_CARB },
+    { campo: "gordMeta", nome: "Gordura", tipo: "comidaGord", v: m.gord, lim: META_GORD },
+  ] as const;
+  return <section class="cm-meta-secao" aria-labelledby="cm-metas-mac-titulo">
+    <h3 id="cm-metas-mac-titulo">Carboidrato e gordura</h3>
+    <p class="small sub">Aparecem para você ver, sem meta. Se quiser, ligue uma meta sua para cada um. As calorias não mudam.</p>
+    {linhas.map((l) => <div key={l.campo}>
+      <div class="cm-meta-linha">
+        <div><p>Meta de {l.nome.toLowerCase()}</p><p class="small sub">{l.v == null ? "Desligada" : `${fmt(l.v)} g por dia`}</p></div>
+        <Liga ligado={l.v != null} rotulo={`Meta de ${l.nome.toLowerCase()}`} onMuda={(novo, el) => { mudar(l.campo, novo ? l.lim.inicio : 0); pulsa(el); }} />
+      </div>
+      {l.v != null && <Passo rotulo={l.nome} detalhe="Gramas por dia" tipo={l.tipo} valor={l.v} muda={(v) => mudar(l.campo, v)} />}
+    </div>)}
+  </section>;
 }
 
 export function Metas() {

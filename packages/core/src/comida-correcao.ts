@@ -8,20 +8,22 @@ import type { Meal } from "./comida.ts";
 import { ALIMENTO_BY_KEY } from "./alimentos.ts";
 import { HORA_REFEICAO, normTexto } from "./comida-conversa.ts";
 import type { Confianca, InterpretacaoComida, ItemPrevia, RefeicaoPrevia } from "./comida-conversa.ts";
+import { comDado, macrosDosItens } from "./comida-macros.ts";
 
 /** De onde veio o valor do item: o parser do app, a estimativa do Chat ou o rótulo da embalagem. */
 export const FONTES_ITEM = ["estimativa", "rotulo"] as const;
 export type FonteItem = (typeof FONTES_ITEM)[number];
 export const FONTE_ITEM_NM: Record<FonteItem | "parser", string> = { estimativa: "estimativa do Chat", rotulo: "rótulo", parser: "base do app" };
 /** Tetos de forma (não é o teto de sanidade da #80): o que passa disso é erro de digitação ou ataque. */
-export const LIMITE_ITEM = { nome: 80, quantidade: 40, kcal: 5000, prot: 400, g: 5000, itens: 30 } as const;
+export const LIMITE_ITEM = { nome: 80, quantidade: 40, kcal: 5000, prot: 400, carb: 1000, fat: 500, g: 5000, itens: 30 } as const;
 /** Lançar ou corrigir comida: de até 30 dias atrás até hoje (#81). */
 export const DIAS_PARA_TRAS = 30;
 
-/** Item que a IA manda (nome, quantidade, kcal, proteína e fonte). `refeicao`/`data` só no registrar. */
-export interface ItemInformado { nome: string; quantidade?: string | null; g?: number | null; kcal: number; proteina: number; fonte: FonteItem; refeicao?: Meal | null; data?: string | null }
-/** Item como fica em `food_log.items` (o par texto original → itens finais que a #80 lê para aprender). */
-export interface ItemGravado { nome: string; qtd: string | null; g: number | null; kcal: number; prot: number; fonte: FonteItem | "parser"; key?: string | null }
+/** Item que a IA manda (nome, quantidade, kcal, proteína e fonte). `refeicao`/`data` só no registrar. #573 carb/fat (g) opcionais:
+ *  só leitura a mais, nunca recalculam o kcal informado. */
+export interface ItemInformado { nome: string; quantidade?: string | null; g?: number | null; kcal: number; proteina: number; carb?: number | null; fat?: number | null; fonte: FonteItem; refeicao?: Meal | null; data?: string | null }
+/** Item como fica em `food_log.items` (o par texto original → itens finais que a #80 lê para aprender). #573 carb/gord só quando há o dado. */
+export interface ItemGravado { nome: string; qtd: string | null; g: number | null; kcal: number; prot: number; carb?: number | null; gord?: number | null; fonte: FonteItem | "parser"; key?: string | null }
 /** Item da prévia com a origem do valor (o parser não preenche: é "parser"). */
 export type ItemPreviaInformado = ItemPrevia & { fonte?: FonteItem; quantidade?: string | null };
 
@@ -41,17 +43,21 @@ export function validarItem(x: ItemInformado): { ok: true; item: ItemInformado }
   if (!n(x.kcal, LIMITE_ITEM.kcal)) return { ok: false, erro: `kcal de "${nome}": de 0 a ${LIMITE_ITEM.kcal}` };
   if (!n(x.proteina, LIMITE_ITEM.prot)) return { ok: false, erro: `proteína de "${nome}": de 0 a ${LIMITE_ITEM.prot} g` };
   if (x.g != null && !n(x.g, LIMITE_ITEM.g)) return { ok: false, erro: `g de "${nome}": de 0 a ${LIMITE_ITEM.g}` };
+  if (x.carb != null && !n(x.carb, LIMITE_ITEM.carb)) return { ok: false, erro: `carb de "${nome}": de 0 a ${LIMITE_ITEM.carb} g` };
+  if (x.fat != null && !n(x.fat, LIMITE_ITEM.fat)) return { ok: false, erro: `fat de "${nome}": de 0 a ${LIMITE_ITEM.fat} g` };
   if (!(FONTES_ITEM as readonly string[]).includes(x.fonte)) return { ok: false, erro: `fonte de "${nome}": ${FONTES_ITEM.join(" ou ")}` };
   const quantidade = limpa(x.quantidade, LIMITE_ITEM.quantidade) || null;
-  return { ok: true, item: { ...x, nome, quantidade, g: x.g == null ? null : Math.round(x.g), kcal: Math.round(x.kcal), proteina: r1(x.proteina) } };
+  return { ok: true, item: { ...x, nome, quantidade, g: x.g == null ? null : Math.round(x.g), kcal: Math.round(x.kcal), proteina: r1(x.proteina), ...(x.carb != null ? { carb: r1(x.carb) } : {}), ...(x.fat != null ? { fat: r1(x.fat) } : {}) } };
 }
 
 /** Rótulo curto de um item: "Pão francês (2 un)". */
 export const rotuloItem = (i: Pick<ItemGravado, "nome" | "qtd">) => (i.qtd ? `${i.nome} (${i.qtd})` : i.nome);
 
-export const itemGravadoDeInformado = (x: ItemInformado): ItemGravado => ({ nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null), g: x.g ?? null, kcal: x.kcal, prot: x.proteina, fonte: x.fonte });
+/** #573 carb/gord só entram no JSON quando há o dado (o formato antigo não muda). */
+const comMacros = (carb: number | null | undefined, gord: number | null | undefined) => ({ ...(carb != null ? { carb } : {}), ...(gord != null ? { gord } : {}) });
+export const itemGravadoDeInformado = (x: ItemInformado): ItemGravado => ({ nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null), g: x.g ?? null, kcal: x.kcal, prot: x.proteina, ...comMacros(x.carb, x.fat), fonte: x.fonte });
 export const itemGravadoDePrevia = (x: ItemPreviaInformado): ItemGravado => ({
-  nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null), g: x.g, kcal: x.kcal, prot: x.prot, fonte: x.fonte ?? "parser", key: x.key,
+  nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null), g: x.g, kcal: x.kcal, prot: x.prot, ...comMacros(x.carb, x.gord), fonte: x.fonte ?? "parser", key: x.key,
 });
 
 /** Lê `food_log.items` (formato novo ou o antigo `{key,g,kcal,prot}` do #81). JSON inválido ou fora de forma → null. */
@@ -67,7 +73,8 @@ export function lerItensGravados(json: string | null | undefined): ItemGravado[]
     const g = typeof x.g === "number" && Number.isFinite(x.g) ? x.g : null;
     const nome = limpa(x.nome, LIMITE_ITEM.nome) || (key && ALIMENTO_BY_KEY[key]?.nome) || key || "item";
     const fonte = (FONTES_ITEM as readonly string[]).includes(x.fonte as string) ? (x.fonte as FonteItem) : "parser";
-    return [{ nome, qtd: limpa(x.qtd, LIMITE_ITEM.quantidade) || (g ? `${Math.round(g)} g` : null), g, kcal: Number(x.kcal) || 0, prot: Number(x.prot) || 0, fonte, key }];
+    const mac = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+    return [{ nome, qtd: limpa(x.qtd, LIMITE_ITEM.quantidade) || (g ? `${Math.round(g)} g` : null), g, kcal: Number(x.kcal) || 0, prot: Number(x.prot) || 0, ...comMacros(mac(x.carb), mac(x.gord)), fonte, key }];
   });
 }
 
@@ -93,7 +100,7 @@ export function aplicarItensInformados(i: InterpretacaoComida, extras: readonly 
     if (!r) { r = { refeicao: alvo, hora: HORA_REFEICAO[alvo], texto: x.nome, itens: [], kcal: 0, prot: 0, confianca: "media" }; refeicoes.push(r); }
     const novo: ItemPreviaInformado = {
       nome: x.nome, texto: rotuloItem({ nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null) }), key: null, g: x.g ?? null, faixa: null, // #498 o rótulo do gravado
-      kcal: x.kcal, prot: x.proteina, confianca: "media", fonte: x.fonte, quantidade: x.quantidade ?? null,
+      kcal: x.kcal, prot: x.proteina, ...comMacros(x.carb, x.fat), confianca: "media", fonte: x.fonte, quantidade: x.quantidade ?? null,
     };
     const k = r.itens.findIndex((y) => normTexto(y.nome) === normTexto(x.nome) || normTexto(y.texto) === normTexto(x.nome));
     if (k >= 0) r.itens[k] = { ...novo, key: r.itens[k].key }; else r.itens.push(novo);
@@ -103,13 +110,14 @@ export function aplicarItensInformados(i: InterpretacaoComida, extras: readonly 
   }
   for (const r of refeicoes) {
     const t = somarItens(r.itens);
-    r.kcal = t.kcal; r.prot = t.prot;
+    r.kcal = t.kcal; r.prot = t.prot; // #573 kcal = soma dos kcal dos itens, como sempre; carb/gord ao lado
+    Object.assign(r, macrosDosItens(r.itens));
     r.confianca = r.itens.length ? r.itens.reduce((c, y) => pior(c, y.confianca), "alta" as Confianca) : "baixa";
   }
   refeicoes.sort((a, b) => MEALS.indexOf(a.refeicao) - MEALS.indexOf(b.refeicao));
   const conf = refeicoes.reduce((c, r) => pior(c, r.confianca), "alta" as Confianca);
   return {
-    ...i, refeicoes, total: somarItens(refeicoes.map((r) => ({ kcal: r.kcal, prot: r.prot }))),
+    ...i, refeicoes, total: { ...somarItens(refeicoes.map((r) => ({ kcal: r.kcal, prot: r.prot }))), ...comDado(macrosDosItens(refeicoes)) },
     suposicoes: [...new Set(suposicoes)].slice(0, 10), duvidas, confianca: duvidas.length ? pior(conf, "media") : conf,
   };
 }
@@ -153,9 +161,9 @@ export function diffItens(antes: readonly ItemGravado[], depois: readonly ItemGr
   return out.concat(livres.map((k) => ({ tipo: "saiu" as const, antes: rotuloItem(antes[k]) })));
 }
 
-export interface RegistroAtual { id: string; texto: string; itens: ItemGravado[] | null; kcal: number | null; prot: number | null; manual: boolean }
+export interface RegistroAtual { id: string; texto: string; itens: ItemGravado[] | null; kcal: number | null; prot: number | null; carb?: number | null; gord?: number | null; manual: boolean }
 export interface EdicaoPedida { descricao?: string | null; itens: readonly ItemInformado[] }
-export interface LadoEdicao { descricao: string; itens: ItemGravado[]; kcal: number | null; prot: number | null }
+export interface LadoEdicao { descricao: string; itens: ItemGravado[]; kcal: number | null; prot: number | null; carb?: number | null; gord?: number | null }
 /** Planeja a edição inteira de um registro (data e refeição ficam). Total = soma dos itens; descrição vaga é recusada;
  *  editado à mão pela pessoa só com `forcar` (pedido explícito dela). Sem descrição, ela sai dos itens. */
 export function planejarEdicao(reg: RegistroAtual, e: EdicaoPedida, forcar = false):
@@ -174,8 +182,8 @@ export function planejarEdicao(reg: RegistroAtual, e: EdicaoPedida, forcar = fal
   const antesItens = reg.itens ?? [];
   return {
     ok: true,
-    antes: { descricao: reg.texto, itens: antesItens, kcal: reg.kcal, prot: reg.prot },
-    depois: { descricao, itens, kcal: t.kcal, prot: t.prot },
+    antes: { descricao: reg.texto, itens: antesItens, kcal: reg.kcal, prot: reg.prot, ...comDado(reg) },
+    depois: { descricao, itens, kcal: t.kcal, prot: t.prot, ...comDado(macrosDosItens(itens)) },
     itens: diffItens(antesItens, itens),
   };
 }

@@ -94,6 +94,7 @@ export * from "./molas.ts";
 export * from "./dicas.ts";
 export * from "./botao-motion.ts"; // #517 segurar para confirmar e botão que vira progresso (só fração real)
 export * from "./comida-proporcao.ts";
+export * from "./comida-macros.ts"; // #573 carboidrato e gordura: só leitura a mais e meta personalizada opcional (kcal não muda)
 export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comida: claro entra com Desfazer, vago vira prévia, "não comi", sugestões
 export * from "./faixa-aneis.ts";
 export * from "./treino-folhas.ts";

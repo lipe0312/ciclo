@@ -10,7 +10,7 @@ import type { Env } from "./env.ts";
 import { HttpError, date, id } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
-import { COLS, ITEM_BASE, aprovacaoDe, br, linhas, somar } from "./mcp-comida.ts";
+import { COLS, ITEM_BASE, aprovacaoDe, br, linhas, mcpMacros, somar } from "./mcp-comida.ts";
 import type { Row } from "./mcp-comida.ts";
 import { AVISO_DADO, S, addDays, dado, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
@@ -35,7 +35,7 @@ async function calcular(env: Env, uid: string, p: PayloadEditar) {
   return p.edicoes.map((e) => {
     const r = rows.find((x) => x.id === e.id);
     if (!r) return { e, r: null, plano: null };
-    const plano = planejarEdicao({ id: r.id, texto: r.raw_text, itens: lerItensGravados(r.items), kcal: r.kcal, prot: r.protein, manual: !!r.manual }, e, p.forcar);
+    const plano = planejarEdicao({ id: r.id, texto: r.raw_text, itens: lerItensGravados(r.items), kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, manual: !!r.manual }, e, p.forcar);
     return { e, r, plano };
   });
 }
@@ -45,7 +45,7 @@ const ok = (c: Calc): c is CalcOk => !!c.r && !!c.plano?.ok;
 
 /** Foto do registro antes da correção: o desfazer volta a ela (ro = já tinha texto original guardado). */
 const foto = (r: Row) => JSON.stringify({
-  raw_text: r.raw_text, items: r.items, kcal: r.kcal, protein: r.protein, source: r.source, via: r.via, confidence: r.confidence,
+  raw_text: r.raw_text, items: r.items, kcal: r.kcal, protein: r.protein, carb: r.carb, fat: r.fat, source: r.source, via: r.via, confidence: r.confidence,
   manual: r.manual, lote: r.lote, corrigido_at: r.corrigido_at, ro: r.raw_original != null ? 1 : 0,
 });
 
@@ -55,11 +55,12 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   const lote = `lt_${id().replace(/-/g, "").slice(0, 24)}`, now = Date.now();
   // #264 "não substituída" no próprio UPDATE: o real gravado entre o SELECT e o lote não reativa a estimativa
   // #339 e a trava: o PUT do app no meio não é sobrescrito, e a foto `antes` é sempre a da linha que o UPDATE trocou
-  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(9)}`; // constantes do código, não do usuário
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(11)}`; // constantes do código, não do usuário
   // um lote do D1: todos ou nenhum. Data e refeição ficam; raw_original guarda o texto da primeira vez (par para a #80)
   const res = tentados.length ? await env.DB.batch([...tentados.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
-      kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now, ...lidos(c.r))),
+      kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9, carb = ?10, fat = ?11 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
+    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now,
+      c.plano.depois.carb ?? null, c.plano.depois.gord ?? null, ...lidos(c.r))), // #573 carb/gordura dos itens (só leitura a mais; o kcal é a soma de sempre)
     // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
     ...[...new Set(tentados.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
   const oks = tentados.filter((_, i) => alterou(res[i])), perdeu = tentados.filter((_, i) => !alterou(res[i]));
@@ -113,8 +114,8 @@ async function editar(a: Args, env: Env, uid: string) {
       mudancas: calc.map((c) => ok(c)
         ? {
           id: c.r.id, data: c.r.date, refeicao: c.r.meal ? MEAL_NM[c.r.meal] : null,
-          antes: { ...dado(c.plano.antes.descricao), kcal: c.plano.antes.kcal, proteina: c.plano.antes.prot },
-          depois: { ...dado(c.plano.depois.descricao), kcal: c.plano.depois.kcal, proteina: c.plano.depois.prot },
+          antes: { ...dado(c.plano.antes.descricao), kcal: c.plano.antes.kcal, proteina: c.plano.antes.prot, ...mcpMacros(c.plano.antes) },
+          depois: { ...dado(c.plano.depois.descricao), kcal: c.plano.depois.kcal, proteina: c.plano.depois.prot, ...mcpMacros(c.plano.depois) },
           itens: c.plano.itens.filter((d) => d.tipo !== "igual").map((d) => ({ mudanca: linhaItem(d), mudou: d.mudou })),
           itensIguais: c.plano.itens.filter((d) => d.tipo === "igual").length || undefined,
         }

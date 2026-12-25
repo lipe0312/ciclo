@@ -6,6 +6,7 @@ import { MEALS, MEAL_NM, guessMeal } from "./comida.ts";
 import type { Meal } from "./comida.ts";
 import { reconhecerAlimentos, ALIMENTO_BY_KEY } from "./alimentos.ts";
 import type { Alimento } from "./alimentos.ts";
+import { macrosDosItens } from "./comida-macros.ts";
 
 export const COMIDA_APROVACAO = ["sempre", "so_duvidas", "nunca"] as const;
 export type ComidaAprovacao = (typeof COMIDA_APROVACAO)[number];
@@ -19,11 +20,12 @@ export const MAX_DUVIDAS = 2;
 export const HORA_REFEICAO: Record<Meal, string> = { cafe: "08:00", almoco: "12:30", lanche: "16:00", jantar: "20:00", ceia: "22:30" };
 
 export type Confianca = "alta" | "media" | "baixa";
-export interface ItemPrevia { nome: string; texto: string; key: string | null; g: number | null; faixa: [number, number] | null; kcal: number; prot: number; confianca: Confianca }
-export interface RefeicaoPrevia { refeicao: Meal; hora: string; texto: string; itens: ItemPrevia[]; kcal: number; prot: number; confianca: Confianca }
+/** #573 carb/gord (g): só leitura a mais, opcionais (null/ausente = sem o dado); o kcal nunca é recalculado a partir deles. */
+export interface ItemPrevia { nome: string; texto: string; key: string | null; g: number | null; faixa: [number, number] | null; kcal: number; prot: number; carb?: number | null; gord?: number | null; confianca: Confianca }
+export interface RefeicaoPrevia { refeicao: Meal; hora: string; texto: string; itens: ItemPrevia[]; kcal: number; prot: number; carb?: number | null; gord?: number | null; confianca: Confianca }
 export interface InterpretacaoComida {
   data: string; /** "ontem", "anteontem" ou null (a data explícita sempre vem em `data`) */ dataRelativa: string | null;
-  refeicoes: RefeicaoPrevia[]; total: { kcal: number; prot: number }; suposicoes: string[]; duvidas: string[]; confianca: Confianca;
+  refeicoes: RefeicaoPrevia[]; total: { kcal: number; prot: number; carb?: number | null; gord?: number | null }; suposicoes: string[]; duvidas: string[]; confianca: Confianca;
 }
 export interface InterpretarEntrada { texto: string; hoje: string; hora: number; refeicao?: Meal | null; data?: string | null; base?: readonly Alimento[] }
 /** A troca da #80 acontece aqui: qualquer interpretador que devolva a mesma forma serve. */
@@ -115,7 +117,7 @@ export const interpretarComida: Interpretador = (e) => {
       if (!rec.length) {
         if (ZERO.test(limpa)) {
           const nome = /agua/.test(limpa) ? "Água" : /cha/.test(limpa) ? "Chá" : "Café";
-          itens.push({ nome, texto: nome.toLowerCase(), key: null, g: null, faixa: null, kcal: 0, prot: 0, confianca: "media" });
+          itens.push({ nome, texto: nome.toLowerCase(), key: null, g: null, faixa: null, kcal: 0, prot: 0, carb: 0, gord: 0, confianca: "media" });
           if (!zeroDito) { suposicoes.push("café, chá e água sem açúcar ≈ 0 kcal"); zeroDito = true; }
           continue;
         }
@@ -135,12 +137,13 @@ export const interpretarComida: Interpretador = (e) => {
         if (p.key && COM_PREPARO.has(p.key) && !PREPARO.test(parte) && p.kcal * fator > 150) {
           candidatas.push({ texto: `O ${curto} era grelhado ou frito?`, peso: p.kcal * fator * 0.5, senao: `considerei o ${curto} grelhado` });
         }
-        itens.push({ nome: p.nome, texto: p.texto, key: p.key, g: g && Math.round(g), faixa: g ? [Math.round(g * (1 - larg)), Math.round(g * (1 + larg * 1.5))] : null, kcal: Math.round(p.kcal * fator), prot: r1(p.prot * fator), confianca: c });
+        itens.push({ nome: p.nome, texto: p.texto, key: p.key, g: g && Math.round(g), faixa: g ? [Math.round(g * (1 - larg)), Math.round(g * (1 + larg * 1.5))] : null, kcal: Math.round(p.kcal * fator), prot: r1(p.prot * fator),
+          carb: p.fonte === "estimativa" ? null : r1(p.carb * fator), gord: p.fonte === "estimativa" ? null : r1(p.gord * fator), confianca: c });
         conf = pior(conf, c);
       }
     }
     if (!itens.length) conf = "baixa";
-    return { refeicao, hora: HORA_REFEICAO[refeicao], texto, itens, kcal: Math.round(itens.reduce((s, i) => s + i.kcal, 0)), prot: r1(itens.reduce((s, i) => s + i.prot, 0)), confianca: conf };
+    return { refeicao, hora: HORA_REFEICAO[refeicao], texto, itens, kcal: Math.round(itens.reduce((s, i) => s + i.kcal, 0)), prot: r1(itens.reduce((s, i) => s + i.prot, 0)), ...macrosDosItens(itens), confianca: conf };
   });
   candidatas.sort((a, b) => b.peso - a.peso);
   const duvidas = candidatas.slice(0, MAX_DUVIDAS).map((d) => d.texto);
@@ -148,7 +151,7 @@ export const interpretarComida: Interpretador = (e) => {
   const confianca = refeicoes.reduce((c, r) => pior(c, r.confianca), "alta" as Confianca);
   return {
     data, dataRelativa: relativa, refeicoes,
-    total: { kcal: refeicoes.reduce((s, r) => s + r.kcal, 0), prot: r1(refeicoes.reduce((s, r) => s + r.prot, 0)) },
+    total: { kcal: refeicoes.reduce((s, r) => s + r.kcal, 0), prot: r1(refeicoes.reduce((s, r) => s + r.prot, 0)), ...macrosDosItens(refeicoes) },
     suposicoes: [...new Set(suposicoes)].slice(0, 8), duvidas, confianca: duvidas.length ? pior(confianca, "media") : confianca,
   };
 };
@@ -201,11 +204,12 @@ export function estadoPrevia(p: { expiresAt: number; usedAt: number | null } | n
 // ---------- correção ----------
 export interface Mudanca { fator?: number; kcal?: number; proteina?: number }
 /** Correção numérica de um registro ("foi metade daquilo" = fator 0,5). Editado à mão: recusa, salvo pedido explícito (forcar). */
-export function corrigirValores(reg: { kcal: number | null; prot: number | null; manual: boolean }, m: Mudanca, forcar = false):
-  { ok: true; kcal: number; prot: number } | { ok: false; motivo: "manual" | "sem_mudanca" } {
+/** #573 o fator vale também para carb/gordura (sem o dado continua sem); kcal/proteína diretos não mexem neles. */
+export function corrigirValores(reg: { kcal: number | null; prot: number | null; carb?: number | null; gord?: number | null; manual: boolean }, m: Mudanca, forcar = false):
+  { ok: true; kcal: number; prot: number; carb: number | null; gord: number | null } | { ok: false; motivo: "manual" | "sem_mudanca" } {
   if (reg.manual && !forcar) return { ok: false, motivo: "manual" };
-  const k0 = reg.kcal ?? 0, p0 = reg.prot ?? 0;
-  if (m.fator != null) return { ok: true, kcal: Math.round(k0 * m.fator), prot: r1(p0 * m.fator) };
+  const k0 = reg.kcal ?? 0, p0 = reg.prot ?? 0, c0 = reg.carb ?? null, g0 = reg.gord ?? null;
+  if (m.fator != null) { const f = m.fator; return { ok: true, kcal: Math.round(k0 * f), prot: r1(p0 * f), carb: c0 == null ? null : r1(c0 * f), gord: g0 == null ? null : r1(g0 * f) }; }
   if (m.kcal == null && m.proteina == null) return { ok: false, motivo: "sem_mudanca" };
-  return { ok: true, kcal: Math.round(m.kcal ?? k0), prot: r1(m.proteina ?? p0) };
+  return { ok: true, kcal: Math.round(m.kcal ?? k0), prot: r1(m.proteina ?? p0), carb: c0, gord: g0 };
 }

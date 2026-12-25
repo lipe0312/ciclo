@@ -734,7 +734,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number], DecisaoExport>
   pain: { sql: "SELECT id, region, intensity, kind, context, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at" },
   inbox: { sql: "SELECT id, created_at, text, action, tier, status, response, change, answered_at, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at" },
   plan_edit: { sql: "SELECT id, date, edit, issues, review, review_note, created_at FROM plan_edit WHERE user_id = ?1 ORDER BY created_at" },
-  food_log: { sql: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario FROM food_log WHERE user_id = ?1 ORDER BY created_at" },
+  food_log: { sql: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario, carb, fat FROM food_log WHERE user_id = ?1 ORDER BY created_at" },
   measurement: { sql: "SELECT date, arm_cm, waist_cm, shoulder_cm, updated_at FROM measurement WHERE user_id = ?1 ORDER BY date" },
   media: { sql: "SELECT id, kind, mime, bytes, equipment_id, exercise_id, gym_id, note, setup, created_at, deleted_at FROM media WHERE user_id = ?1 ORDER BY created_at", fora: { r2_key: "caminho interno do arquivo no armazenamento (leva o identificador da conta)" } },
   gym_weekday: { sql: "SELECT gym_id, weekday FROM gym_weekday WHERE user_id = ?1 ORDER BY weekday" },

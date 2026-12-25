@@ -7,7 +7,7 @@ import { EXERCISES, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando
 const comLegpress = EXERCISES.find((e) => e.eq.includes("legpress"))!;
 const soHalter = EXERCISES.find((e) => e.eq.length === 1 && e.eq[0] === "halteres")!;
 
-test("contrato 1.8.0 (#498 o aprovado na prévia é o gravado: valores informados, divergencia, gravado no confirmar)", () => assert.equal(MCP_CONTRATO, "1.8.0"));
+test("contrato 1.10.0 (#573 carb/fat opcionais em registrar, editar e dia; o kcal não muda)", () => assert.equal(MCP_CONTRATO, "1.10.0"));
 
 test("resumoTreinoAtual: null sem cadastro, [] 'estou começando', divisões compactas e quem preencheu", () => {
   assert.deepEqual(resumoTreinoAtual(null), { treinoAtual: null });

@@ -14,7 +14,8 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 export const DIA_VAZIO = ["fora", "zero"] as const;
 export type DiaVazio = (typeof DIA_VAZIO)[number];
 export const DIA_VAZIO_NM: Record<DiaVazio, string> = { fora: "Fica fora da média", zero: "Conta como 0" };
-const RESUMO_PADRAO = { kcal: true, porRef: true, agua: false };
+/** #573 macros = carboidrato e gordura: aparecem por padrão (só leitura; a meta padrão é só a proteína). */
+const RESUMO_PADRAO = { kcal: true, porRef: true, agua: false, macros: true };
 export type MostrarResumo = Record<keyof typeof RESUMO_PADRAO, boolean>;
 export interface RegrasMedias { completar: Record<Meal, boolean>; diaVazio: DiaVazio; mostrar?: Partial<MostrarResumo>; /** #576 janela de jejum (opcional; ausente = desligado) */ jejum?: Jejum }
 export type AjusteMetricas = { completar?: Partial<Record<Meal, boolean>>; diaVazio?: DiaVazio; mostrar?: Partial<MostrarResumo>; jejum?: Partial<Jejum> };
@@ -119,7 +120,7 @@ export function lerRegrasMedias(v: unknown, base: RegrasMedias = REGRAS_MEDIAS_P
   if (o.mostrar !== undefined) {
     if (!o.mostrar || typeof o.mostrar !== "object" || Array.isArray(o.mostrar)) return { ok: false, erro: "mostrar: use os interruptores do resumo" };
     for (const [k, x] of Object.entries(o.mostrar)) {
-      if (!campoResumo(k) || typeof x !== "boolean") return { ok: false, erro: "mostrar: use os interruptores de calorias, refeições e água" };
+      if (!campoResumo(k) || typeof x !== "boolean") return { ok: false, erro: "mostrar: use os interruptores de calorias, refeições, água e carboidrato e gordura" };
       mostrar[k] = x;
     }
   }
