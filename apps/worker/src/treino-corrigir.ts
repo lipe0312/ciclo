@@ -3,7 +3,7 @@
 import { MUSCLE_IDS, fmtSerie, mondayOf, planejarCorrecao, presencaAposDescartar, weekDates } from "@ciclo/core";
 import type { MuscleId, PedidoCorrecao, SerieDia, Sets } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { HttpError, date, str } from "./http.ts";
+import { HttpError, date, id, str } from "./http.ts";
 import { parse, summarizeSession } from "./db.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { sha256Hex } from "./auth.ts";
@@ -48,14 +48,20 @@ export async function cancelarSessao(env: Env, uid: string, sid: string) {
 export async function removerExercicio(env: Env, uid: string, sid: string, ex: string) {
   const s = await env.DB.prepare("SELECT plan FROM session WHERE user_id = ?1 AND id = ?2").bind(uid, sid).first<{ plan: string }>();
   if (!s) return { ok: true, removed: 0 };
-  const plan = parse<{ items?: { exerciseId?: unknown }[] }>(s.plan, {});
+  const plan = parse<{ items?: { exerciseId?: unknown }[]; versao?: unknown }>(s.plan, {});
   const items = Array.isArray(plan.items) ? plan.items.filter((i) => i?.exerciseId !== ex) : undefined;
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM set_log WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(uid, sid, ex).first<{ n: number }>();
-  await env.DB.batch([ // tudo ou nada: séries, "não fiz" e o item do plano
-    env.DB.prepare("DELETE FROM set_log WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(uid, sid, ex),
-    env.DB.prepare("DELETE FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(uid, sid, ex),
-    ...(items ? [env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2").bind(uid, sid, JSON.stringify({ ...plan, items }))] : []),
+  // #638 o plano só muda sobre a versão lida (a mesma regra do PUT /plan), com versão nova para o aparelho ver a mudança. Perdeu a
+  // corrida (outro aparelho gravou o plano no meio): séries e "não fiz" ficam também (só apagam com a versão nova gravada) e é 409.
+  const lida = typeof plan.versao === "string" ? plan.versao : null, nova = id();
+  const comVersaoNova = "AND EXISTS (SELECT 1 FROM session WHERE user_id = ?1 AND id = ?2 AND json_extract(plan, '$.versao') = ?4)";
+  const r = await env.DB.batch([ // tudo ou nada: o item do plano, séries e "não fiz"
+    ...(items ? [env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND json_extract(plan, '$.versao') IS ?4")
+      .bind(uid, sid, JSON.stringify({ ...plan, items, versao: nova }), lida)] : []),
+    env.DB.prepare(`DELETE FROM set_log WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3 ${items ? comVersaoNova : ""}`).bind(uid, sid, ex, ...(items ? [nova] : [])),
+    env.DB.prepare(`DELETE FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3 ${items ? comVersaoNova : ""}`).bind(uid, sid, ex, ...(items ? [nova] : [])),
   ]);
+  if (items && !r[0].meta.changes) throw new HttpError(409, "O treino desta sessão mudou ao mesmo tempo em outro aparelho: nada foi apagado. Tente de novo.", "plano_mudou");
   const summary = await resumirSeTerminada(env, uid, sid);
   return { ok: true, removed: n?.n ?? 0, summary };
 }

@@ -17,8 +17,9 @@ import { MAX_SESSION_MS } from "./session.ts";
 
 /** Item da sessão: `trocado` = saiu do treino do dia depois de ter séries feitas (fica só com elas). */
 export type ItemSessao = PlanItem & { trocado?: boolean };
-/** Plano da sessão: o do dia + a assinatura do treino do dia de onde veio (`doDia`). `doRegistro` (#706): montado do que foi registrado. */
-export type PlanoSessao = Omit<DayPlan, "items"> & { items: ItemSessao[]; doDia?: string; doRegistro?: boolean };
+/** Plano da sessão: o do dia + a assinatura do treino do dia de onde veio (`doDia`). `doRegistro` (#706): montado do que foi registrado.
+ *  `versao` (#638): muda a cada edição do plano (aparelho ou servidor); decide quem vence entre a cópia local e a do servidor. */
+export type PlanoSessao = Omit<DayPlan, "items"> & { items: ItemSessao[]; doDia?: string; doRegistro?: boolean; versao?: string };
 type LogSessao = { done: boolean } & Record<string, unknown>;
 export interface SessaoViva {
   plan: PlanoSessao; logs: Record<string, LogSessao[]>; skipped: Record<string, unknown>; cur?: number;
@@ -151,4 +152,65 @@ export function terminadaVence<L extends { finishedAt?: number | null; closedBy?
   if (local?.finishedAt) return { sessao: { ...local, rest: null }, terminada: true, reenviarFim: !srv.finishedAt };
   if (srv.finishedAt) return { sessao: local ? { ...local, finishedAt: srv.finishedAt, closedBy: srv.closedBy ?? "auto", rest: null } : null, terminada: true, reenviarFim: false };
   return { sessao: local, terminada: false, reenviarFim: false };
+}
+
+// ---------- #638 Versão do plano da sessão: quem vence entre o aparelho e o servidor ----------
+// Cada edição do plano ganha uma versão nova e guarda a anterior (`base`); o servidor só grava sobre a `base` (ou a mesma versão, no
+// reenvio da fila), então uma cópia velha nunca sobrescreve a troca feita em outro aparelho. No aparelho, `planVisto` é a última
+// versão que o servidor confirmou ter; versão local diferente dela = edição ainda não salva.
+
+/** O que o aparelho sabe da versão do plano: a última que o servidor tem (`planVisto`) e a edição que ele recusou (`planRecusado`). */
+export interface VersaoDoPlano { planVisto?: string | null; planRecusado?: string | null }
+// Neutros: a edição recusada pode ser a troca ou o treino do dia que mudou no meio do treino.
+export const AVISO_PLANO_RECUSADO = "A mudança no treino não foi salva no servidor: vale o treino salvo lá.";
+export const AVISO_PLANO_OUTRO_APARELHO = "O treino mudou em outro aparelho: vale o de lá.";
+
+/** Edição local do plano (troca, treino do dia que mudou): nova versão; `base` = a de antes, que vai no PUT. */
+export function editarPlanoLocal<S extends SessaoViva & VersaoDoPlano>(s: S, versao: string): { sessao: S; base: string | null } {
+  return { sessao: { ...s, plan: { ...s.plan, versao }, planRecusado: null }, base: s.plan.versao ?? null };
+}
+/** O servidor gravou `enviado` (feito sobre `base`): passa a ser a versão que ele tem. Confirmação de uma versão já passada não volta o visto. */
+export function planoSalvo<S extends VersaoDoPlano & { plan: { versao?: string } }>(s: S, enviado: string, base: string | null): S {
+  return (s.planVisto ?? null) === base || s.plan.versao === enviado ? { ...s, planVisto: enviado } : s;
+}
+/** O servidor recusou `enviado`: marca, se ainda é a versão da tela (o próximo `planoQueVence` volta ao servidor com aviso). */
+export function planoRecusado<S extends VersaoDoPlano & { plan: { versao?: string } }>(s: S, enviado: string): S {
+  return s.plan.versao === enviado ? { ...s, planRecusado: enviado } : s;
+}
+
+/** Local × servidor ao recarregar ou sincronizar a sessão aberta. `salvando` = há PUT do plano desta sessão em voo ou na fila;
+ *  `comSeries` = exercícios com série no servidor (o Chat pode ter registrado um que o plano local não tem).
+ *  Série registrada nunca some da tela: vença quem vencer, o exercício com série (no servidor ou feita no aparelho) que falta no
+ *  plano vencedor entra no fim.
+ *  - sem cópia local com itens → servidor;
+ *  - mesma versão → em dia: fica a local (a montada do registro vem do servidor, que soma o que o Chat registrou, #706);
+ *  - sem edição local e versão diferente → mudou no servidor (outro aparelho, Chat): servidor;
+ *  - edição local não salva: recusada ou perdida (não está mais salvando) → servidor com aviso; o servidor mudou desde a base dela
+ *    → servidor com aviso (o PUT dela será recusado); senão ainda está sendo salva → fica a local.
+ *  Follow-up (#638, risco 4): um GET que saiu antes do `salvou` e chega depois traz a versão antiga do servidor; com `planVisto` já
+ *  na nova, a regra lê "mudou no servidor" e mostra o plano antigo até o próximo sync. Falta descartar a resposta velha no app. */
+export function planoQueVence(local: (VersaoDoPlano & { plan?: Partial<PlanoSessao> | null; logs?: Record<string, LogSessao[]> }) | null, servidor: unknown,
+  o: { salvando: boolean; comSeries?: readonly string[] }): { plan: unknown; planVisto: string | null; origem: "local" | "servidor"; aviso: string | null } {
+  const srv = (servidor ?? {}) as Partial<PlanoSessao>, sv = srv.versao ?? null;
+  const lp = local?.plan;
+  if (!lp || !Array.isArray(lp.items)) return { plan: servidor, planVisto: sv, origem: "servidor" as const, aviso: null };
+  const com = new Set(o.comSeries ?? []);
+  for (const [id, l] of Object.entries(local!.logs ?? {})) if (feitas(l)) com.add(id);
+  const vence = (aviso: string | null = null) => ({ plan: Array.isArray(srv.items) ? comRegistrados(srv as PlanoSessao, lp as PlanoSessao, com) : servidor,
+    planVisto: sv, origem: "servidor" as const, aviso });
+  const lv = lp.versao ?? null, visto = local!.planVisto ?? null;
+  const fica = (planVisto: string | null) => ({ plan: comRegistrados(lp as PlanoSessao, srv, com), planVisto, origem: "local" as const, aviso: null });
+  if (lv === sv) return lp.doRegistro ? vence() : fica(sv);
+  if (lv === visto) return vence();
+  if (sv !== visto) return vence(AVISO_PLANO_OUTRO_APARELHO);
+  if (local!.planRecusado === lv || !o.salvando) return vence(AVISO_PLANO_RECUSADO);
+  return fica(visto);
+}
+/** O que está em `outro` com série (`com`) e falta em `p` entra no fim de `p` (o trocado sem série não volta). */
+function comRegistrados(p: PlanoSessao, outro: Partial<PlanoSessao>, com: ReadonlySet<string>): PlanoSessao {
+  const tem = new Set(p.items.map((i) => i.exerciseId));
+  const extra = (Array.isArray(outro.items) ? outro.items : []).filter((i) => com.has(i.exerciseId) && !tem.has(i.exerciseId));
+  if (!extra.length) return p;
+  const items = [...p.items, ...extra];
+  return { ...p, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) };
 }

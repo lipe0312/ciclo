@@ -385,6 +385,7 @@ function planoSessao(v: unknown): Record<string, unknown> {
   const p = v as Record<string, unknown>, out: Record<string, unknown> = { ...p };
   if (p.name != null) out.name = str(p.name, "plan.name", 120);
   if (p.doDia != null) out.doDia = str(p.doDia, "plan.doDia", 8000);
+  if (p.versao != null) out.versao = str(p.versao, "plan.versao", 40); // #638
   if (p.items == null) return out;
   if (!Array.isArray(p.items) || p.items.length > 40) throw new HttpError(400, "plan.items: lista de até 40");
   out.items = p.items.map((x, i) => {
@@ -425,10 +426,16 @@ on("POST", "/api/sessions", async (req, env, _p, u) => {
 
 // #122 o treino do dia mudou com a sessão aberta: o app aplica na mesma sessão (core) e guarda o plano dela aqui,
 // para outro aparelho retomar igual. Só a sessão aberta da própria conta.
+// #638 só grava sobre a versão em que a edição se baseou (`base`) ou no reenvio da mesma versão (fila): a cópia velha de outro
+// aparelho não sobrescreve a troca feita lá (409, o app volta ao plano do servidor com aviso: `planoQueVence` no core).
 on("PUT", "/api/sessions/:id/plan", async (req, env, p, u) => {
-  const b = await readJson<{ plan?: unknown }>(req, 48 * 1024);
+  const b = await readJson<{ plan?: unknown; base?: unknown }>(req, 48 * 1024);
   if (!b.plan || !Array.isArray((b.plan as { items?: unknown }).items)) throw new HttpError(400, "plan: objeto com items");
-  const r = await env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id, JSON.stringify(planoSessao(b.plan))).run();
+  const plan = planoSessao(b.plan), base = str(b.base, "base", 40, false), versao = (plan.versao as string | undefined) ?? null;
+  const r = await env.DB.prepare(`UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL
+      AND (json_extract(plan, '$.versao') IS ?4 OR json_extract(plan, '$.versao') = ?5)`).bind(u.id, p.id, JSON.stringify(plan), base, versao).run();
+  if (!r.meta.changes && await env.DB.prepare("SELECT 1 AS x FROM session WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id).first())
+    throw new HttpError(409, "O treino foi alterado em outro aparelho.", "plano_mudou");
   return json({ ok: true, saved: r.meta.changes > 0 });
 });
 
