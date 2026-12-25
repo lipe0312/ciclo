@@ -10,6 +10,8 @@ import { exigirEnvio, iaDaCloudflare } from "./terceiros.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
+import { buscarPorCodigo } from "./alimento-codigo.ts";
+import { MSG_NAO_ACHEI } from "@ciclo/core/comida-codigo";
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
@@ -130,6 +132,12 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const r = await desmarcarNaoComi(env, u.id, naoComiIn(p.date, p.meal)).run();
     if (!r.meta.changes) throw new HttpError(404, "marca não encontrada");
     return json({ ok: true });
+  });
+  // #572 produto por código de barras (Open Food Facts, com a autorização do item; sem ela, 403 e a tela pede). Não achado = 200 com a mensagem.
+  on("GET", "/api/food-codigo/:codigo", async (_req, env, p, u) => {
+    const r = await buscarPorCodigo(env, u.id, str(p.codigo, "codigo", 20)!);
+    if (r.achado) return json({ achado: true, produto: r.produto });
+    return json({ achado: false, motivo: r.motivo, mensagem: r.motivo === "nao_achado" ? MSG_NAO_ACHEI : "O Open Food Facts não respondeu agora. Tente de novo ou digite os valores." });
   });
   on("GET", "/api/food-metricas", async (_req, env, _p, u) => json({ regras: await regrasMedias(env, u.id) }));
   on("PUT", "/api/food-metricas", async (req, env, _p, u) => json({ regras: await salvarRegrasMedias(env, u.id, await readJson(req, 2 * 1024)) }));

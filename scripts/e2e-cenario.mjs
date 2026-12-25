@@ -2294,6 +2294,31 @@ async function comida(c) {
     await c.clicar("Registrar", ".cm-ref.pendente");
     ok(await c.esperar("!document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
   }, c);
+  await passo("#572 código de barras: sem câmera fica a digitação; número inválido avisa; sem a busca, os valores do rótulo viram prévia e só o Adicionar dela grava", async () => {
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer");
+    const registrados = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length");
+    const antes = await registrados();
+    await c.ev("document.querySelector('.cv-mais button').click()");
+    ok(await c.esperar("!!document.querySelector('.menu [role=menuitem]')", 4000), "o + não abriu");
+    await c.clicar("Ler código de barras", ".menu");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #lc-num')", 8000), "a folha do leitor não abriu com o campo do número");
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-aviso')", 8000), "Chrome sem câmera: a folha devia dizer para digitar o número");
+    const preencher = (sel, v) => c.ev(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(t, ${JSON.stringify(v)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await preencher("#lc-num", "7891234567890"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    ok(await c.esperar("!!document.querySelector('#lc-num-erro')", 3000), "dígito verificador errado sem aviso");
+    await preencher("#lc-num", "7891234567895"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    // cenário local: o item do Open Food Facts não está em vigor, então a busca não sai e a tela leva a digitar os valores
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-sem')", 8000), "sem a busca, devia oferecer digitar os valores");
+    await c.clicar("Digitar os valores", ".sheet");
+    ok(await c.esperar("!!document.querySelector('#lc-nome')", 3000), "sem o cartão dos valores do rótulo");
+    await preencher("#lc-nome", "Iogurte fictício, 1 pote"); await preencher("#lc-kcal", "120"); await preencher("#lc-prot", "10,5");
+    await c.clicar("Adicionar", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && !!document.querySelector('.cm-ref.pendente')", 6000), "o produto devia virar prévia");
+    igual(await registrados(), antes, "nada gravado antes do Adicionar da prévia");
+    await c.clicar("Adicionar", ".cm-ref.pendente");
+    ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length === ${antes + 1}`, 8000), "a prévia não virou registro");
+  }, c);
   await passo("seta atualiza a URL sem rolar nem mostrar o Voltar; link com data abre o dia e o resumo; datas ruins caem em hoje", async () => {
     const dia = (n) => c.ev(`(() => { const d = new Date(Date.now() - 864e5 * ${n}); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); })()`);
     const hoje = await dia(0), ontemIso = await dia(1);
