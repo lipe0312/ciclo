@@ -46,10 +46,16 @@ export function lerPasta(pasta) {
   return clipes;
 }
 
-/** Só entram valores já conferidos por lerPasta (id do catálogo, tema, formato, hash hex e número). */
-const sqlDoIndice = (clipes) => `INSERT INTO catalogo_midia (exercicio, tema, formato, hash, r2_key, bytes) VALUES ${clipes
+/** #717 O `wrangler d1 execute` não tem bind: cada valor é conferido aqui, contra a lista ou o formato exato, antes de virar texto do SQL. */
+const valorSeguro = (c) => /^[\w-]+$/.test(c.exercicio) && noCatalogo(c.exercicio) && TEMAS_CLIPE.includes(c.tema) && Object.hasOwn(MIME_CLIPE, c.formato) &&
+  /^[0-9a-f]{16}$/.test(c.hash) && c.chave === chaveDoClipe(c.exercicio, c.tema, c.hash, c.formato) && Number.isSafeInteger(c.bytes) && c.bytes > 0;
+export function sqlDoIndice(clipes) {
+  const ruim = clipes.find((c) => !valorSeguro(c));
+  if (ruim) throw new Error(`Índice: valor inválido em ${JSON.stringify(ruim)}`);
+  return `INSERT INTO catalogo_midia (exercicio, tema, formato, hash, r2_key, bytes) VALUES ${clipes
   .map((c) => `('${c.exercicio}', '${c.tema}', '${c.formato}', '${c.hash}', '${c.chave}', ${c.bytes})`).join(", ")}
   ON CONFLICT(exercicio, tema, formato) DO UPDATE SET hash = excluded.hash, r2_key = excluded.r2_key, bytes = excluded.bytes`;
+}
 
 const wrangler = (args) => execFileSync("npx", ["wrangler", ...args], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 ** 2 });
 
@@ -63,13 +69,15 @@ export function publicar({ pasta, ambiente = "local", rodar = wrangler }) {
   const id = (c) => `${c.exercicio}/${c.tema}.${c.formato}`;
   const atual = new Map(JSON.parse(out.slice(out.indexOf("[")))[0].results.map((r) => [id(r), r.r2_key]));
   const novos = clipes.filter((c) => atual.get(id(c)) !== c.chave);
+  const indice = []; // montado antes do envio: valor inválido para tudo sem mandar nada
+  for (let i = 0; i < novos.length; i += LOTE) indice.push(sqlDoIndice(novos.slice(i, i + LOTE)));
   if (novos.length) {
     const dir = mkdtempSync(join(tmpdir(), "ciclo-clipes-")), lista = join(dir, "lista.json");
     try {
       writeFileSync(lista, JSON.stringify(novos.map((c) => ({ key: c.chave, file: c.arquivo }))));
       rodar(["r2", "bulk", "put", bucket, ...alvo, "--force", "--filename", lista]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
-    for (let i = 0; i < novos.length; i += LOTE) sql(sqlDoIndice(novos.slice(i, i + LOTE)));
+    indice.forEach(sql);
     for (const velha of novos.map((c) => atual.get(id(c))).filter(Boolean)) rodar(["r2", "object", "delete", `${bucket}/${velha}`, ...alvo]);
   }
   return { enviados: novos.length, iguais: clipes.length - novos.length };

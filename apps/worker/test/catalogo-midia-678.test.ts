@@ -9,7 +9,7 @@ import { EXERCISE_BY_ID } from "@ciclo/core";
 import { ORFAOS, midiaAparelho, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { mediaPrefix } from "../src/db.ts";
 import { chaveDoClipe } from "../src/midia-catalogo.ts";
-import { lerArgs, publicar } from "../../../scripts/animacoes-publicar.mjs";
+import { lerArgs, publicar, sqlDoIndice } from "../../../scripts/animacoes-publicar.mjs";
 import { call, makeEnv } from "./fakes.ts";
 midiaAparelho.ativa = true; // #252: a mídia da conta entra no teste de apagar a conta
 
@@ -239,4 +239,15 @@ test("publicar: o padrão é local; staging e produção só com a escolha expl�
   assert.equal(lerArgs(["--pasta", "x"]).ambiente, "local");
   assert.equal(lerArgs(["--pasta", "x", "--ambiente", "staging"]).ambiente, "staging");
   for (const ruim of ["prod", "", "constructor"]) assert.throws(() => comandos(ruim), /local, staging ou producao/);
+});
+
+test("#717 o SQL do índice recusa valor fora do formato, mesmo que a leitura da pasta deixe passar", () => {
+  const hash = "a".repeat(16), bom = { exercicio: EX, tema: "claro", formato: "mp4", hash, bytes: 40, chave: chaveDoClipe(EX, "claro", hash, "mp4") };
+  assert.match(sqlDoIndice([bom]), new RegExp(`VALUES \\('${EX}', 'claro', 'mp4', '${hash}', '${bom.chave}', 40\\)`));
+  const golpe = "x'); DROP TABLE users; --";
+  for (const troca of [{ exercicio: golpe }, { exercicio: "Fora_Do_Catalogo" }, { exercicio: "__proto__" }, { tema: golpe }, { tema: "claro\n" }, { formato: golpe }, { formato: "toString" }, { hash: golpe }, { hash: "A".repeat(16) },
+    { hash: `${hash}\n` }, { chave: golpe }, { chave: `${bom.chave}'` }, { bytes: "40); DROP TABLE users; --" }, { bytes: 1.5 }, { bytes: -1 }, { bytes: NaN }]) {
+    const c = { ...bom, ...troca }; // a chave acompanha a troca: cada campo é recusado por si, e não pela chave que não bate
+    assert.throws(() => sqlDoIndice([bom, { ...c, chave: "chave" in troca ? c.chave : chaveDoClipe(c.exercicio, c.tema, c.hash, c.formato) }]), /valor inválido/, JSON.stringify(troca));
+  }
 });
