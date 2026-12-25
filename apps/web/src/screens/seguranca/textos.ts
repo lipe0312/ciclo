@@ -4,6 +4,8 @@
 export const REPO = "https://github.com/lipe0312/ciclo";
 export const REPO_ARQUIVO = (caminho: string) => `${REPO}/blob/main/${caminho}`;
 export const ADVISORY = `${REPO}/security/advisories/new`;
+/** #177 O relatório público da auditoria de segurança do piloto (achados, decisões e o que falta). */
+export const AUDITORIA = { nm: "Relatório da auditoria de segurança", caminho: "docs/auditoria-piloto.md" } as const;
 
 export interface Link { nm: string; caminho: string }
 export interface Secao { id: string; titulo: string; simples: string[]; tecnico: string[]; links: Link[]; nota?: string }
