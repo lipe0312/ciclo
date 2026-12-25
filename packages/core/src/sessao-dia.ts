@@ -5,15 +5,20 @@
 // - Recarregar, outro aparelho ou mudança da IA nunca abre sessão nova: retomam a aberta. Nova sessão só de propósito.
 // - Terminada não volta a contar (cronômetro parado, sem descanso).
 // Fora do index de propósito (subpath `@ciclo/core/sessao-dia`): o app baixa só quando há sessão no dia (orçamento de JS, #64).
+import { item, resumirDia } from "./plan-day.ts";
 import type { DayPlan, PlanItem } from "./plan-day.ts";
+import { EXERCISE_BY_ID } from "./catalog.ts";
+import type { MuscleId } from "./catalog.ts";
+import { tipoPersonalizado } from "./exercicio-personalizado.ts";
+import type { ExercicioPersonalizado } from "./exercicio-personalizado.ts";
 import { assinaturaTreino } from "./treino-do-dia.ts";
 import { MAX_SESSION_MS } from "./session.ts";
 
 
 /** Item da sessão: `trocado` = saiu do treino do dia depois de ter séries feitas (fica só com elas). */
 export type ItemSessao = PlanItem & { trocado?: boolean };
-/** Plano da sessão: o do dia + a assinatura do treino do dia de onde veio (`doDia`). */
-export type PlanoSessao = Omit<DayPlan, "items"> & { items: ItemSessao[]; doDia?: string };
+/** Plano da sessão: o do dia + a assinatura do treino do dia de onde veio (`doDia`). `doRegistro` (#706): montado do que foi registrado. */
+export type PlanoSessao = Omit<DayPlan, "items"> & { items: ItemSessao[]; doDia?: string; doRegistro?: boolean };
 type LogSessao = { done: boolean } & Record<string, unknown>;
 export interface SessaoViva {
   plan: PlanoSessao; logs: Record<string, LogSessao[]>; skipped: Record<string, unknown>; cur?: number;
@@ -96,6 +101,27 @@ export function trocarNaSessao<S extends SessaoViva>(s: S, idx: number, novo: Pl
   const plan: PlanoSessao = { ...s.plan, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) };
   const cur = s.cur ?? 0;
   return { sessao: { ...s, plan, logs, skipped, cur: cur === idx ? pos : cur > idx && f ? cur + 1 : cur } as S, idx: pos };
+}
+
+/** #706 Sessão que nasceu sem plano (série pelo Chat num dia sem treino: `{}`): devolve um plano válido com um item por exercício
+ *  registrado, na ordem de `series` (a de registro). Guardado de volta (`doRegistro`), o que entrar depois vai no fim. Sessão com
+ *  plano de verdade volta como está. */
+export function planoDaSessao(plan: unknown, series: readonly { exerciseId: string; setNo: number; muscle: string }[],
+  personalizados: Readonly<Record<string, ExercicioPersonalizado>> = {}): unknown {
+  const p = (plan ?? {}) as Partial<PlanoSessao>, tem = Array.isArray(p.items);
+  if (tem && !p.doRegistro) return plan;
+  const feitas = new Map<string, { sets: number; muscle: MuscleId }>();
+  for (const s of series) feitas.set(s.exerciseId, { sets: Math.max(s.setNo, feitas.get(s.exerciseId)?.sets ?? 0), muscle: s.muscle as MuscleId });
+  const items: ItemSessao[] = (tem ? p.items! : []).map((i) => ({ ...i, sets: Math.max(i.sets, feitas.get(i.exerciseId)?.sets ?? 0) }));
+  for (const [id, { sets, muscle }] of feitas) {
+    if (items.some((i) => i.exerciseId === id)) continue;
+    const ex = EXERCISE_BY_ID[id], meu = personalizados[id];
+    items.push(ex ? item(ex, sets, []) : { exerciseId: id, nm: meu?.nome ?? "Exercício seu", muscle: meu?.musculo ?? muscle,
+      kind: meu ? tipoPersonalizado(meu.aparelho) : "livre", sets, reps: [8, 12], rest: 90, alts: [], personalizado: true });
+  }
+  const vazio: PlanoSessao = { name: "Treino registrado", mode: "normal", groups: [], items: [], prehab: [], why: [], dropped: [], missing: [],
+    cap: 0, setsTotal: 0, estMinutes: 0, weekClosePct: 0, suggestCompensatory: false, perMuscle: {} };
+  return resumirDia({ ...vazio, ...(tem ? p : {}), items, doRegistro: true });
 }
 
 /** Sessão do dia, como o servidor lista (semana). */

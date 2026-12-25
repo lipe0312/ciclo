@@ -207,7 +207,9 @@ export async function restoreSession(id: string) {
   const logs = C.mergeSessionSets(local?.logs ?? {}, r.sets ?? []);
   const skipped = { ...Object.fromEntries((r.skips ?? []).map((k: any) => [k.exerciseId, k.reason])), ...(local?.skipped ?? {}) };
   const rest = local?.rest ?? (r.rest && r.rest.until > Date.now() ? { until: r.rest.until, fired: false } : null);
-  S.session = { ...(local ?? {}), id, date: r.date, startedAt: r.startedAt, finishedAt: null, plan: local?.plan ?? r.plan, logs, skipped, rest, gymId: r.gymId ?? local?.gymId, format: local?.format ?? S.ui.format, cur: local?.cur ?? 0 };
+  // #706 plano montado do registro (ou cópia sem itens) vem do servidor: o Chat pode ter registrado mais
+  const plan = local?.plan?.items && !local.plan.doRegistro ? local.plan : r.plan;
+  S.session = { ...(local ?? {}), id, date: r.date, startedAt: r.startedAt, finishedAt: null, plan, logs, skipped, rest, gymId: r.gymId ?? local?.gymId, format: local?.format ?? S.ui.format, cur: local?.cur ?? 0 };
 }
 
 // dados fictícios da demonstração (seg Superior A, ter Inferior A; qua era treino e ficou sem resposta → aviso de falta)

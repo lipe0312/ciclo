@@ -106,14 +106,14 @@ async function doFinish() {
   go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
   await fecharSessao(fb);
 }
-/** #692 Os músculos da pergunta do pump: tudo o que tem série conta, mesmo fora do treino planejado (punho registrado pelo Chat na sessão aberta). */
+/** #704 Os músculos da pergunta do pump: só os com série registrada, do plano ou não (punho pelo Chat na sessão aberta, #692). */
 function musculosPerguntados(s: any): C.MuscleId[] {
   const itens: C.PlanItem[] = s.plan.items, feitos: C.Sets = {};
   for (const [id, ls] of Object.entries(s.logs as Record<string, any[]>)) {
     const m = EXB[id]?.m ?? S.personalizados[id]?.musculo ?? itens.find((i) => i.exerciseId === id)?.muscle, n = ls.filter((l) => l.done).length;
     if (m && n) feitos[m] = (feitos[m] ?? 0) + n;
   }
-  return C.musculosDoPump(itens, feitos); // treino só de punho não pergunta o pump do bíceps
+  return C.musculosDoPump(feitos);
 }
 /** #429 Terminar: a folha cresce do botão e tudo é segmentado (pump em 5 níveis por músculo, esforço, dor articular); o "Salvar e encerrar" fica
  *  preso embaixo, no terço do polegar. Cada exercício mostra a situação como dica (ícone + palavra); sem registro, dá para marcar "Não fiz". */
@@ -124,7 +124,7 @@ function Finish() {
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
     <Dica estado="info" texto cls="dica-bloco">15 s. É o que decide séries e cargas da próxima semana.</Dica>
-    <h3 class="kicker fin-sec">Pump por músculo</h3>
+    {ms.length > 0 && <h3 class="kicker fin-sec">Pump por músculo</h3>}
     {ms.map((m) => <div class="fin-linha" key={m}><span class="small fin-rot">{mName(m)}</span><Seg cls="pump fin-seg" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
     <h3 class="kicker fin-sec">Esforço geral</h3>
     <Seg cls="fin-seg n3" opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço geral" />
