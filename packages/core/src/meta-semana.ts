@@ -9,7 +9,7 @@ import { MUSCULOS_DO_PLANO } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { equipamentoDoDia } from "./equipamentos.ts";
 import { candidates, capDeSeries } from "./plan-day.ts";
-import { isClosed, sum, trainingDows } from "./semana-base.ts";
+import { creditoDoDia, isClosed, sum, trainingDows } from "./semana-base.ts";
 import type { Sets, WeekDay, WeekInput, WeekPlan } from "./semana.ts";
 
 /** O que abre espaço para mais volume, quando a rotina leva menos que o alvo. */
@@ -26,7 +26,7 @@ export interface MetaSemana {
   /** assinatura da rotina em que a meta foi feita (dias, minutos, aparelhos, prioridades e alvo); mudou, a meta é refeita */
   rotina?: string;
 }
-type Entrada = Pick<WeekInput, "weekStart" | "today" | "sets" | "attendance" | "targets" | "profile" | "overrides">;
+type Entrada = Pick<WeekInput, "weekStart" | "today" | "sets" | "attendance" | "targets" | "profile" | "overrides" | "marcouTreinei">;
 
 /** Abaixo desta fração do alvo, a semana diz o que ajuda (acima disso, a diferença é arredondamento). */
 export const META_QUASE_ALVO = 0.9;
@@ -36,9 +36,9 @@ const n = (v?: number) => v ?? 0;
 /** #692 Só os músculos do plano: série de antebraço não ocupa o lugar de outra na meta. */
 const noPlano = (s: Sets | null | undefined): Sets => Object.fromEntries(MUSCULOS_DO_PLANO.filter((m) => n(s?.[m]) > 0).map((m) => [m, s![m]]));
 
-/** Feito no dia: séries registradas ou, no "treinei" sem registro, o planejado (a mesma conta da semana). */
-const feitoNoDia = (inp: Entrada, d: WeekDay): Sets =>
-  noPlano(sum(inp.sets[d.date]) > 0 ? inp.sets[d.date] : inp.attendance[d.date] === "fui" ? d.plan?.perMuscle : null);
+/** Feito no dia: séries registradas ou, no "treinei" sem registro, o planejado; "Treinei" + séries parciais, o maior dos dois por
+ *  músculo (#701). A mesma conta da semana (creditoDoDia). */
+const feitoNoDia = (inp: Entrada, d: WeekDay): Sets => noPlano(creditoDoDia(inp, d.date, d.plan?.perMuscle));
 
 /** O que o dia pede: o feito + o que faltou do planejado, sem passar do tamanho do treino (falta não baixa a meta, troca não a aumenta).
  *  `perdido`: o dia fechou sem o treino inteiro. */

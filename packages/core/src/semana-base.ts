@@ -17,6 +17,24 @@ export const treinou = (ctx: Pick<WeekCtx, "sets" | "attendance">, date: string)
 /** #692 Treinou algum músculo do plano (ou marcou "treinei"): é o que muda o desenho e a variação da semana. */
 export const treinouPlano = (ctx: Pick<WeekCtx, "sets" | "attendance">, date: string) => treinou(ctx, date) && !soForaDoPlano(ctx.sets[date]);
 
+/** #701 Regra do "Treinei" com séries parciais no mesmo dia: quando a pessoa marcou "Treinei" (presença dela, não a gravada pelo
+ *  próprio treino ao Terminar) e também registrou séries, o crédito do dia é, por músculo, o MAIOR entre o treino planejado e as
+ *  séries registradas. Assim registrar uma série a mais nunca derruba o fechamento da semana (antes, uma série apagava o planejado).
+ *  Sem série, o "Treinei" vale o planejado; sem "Treinei" marcado (só séries, ou presença do Terminar), vale o registrado. */
+export const marcouTreineiComSeries = (ctx: Pick<WeekCtx, "sets" | "attendance" | "marcouTreinei">, date: string) =>
+  ctx.attendance[date] === "fui" && sum(ctx.sets[date]) > 0 && !!ctx.marcouTreinei?.includes(date);
+/** O maior de dois volumes, músculo a músculo (vale para músculos e subpartes). */
+export function maiorPorChave<K extends string>(a: Partial<Record<K, number>> | null | undefined, b: Partial<Record<K, number>> | null | undefined): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b ?? {}) as [K, number | undefined][]) if ((v ?? 0) > (out[k] ?? 0)) out[k] = v;
+  return out;
+}
+/** Volume creditado no dia (#701): séries registradas; "Treinei" sem série, o planejado; "Treinei" + séries, o maior dos dois por músculo. */
+export function creditoDoDia(ctx: Pick<WeekCtx, "sets" | "attendance" | "marcouTreinei">, date: string, plano: Sets | null | undefined): Sets | null | undefined {
+  if (sum(ctx.sets[date]) > 0) return marcouTreineiComSeries(ctx, date) ? maiorPorChave(ctx.sets[date], plano) : ctx.sets[date];
+  if (ctx.attendance[date] === "fui") return plano;
+}
+
 /** Dia "fechado": já passou, tem série registrada ou presença marcada. Só dias abertos são (re)gerados. */
 export function isClosed(date: string, ctx: WeekCtx): boolean {
   return date < ctx.today || sum(ctx.sets[date]) > 0 || ctx.attendance[date] != null;

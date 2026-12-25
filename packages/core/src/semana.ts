@@ -20,7 +20,7 @@ import { weekDates } from "./checkin.ts";
 import { FREQ_PADRAO, TIPO_GRUPOS, enfaseDoDia, letraDe, musculosDoTipo, rotuloDia, tiposCurtos, tiposLongos } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 // #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
-import { DOWS, isClosed, soForaDoPlano, sum, trainingDows, treinou, treinouPlano } from "./semana-base.ts";
+import { DOWS, creditoDoDia, isClosed, maiorPorChave, marcouTreineiComSeries, soForaDoPlano, sum, trainingDows, treinou, treinouPlano } from "./semana-base.ts";
 import type { Dow } from "./semana-base.ts";
 import { metaDaSemana, metaGuardada } from "./meta-semana.ts";
 import type { MetaSemana } from "./meta-semana.ts";
@@ -71,6 +71,9 @@ export interface WeekCtx {
   attendance: Record<string, Attendance>;
   /** #123 dias com sessão aberta (começou e não terminou): as séries dela ainda não deixam o dia "feito" */
   abertas?: readonly string[];
+  /** #701 dias em que a pessoa marcou "Treinei" (presença "fui" que não veio do Terminar): com séries parciais, o crédito do dia é o
+   *  maior entre o planejado e o registrado (creditoDoDia). Sem a lista, vale o registrado, como antes. */
+  marcouTreinei?: readonly string[];
 }
 export interface WeekInput extends WeekCtx {
   profile: WeekProfile;
@@ -152,18 +155,17 @@ function dayInputFor(inp: WeekInput, d: WeekDay, run: Run): DayInput {
   };
 }
 
-/** Volume real (séries registradas) + o planejado de dias marcados "fui" sem registro ("fui e esqueci de marcar"). */
-function seriesFeitasNoDia(inp: WeekInput, d: WeekDay): Sets | null | undefined {
-  if (sum(inp.sets[d.date]) > 0) return inp.sets[d.date];
-  if (inp.attendance[d.date] === "fui") return d.plan?.perMuscle;
-}
+/** Volume real (séries registradas) + o planejado de dias marcados "fui" sem registro ("fui e esqueci de marcar"); "Treinei" + séries
+ *  parciais: o maior dos dois por músculo (#701, creditoDoDia). */
+const seriesFeitasNoDia = (inp: WeekInput, d: WeekDay): Sets | null | undefined => creditoDoDia(inp, d.date, d.plan?.perMuscle);
 
 function baseline(inp: WeekInput, days: WeekDay[]): Run {
   const done: Sets = {}, freq: Sets = {}, sub: SubSets = {};
   const add = (s?: Sets | null) => { for (const m of musclesOf(s)) { done[m] = n(done[m]) + n(s![m]); freq[m] = n(freq[m]) + 1; } };
   for (const d of days) {
     add(seriesFeitasNoDia(inp, d));
-    if (sum(inp.sets[d.date]) > 0) somarSub(sub, subDoFeito(inp.feitos?.[d.date]));
+    if (marcouTreineiComSeries(inp, d.date)) somarSub(sub, maiorPorChave(subDoFeito(inp.feitos?.[d.date]), subDoPlano(d.plan))); // #701
+    else if (sum(inp.sets[d.date]) > 0) somarSub(sub, subDoFeito(inp.feitos?.[d.date]));
     else if (inp.attendance[d.date] === "fui") somarSub(sub, subDoPlano(d.plan));
   }
   return { done, freq, sub };
@@ -179,7 +181,7 @@ function somarSub(a: SubSets, b: SubSets) { for (const [s, v] of Object.entries(
 function prevMuscles(inp: WeekInput, days: WeekDay[], i: number): MuscleId[] {
   const d = days[i - 1];
   if (!d) return [];
-  if (sum(inp.sets[d.date]) > 0) return musclesOf(inp.sets[d.date]);
+  if (sum(inp.sets[d.date]) > 0) return musclesOf(seriesFeitasNoDia(inp, d));
   if (isClosed(d.date, inp) && inp.attendance[d.date] !== "fui") return [];
   return d.kind === "folga" ? [] : musclesOf(d.plan?.perMuscle);
 }
@@ -306,9 +308,10 @@ export function planWeek(inp: WeekInput): WeekPlan {
     return { date, dow, kind, plan: null, gymId: gymFor(inp.profile, dow, opts.gymId), opts, source: fx ? (fx.source === "claude" ? "claude" : "voce") : ov ? "voce" : "auto", warn: [] };
   });
   for (const d of days) if (isClosed(d.date, inp)) d.plan = fixedPlan(inp, d.date) ?? inp.prev?.days.find((x) => x.date === d.date)?.plan ?? null;
-  // #113 "treinei" sem série registrada num dia sem plano: credita o treino extra que o dia teria (só o que faltava, sem dobrar)
+  // #113 "treinei" sem série registrada num dia sem plano: credita o treino extra que o dia teria (só o que faltava, sem dobrar).
+  // #701 com "Treinei" marcado e séries parciais também: o crédito do dia é o maior entre esse extra e o registrado
   days.forEach((d, i) => {
-    if (d.plan || inp.attendance[d.date] !== "fui" || sum(inp.sets[d.date]) > 0) return;
+    if (d.plan || inp.attendance[d.date] !== "fui" || (sum(inp.sets[d.date]) > 0 && !marcouTreineiComSeries(inp, d.date))) return;
     d.plan = extraSession({ ...dayInputFor(inp, d, baseline(inp, days.slice(0, i))), blocked: prevMuscles(inp, days, i) });
   });
 
