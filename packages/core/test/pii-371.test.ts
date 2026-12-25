@@ -66,3 +66,48 @@ test("revisão: desempenho do ramo novo é linear (campo enorme e milhares de r�
   assert.ok(a < 1500, `campo grande ${a} ms`);
   assert.ok(b < 1500 && c < 4000 && c < b * 6 + 50, `milhares de rótulos: ${b} ms → ${c} ms`);
 });
+
+// ---- item 1: lugar ou alimento antes do nome ----
+/** Nem corta nem dá suspeita, também no caminho da IA. */
+const fica = (s: string, conta?: { nome: string }) => {
+  for (const [onde, t] of [["filtro", filtrarPii(s, { conta }).texto], ["IA", filtrarPiiIa(s, { conta }).texto]] as const) assert.equal(t, s, `${onde}: ${s}`);
+  assert.equal(suspeitaPii(s), false, `suspeito: ${s}`);
+};
+
+test("item 1: lugar ou alimento com um prenome só, antes de dois-pontos, fica", () => {
+  for (const s of ["Clínica Santa Maria: fisioterapia", "Hospital Santa Rita: consulta", "Bolo Maria: 1 fatia", "São Paulo: chuva",
+    "CLÍNICA SANTA MARIA: FISIOTERAPIA", "Fui na padaria.\nTorta Maria:2 pedaços", "Santa Maria: viagem", "Academia Paulo: aberta até tarde"]) fica(s);
+});
+
+test("item 1: na dúvida corta (sobrenome, mais de um nome, palavra antes do lugar, hífen, sem dois-pontos)", () => {
+  tira("Clínica Maria Silva: retorno", ["Maria", "Silva"], [": retorno"]);
+  tira("Clínica Santa Maria Silva: retorno", ["Maria", "Silva"], [": retorno"]);
+  tira("Bolo Maria Paula: 1 fatia", ["Maria", "Paula"], [": 1 fatia"]);
+  tira("Maria Clínica Paulo: ok", ["Maria", "Paulo"], [": ok"]);
+  tira("Fulano Santa Maria: ok", ["Fulano", "Maria"], [": ok"]);
+  tira("Bolo Maria-Silva: 1 fatia", ["Maria", "Silva"], [": 1 fatia"]);
+  tira("comi Bolo Maria hoje", ["Maria"], ["hoje"]);
+  tira("Santa Maria Quintanilha: ligou", ["Maria", "Quintanilha"], [": ligou"]);
+  tira("Paciente: Santa Maria: 34 anos", ["Santa", "Maria"], [": 34 anos"]);
+  tira("Dr. Bolo Maria: 3", ["Maria"], [": 3"]);
+});
+
+test("item 1: o nome da própria conta sai mesmo depois de palavra de lugar", () => {
+  const r = filtrarPii("Bolo Maria: 1 fatia", { conta: { nome: "Maria" } }).texto;
+  assert.equal(r, "Bolo [nome removido]: 1 fatia");
+});
+
+test("item 4: \"Professor Pardal\" é limite (Pardal também é sobrenome): texto da pessoa fica suspeito (422), o da IA perde o nome", () => {
+  const s = "o Professor Pardal veio";
+  assert.equal(f(s), s); assert.equal(suspeitaPii(s), true);
+  assert.equal(filtrarPiiIa(s).texto, "o Professor [nome removido] veio");
+});
+
+test("revisão de segurança: depois de rótulo de pessoa, de um nome ou de palavra na mesma linha, a exceção de lugar não vale", () => {
+  for (const antes of ["Nome completo: ", "Acompanhante: ", "Responsável: ", "Ana Souza, ", "Ana Souza; ", "Ana Souza. ", "acompanhante ", "Nome\t", "Acompanhante:\n", "Ana Souza,\n"]) {
+    const s = `${antes}Santa Maria: retorno`;
+    tira(s, ["Maria"], [": retorno"]);
+  }
+  tira("Nome completo: Bolo Maria: 1", ["Maria"], [": 1"]);
+  tira("Mãe: Santa Maria: 60 anos", ["Maria"], [": 60 anos"]);
+});

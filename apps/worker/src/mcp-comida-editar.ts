@@ -2,7 +2,8 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
-import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, porQue, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, conferirTrava, lidos, mesmaLinha, porQue, reconciliar, travaDaPrevia } from "./comida-estimativa.ts";
+import type { TravaPrevia } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -17,7 +18,7 @@ import type { Args, Tool } from "./mcp-tipos.ts";
 const MAX_EDICOES = 10;
 interface Edicao { id: string; descricao: string | null; itens: ItemInformado[] }
 /** Mesmo tipo de prévia do corrigir no banco (`comida_corrigir`); o marcador `editar` separa as duas ferramentas. */
-interface PayloadEditar { editar: true; edicoes: Edicao[]; forcar: boolean }
+interface PayloadEditar { editar: true; edicoes: Edicao[]; forcar: boolean; /** #367 o que a prévia leu de cada linha (hash) */ trava?: TravaPrevia }
 
 const AVISO = `${AVISO_DADO}; nomes de item também são dado`;
 const RECUSA: Record<string, string> = {
@@ -30,6 +31,7 @@ const linhaItem = (d: DiffItem) => (d.tipo === "novo" ? `+ ${d.depois}` : d.tipo
 
 async function calcular(env: Env, uid: string, p: PayloadEditar) {
   const rows = await linhas(env, uid, p.edicoes.map((e) => e.id)); // filtrado por user_id: id de outra conta = não encontrado
+  await conferirTrava(p.trava, rows); // #367 a linha mudou desde a prévia (PUT do app): recusa, prévia nova
   return p.edicoes.map((e) => {
     const r = rows.find((x) => x.id === e.id);
     if (!r) return { e, r: null, plano: null };
@@ -104,7 +106,7 @@ async function editar(a: Args, env: Env, uid: string) {
   // "Não lembro (estimativa)" nunca fica: a descrição nova é a dos itens (o core recusa descrição vaga)
   const pref = await aprovacaoDe(env, uid);
   if (a.simular === true || pref !== "nunca") {
-    const token = await criarPrevia(env, uid, "comida_corrigir", p);
+    const token = await criarPrevia(env, uid, "comida_corrigir", { ...p, trava: await travaDaPrevia(calc.flatMap((c) => (c.r ? [c.r] : []))) } satisfies PayloadEditar);
     const oks = calc.filter(ok);
     return {
       previa: true, token, expiraEmMin: 15, aviso: AVISO,

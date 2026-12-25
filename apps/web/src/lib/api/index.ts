@@ -182,7 +182,9 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   } catch (e) {
     if (e instanceof HttpError) {
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
-      if (!ehContaEmRevisao(e) && !(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
+      // #638 plano da sessão recusado (mudou em outro aparelho): o aviso fica só no treino (`planoQueVence`), sem o toast com "Recarregar"
+      const code = (e.data as { code?: string } | null)?.code, planoMudou = code === "plano_mudou" && /^\/api\/sessions\/[^/]+\/plan$/.test(path);
+      if (!ehContaEmRevisao(e) && !planoMudou && !(path === "/api/preferencias" && code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
