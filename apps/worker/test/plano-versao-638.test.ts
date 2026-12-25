@@ -44,3 +44,25 @@ test("versão e base inválidas → 400; a B não grava na sessão da A; tirar e
   assert.deepEqual(p.items.map((i: any) => i.exerciseId), [EX]);
   assert.equal((await put(env, { ...PLAN, versao: "v1" }, "v0")).status, 409, "a cópia de antes da mudança não volta");
 });
+
+test("tirar exercício perde a corrida para um PUT do plano: nada é apagado e o erro manda tentar de novo", async () => {
+  const env = makeEnv();
+  await ok(call(env, "POST", "/api/sessions", { user: "ana", body: { id: S1, date: D, plan: { ...PLAN, versao: "v0" }, startedAt: Date.now() } }));
+  await ok(call(env, "POST", `/api/sessions/${S1}/sets`, { user: "ana", body: { exerciseId: EX2, setNo: 1, kg: 5, reps: 12 } }));
+  const batch = env.DB.batch.bind(env.DB);
+  env.DB.batch = async (st: any[]) => { // o PUT de outro aparelho grava entre a leitura e a escrita
+    env.DB.batch = batch;
+    assert.equal((await ok(put(env, { ...PLAN, versao: "v-outro" }, "v0"))).saved, true);
+    return batch(st);
+  };
+  const r = await call(env, "DELETE", `/api/sessions/${S1}/exercises/${EX2}`, { user: "ana" });
+  assert.equal(r.status, 409, r.text);
+  assert.equal(r.data.code, "plano_mudou");
+  assert.match(r.data.error, /tente de novo/i);
+  const s = await ok(call(env, "GET", `/api/sessions/${S1}`, { user: "ana" }));
+  assert.equal(s.plan.versao, "v-outro", "o plano do outro aparelho ficou");
+  assert.deepEqual(s.plan.items.map((i: any) => i.exerciseId), [EX, EX2]);
+  assert.equal(s.sets.length, 1, "a série não foi apagada");
+  await ok(call(env, "DELETE", `/api/sessions/${S1}/exercises/${EX2}`, { user: "ana" })); // tentando de novo, vai
+  assert.equal((await ok(call(env, "GET", `/api/sessions/${S1}`, { user: "ana" }))).sets.length, 0);
+});

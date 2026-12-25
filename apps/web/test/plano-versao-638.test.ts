@@ -40,6 +40,7 @@ before(async () => {
     stdin: {
       contents: `export { Swap } from "./src/screens/treino/troca.tsx";
         export { S, C, restoreSession } from "./src/lib/store/index.ts";
+        export { setHttpErrorHandler } from "./src/lib/api/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -97,11 +98,15 @@ test("troca local ainda sendo salva: o sync não a desfaz; gravada, vira a vers�
   assert.equal(ids()[1], trocado);
 });
 
-test("troca recusada pelo servidor (o plano mudou lá): volta ao plano do servidor com aviso", async () => {
+test("troca recusada pelo servidor (o plano mudou lá): volta ao plano do servidor com um aviso só, o do treino", async () => {
   abrir();
+  const toasts: string[] = [];
+  M.setHttpErrorHandler((msg: string) => toasts.push(msg));
   srv.put = "409";
   await trocarLateral();
   await tick();
   assert.deepEqual(ids(), [SUPINO, LATERAL, MARTELO], "voltou ao do servidor");
   assert.match(M.S.ui.avisoSessao ?? "", /não foi salva/);
+  assert.deepEqual(toasts, [], "sem o toast global do 409: o aviso fica no treino");
+  M.setHttpErrorHandler(() => {});
 });

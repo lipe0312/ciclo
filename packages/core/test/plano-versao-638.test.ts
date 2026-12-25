@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PlanItem } from "../src/index.ts";
-import { editarPlanoLocal, planoQueVence, planoRecusado, planoSalvo, trocarNaSessao } from "../src/sessao-dia.ts";
+import { AVISO_PLANO_OUTRO_APARELHO, AVISO_PLANO_RECUSADO, editarPlanoLocal, planoQueVence, planoRecusado, planoSalvo, trocarNaSessao } from "../src/sessao-dia.ts";
 import type { PlanoSessao, SessaoViva, VersaoDoPlano } from "../src/sessao-dia.ts";
 
 type Sessao = SessaoViva & VersaoDoPlano;
@@ -65,7 +65,26 @@ test("cópia velha não sobrescreve o servidor: a edição do B sobre a versão 
   const r = planoQueVence(b, srv.get(), { salvando: false });
   assert.equal(r.origem, "servidor");
   assert.deepEqual(ids(r.plan), ["Reverse_Fly", "Lateral_Raise"]);
-  assert.match(r.aviso ?? "", /não foi salva/);
+  assert.match(r.aviso ?? "", /outro aparelho/, "o servidor mudou desde a base: o aviso diz isso");
+});
+
+test("servidor vence, mas exercício com série registrada nunca some da tela (troca offline X→Y, séries em Y, depois 409)", () => {
+  const srv = servidor(plano(["Face_Pull", "Lateral_Raise"]));
+  const e = trocar(abrir(srv), 0, "Reverse_Fly", "v1");
+  const comLog = { ...e.sessao, logs: { Reverse_Fly: [{ done: true, kg: 8, reps: 12 }, { done: false }] } };
+  const r1 = planoQueVence(planoRecusado(comLog, "v1"), srv.get(), { salvando: false });
+  assert.equal(r1.origem, "servidor");
+  assert.deepEqual(ids(r1.plan), ["Face_Pull", "Lateral_Raise", "Reverse_Fly"], "a série feita no aparelho segura o Y");
+  const r2 = planoQueVence(planoRecusado(e.sessao, "v1"), srv.get(), { salvando: false, comSeries: ["Reverse_Fly"] });
+  assert.deepEqual(ids(r2.plan), ["Face_Pull", "Lateral_Raise", "Reverse_Fly"], "a série que já chegou ao servidor também");
+  assert.equal((r2.plan as PlanoSessao).setsTotal, 9);
+  const r3 = planoQueVence(planoRecusado(e.sessao, "v1"), srv.get(), { salvando: false });
+  assert.deepEqual(ids(r3.plan), ["Face_Pull", "Lateral_Raise"], "sem série, o Y sai");
+});
+
+test("os avisos são neutros (o conflito pode vir do treino do dia, não só da troca)", () => {
+  for (const a of [AVISO_PLANO_RECUSADO, AVISO_PLANO_OUTRO_APARELHO]) assert.doesNotMatch(a, /troca/i);
+  assert.equal(AVISO_PLANO_OUTRO_APARELHO, "O treino mudou em outro aparelho: vale o de lá.");
 });
 
 test("troca local ainda na fila ou em voo: o sync não a desfaz (nem em sessão montada do registro)", () => {
