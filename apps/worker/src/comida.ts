@@ -168,6 +168,13 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   const lerLinha = (env: Env, uid: string, fid: string) => env.DB.prepare(`SELECT ${FOOD_COLS}, items, raw_original, antes FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(uid, fid);
   const TENTATIVAS = 3;
   /**
+   * #367 todo PUT do app tira a linha do lote do Chat (lote e foto `antes` saem): o ciclo_comida_desfazer não descarta a edição
+   * da pessoa. Das opções da issue é a mais simples e segura: não muda o sentido de `manual` (= kcal/proteína à mão, que
+   * travaria as correções pelo Chat de um texto só reestimado) e não depende de comparar `corrigido_at`, que o PUT não mexe.
+   * A linha editada fica como a pessoa deixou; o resto do envio ainda se desfaz. Constante do código, sem valor do usuário.
+   */
+  const SAI_DO_LOTE = "lote = NULL, antes = NULL";
+  /**
    * Uma tentativa do PUT sobre a linha lida: a resposta, ou a linha como ficou se outra escrita a mudou entre a leitura e o
    * UPDATE (#339 relida no fim do próprio lote: o conflito não faz outra leitura). Apagada = 404; trocada pelo real = 409 (#264).
    */
@@ -185,7 +192,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
       const estimado = !!cur.bebida_estimada && (b.ml === undefined || b.teor === undefined); // #222 a medida preservada de uma estimativa segue estimada; só reenviar as duas a confirma
       const res = await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
-        bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
+        bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL, ${SAI_DO_LOTE}
         WHERE user_id=?1 AND id=?2${NAO_SUBSTITUIDA}${mesmaLinha(8)}`).bind(u.id, fid, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado), ...lidos(cur)),
         ...reconciliar(env, u.id, { date: cur.date }), // #247 o real virou bebida: a refeição pode ter ficado sem registro
         lerLinha(env, u.id, fid)]);
@@ -201,7 +208,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
     }
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(11)}`)
+      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0, ${SAI_DO_LOTE} WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(11)}`)
         .bind(u.id, fid, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual, ...lidos(cur)),
       ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
       diaDepois(env, u.id, cur.date),
