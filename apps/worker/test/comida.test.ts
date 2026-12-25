@@ -1,7 +1,7 @@
 // #28 Comida 2.0 no Worker: registros (editar/apagar), refeições salvas, calorias adaptativas, TACO e transcrição (413/501/502).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp, relogioParado } from "./fakes.ts";
 import { searchTaco, tacoHints } from "../src/taco.ts";
 
 const D = "2026-11-22";
@@ -36,7 +36,8 @@ test("transcrição: erros tipados (501 sem Whisper, 415 tipo, 400 vazio, 502 fa
   assert.ok(!falha.text.includes("TEXTO_SECRETO"), "não vaza o erro do modelo");
 });
 
-test("transcrição: só áudio da allowlist (415) e usa o limite de upload (20 por 10 min → 429)", async () => {
+test("transcrição: só áudio da allowlist (415) e usa o limite de upload (20 por 10 min → 429)", async (t) => {
+  relogioParado(t);
   const env = autorizarEnvios(makeEnv());
   for (const ct of ["video/webm", "video/mp4", "image/png", "application/octet-stream", "text/plain"]) {
     const r = await call(env, "POST", "/api/transcribe", { user: "ana", raw: audio(100), ct });

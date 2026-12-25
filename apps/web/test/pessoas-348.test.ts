@@ -22,10 +22,11 @@ const disparar = (alvo: string, t: string) => [...(ouvintes.get(chave(alvo, t)) 
 const total = () => [...ouvintes.values()].reduce((n, s) => n + s.size, 0);
 
 let chamadas = 0;
+const caminhos: string[] = [];
 let modo: "ok" | "401" | "403" | "aceite" = "ok";
 g.fetch = async (path: string) => {
-  if (path !== "/api/account/people") return Response.json({ ok: true });
-  chamadas++;
+  if (path !== "/api/account/people" && path !== "/api/account/cota") return Response.json({ ok: true });
+  chamadas++; caminhos.push(path); // #311 a carga usa a lista; a releitura, só a cota
   if (chamadas > 1 && modo === "401") return Response.json({ error: "entre", code: "entrar" }, { status: 401 });
   if (chamadas > 1 && modo === "403") return Response.json({ error: "faceid", code: "reauth" }, { status: 403 });
   if (chamadas > 1 && modo === "aceite") return Response.json({ error: "aceite", code: "aceite" }, { status: 403 });
@@ -50,7 +51,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 async function ate(ok: () => boolean) { for (let i = 0; i < 200 && !ok(); i++) await tick(); }
 
 async function abrir() {
-  chamadas = 0; modo = "ok"; nav.loc.hash = "#conta/pessoas"; ouvintes.clear();
+  chamadas = 0; caminhos.length = 0; modo = "ok"; nav.loc.hash = "#conta/pessoas"; ouvintes.clear();
   const real = Date.now; let agora = 10_000_000; Date.now = () => agora;
   const r = document.createElement("div") as unknown as No;
   M.render(M.h(M.Pessoas, {}), r);
@@ -71,6 +72,7 @@ test("aba oculta = zero chamadas; ao voltar visível, uma releitura (com a janel
     disparar("doc", "visibilitychange"); disparar("win", "focus"); disparar("win", "online");
     await ate(() => chamadas >= 2); await tick();
     assert.equal(chamadas, 2, "volta visível: uma só (visibilitychange + focus + online na mesma janela)");
+    assert.deepEqual(caminhos, ["/api/account/people", "/api/account/cota"]);
     M.render(null, r);
   } finally { fim(); }
 });

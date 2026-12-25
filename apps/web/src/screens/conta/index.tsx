@@ -56,12 +56,13 @@ export default function Conta({ route }: { route: Route }) {
   const [acc, setAcc] = useState<Account | null>(null);
   const [setup, setSetup] = useState(false);
   const [trocadoEm, setTrocadoEm] = useState<number | null>(null); // #288 faixa da troca do e-mail da administração (7 dias)
+  const [separada, setSeparada] = useState(false); // #311 já existe a conta de treino para entrar
   const [erro, setErro] = useState("");
   const [, rever] = useState(0);
   useEffect(() => assinar(() => rever((n) => n + 1)), []); // o valor da linha Aparência segue o tema escolhido no detalhe
   const load = async () => {
-    const r = await api<{ account: Account; setupPendente?: boolean; emailTrocadoEm?: number | null }>("GET", "/api/account");
-    setAcc(r.account); setSetup(!!r.setupPendente); setTrocadoEm(r.emailTrocadoEm ?? null);
+    const r = await api<{ account: Account; setupPendente?: boolean; emailTrocadoEm?: number | null; separada?: boolean }>("GET", "/api/account");
+    setAcc(r.account); setSetup(!!r.setupPendente); setTrocadoEm(r.emailTrocadoEm ?? null); setSeparada(!!r.separada);
   };
   // #558 valores à direita das linhas: aparelhos conectados e autorizações aceitas (só leitura; sem rede, a linha fica sem valor)
   const [resumo, setResumo] = useState<{ aparelhos?: number; autorizacoes?: number }>({});
@@ -115,7 +116,7 @@ export default function Conta({ route }: { route: Route }) {
           {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
           {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
           {faixaTroca}
-          {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
+          {acc?.role === "owner" && separada && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
         </div>
         {grupos.map((g) => <Grupo key={g} titulo={g} nav>
           {visiveis.filter((i) => i.grupo === g).map((i) => <Linha key={i.id} href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`} atual={i.id === ativo}

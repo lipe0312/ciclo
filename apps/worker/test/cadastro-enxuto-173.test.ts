@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTH_TENTATIVAS, AUTH_GLOBAL } from "@ciclo/core";
-import { call } from "./fakes.ts";
+import { call, relogioParado } from "./fakes.ts";
 import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar, reserva } from "./conta-helpers.ts";
 import { CATALOGO } from "@ciclo/core/consentimento";
 
@@ -80,7 +80,8 @@ test("conferir: depois que existe dono → 403 igual ao registro, mesmo com cód
   assert.equal((await conferir(envConta({ OWNER_SETUP_CODE: "curto" }), { setup: "curto", email: DONO_EMAIL })).status, 403);
 });
 
-test("conferir: limite por IP (5/min, como login e registro), bloqueio depois de 10 falhas seguidas e limite global do setup", async () => {
+test("conferir: limite por IP (5/min, como login e registro), bloqueio depois de 10 falhas seguidas e limite global do setup", async (t) => {
+  relogioParado(t);
   const env = envConta();
   const IP = { "CF-Connecting-IP": "10.9.9.9" };
   for (let i = 0; i < AUTH_TENTATIVAS.max; i++) assert.equal((await conferir(env, { setup: `errado-errado-errado-${i}`, email: DONO_EMAIL }, IP)).text, '{"ok":false}');
