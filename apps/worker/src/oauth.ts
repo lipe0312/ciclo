@@ -13,6 +13,7 @@ import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
 import { barreiraDaConta } from "./conta-revisao.ts";
+import { logarErro } from "./erro-log.ts";
 
 const te = new TextEncoder();
 const rnd = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -76,7 +77,8 @@ export async function handleOauth(req: Request, env: Env, quem: Quem, now = Date
       const r = e.status === 429 ? oErro("slow_down", e.message, 429, { "Retry-After": "60" }) : oErro(e.status === 401 ? "invalid_client" : "invalid_request", e.message, e.status);
       return publico ? cors(r) : r;
     }
-    return json({ error: "server_error" }, 500);
+    const ref = logarErro("oauth", p.replace(/^(\/oauth\/pedido)\/.*/, "$1"), e); // #744 sem o id do pedido
+    return json({ error: "server_error", error_description: `erro interno (código ${ref})`, ref }, 500);
   }
 }
 

@@ -62,7 +62,7 @@ test("log: /auth/google/<lixo> fora da lista fixa não grava o caminho; as rotas
     let r: any;
     const l = await espiar(async () => { r = await call(env, "POST", path, { body: {}, headers: ip(), user: `__Host-ciclo=${"a".repeat(64)}` }); });
     assert.equal(r.status, 500, `${path}: ${r.text}`);
-    assert.ok(l.some((x) => x === `auth ${logado} Error ref=${r.data.ref}`), `${path}: ${l.join(" | ")}`);
+    assert.ok(l.some((x) => x === `auth ${logado} Error amb=producao ref=${r.data.ref}`), `${path}: ${l.join(" | ")}`);
     assert.ok(!(l.join("\n") + r.text).includes(LIXO), `${path} vazou: ${l.join(" | ")}`);
   }
 });
