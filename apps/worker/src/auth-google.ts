@@ -13,7 +13,7 @@ import {
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
-import { destinoInterno } from "@ciclo/core/entrar-retomar";
+import { destinoSemTexto } from "@ciclo/core/entrar-retomar";
 import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
@@ -31,7 +31,7 @@ interface DadosGoogle {
   intencao: IntencaoGoogle; verifier: string;
   uid?: string; sid?: string;                                         // vincular: a conta e a sessão que pediram
   invite?: string; email?: string; nome?: string; cadastro?: Cadastro; // criar: hash do convite, e-mail do convite e o cadastro
-  volta?: string;                                                     // #741 entrar: a tela onde a pessoa estava (só rota interna)
+  volta?: string;                                                     // #741 entrar: a tela onde a pessoa estava (rota interna, sem texto livre)
   ts?: boolean;                                                       // #172 o início passou num Turnstile de verdade
 }
 
@@ -39,6 +39,8 @@ const TOKEN_TIMEOUT_MS = 10_000;
 const CODE_RE = /^[\x21-\x7e]{1,2048}$/;
 const STATE_RE = /^[0-9a-f]{32}$/;
 const googleCookie = (state: string) => `${GOOGLE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${GOOGLE_STATE_MS / 1000}`;
+/** #741 O app já manda o destino limpo; com texto livre ou fora do formato, o servidor não guarda nem devolve: abre o Hoje. */
+const voltaOk = (v: unknown): string => (destinoSemTexto(v) === v ? v : "#hoje");
 const LIMPA_COOKIE = `${GOOGLE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const redirectUri = (req: Request, env: Env) => webauthnWhere(req, env).origin + GOOGLE_CALLBACK;
 
@@ -85,7 +87,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
   const intencao = intencaoGoogle(b.intencao);
   if (!intencao) throw new HttpError(400, "intencao deve ser entrar|criar|vincular");
   let d: Omit<DadosGoogle, "verifier">;
-  if (intencao === "entrar") d = { intencao, volta: destinoInterno(b.volta), ts };
+  if (intencao === "entrar") d = { intencao, volta: voltaOk(b.volta), ts };
   else if (intencao === "vincular") d = { intencao, ...await quemVincula(req, env, now) };
   else {
     // mesmo caminho do convite da passkey: convite de conta nova, e-mail do convite, cadastro, teto da fase e cota global
@@ -143,12 +145,13 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (!row || row.expires_at <= now) return falha("#entrar", "state");
   let d: DadosGoogle;
   try { d = JSON.parse(row.data) as DadosGoogle; } catch { return falha("#entrar", "state"); }
-  // #741 conferido de novo na leitura; no erro, o #entrar também guarda o destino
-  const volta = destinoInterno(d.volta);
-  const tela = telaDe(d.intencao) + (d.intencao === "entrar" && volta !== "#hoje" ? `?volta=${encodeURIComponent(volta)}` : "");
+  let tela = telaDe(d.intencao);
   if (glob === "turnstile" && !(d.ts && turnstileLigado(env)) && d.intencao !== "vincular") return voltar(comCodigo(tela, "limite"), [LIMPA_COOKIE]);
   const doNavegador = cookie(req, GOOGLE_COOKIE) ?? "";
   if (!STATE_RE.test(doNavegador) || !timingSafeEqualHex(doNavegador, state)) return falha(tela, "state");
+  // #741 só daqui em diante é o navegador que começou: o destino entra na resposta (conferido de novo), também no erro
+  const volta = voltaOk(d.volta);
+  if (d.intencao === "entrar" && volta !== "#hoje") tela += `?volta=${encodeURIComponent(volta)}`;
   if (url.searchParams.get("error")) return voltar(comCodigo(tela, "cancelado"), [LIMPA_COOKIE]); // a pessoa cancelou no Google
   const code = url.searchParams.get("code") ?? "";
   if (!CODE_RE.test(code)) return voltar(comCodigo(tela, "token"), [LIMPA_COOKIE]);

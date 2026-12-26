@@ -542,7 +542,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now) });
     // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
-    return json({ ok: true, papel: await papelDe(env, uid) }, 200, { "Set-Cookie": s.cookie });
+    return json({ ok: true, papel: await papelDe(env, uid), conta: uid }, 200, { "Set-Cookie": s.cookie }); // #741 `conta`: outra conta não recebe o destino da anterior
   }
   // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
   // continua (criação, via, aparelho, aviso), mas com token e id novos; o cookie antigo deixa de valer.
@@ -587,7 +587,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       if (m && m.uid === uid && m.sid === cur.row.sid) throw sessaoGirada();
       throw entrarDeNovo();
     }
-    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
+    return json({ ok: true, conta: uid }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
   }
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {

@@ -360,3 +360,13 @@ test("logout (#443): Content-Type ambíguo ('application/json, text/plain') ou p
   }
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1, "sessão intacta");
 });
+
+test("#741 login e Face ID de novo dizem qual conta entrou (o app só devolve o destino inteiro à mesma conta)", async () => {
+  const env = envConta(), d = await dono(env), c = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const id = (await call(env, "GET", "/api/account", { user: c.cookie })).data.account.id;
+  const e = await entrar(env, c.auth);
+  assert.equal(e.data.conta, id);
+  const opt = await call(env, "POST", "/auth/reauth/options", { user: e.cookie, body: {}, headers: ip() });
+  const credential = await assinar(c.auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: e.cookie, body: { challengeId: opt.data.challengeId, credential }, headers: ip() })).data.conta, id);
+});
