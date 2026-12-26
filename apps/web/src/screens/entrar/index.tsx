@@ -7,13 +7,16 @@
 // embaixo do botão (ou do campo do código) que falhou; tudo na casca (casca.tsx): uma coluna no iPhone, duas metades no computador.
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
+import { destinoInterno } from "@ciclo/core/entrar-retomar";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
-import { HttpError, SERVER, api } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, contaDoAparelho } from "../../lib/api/index.ts";
+import { erroHumano } from "../../lib/aviso/texto.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Casca, Dicas, ErroEn, TopoEn, useLargo } from "./casca.tsx";
 import { IcEn } from "./en-icones.tsx";
 import { erroCodigoRecuperacao } from "./convite.ts";
+import { guardarPasso, limparPasso, passoGuardado } from "./passo.ts";
 import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
@@ -30,21 +33,18 @@ const carregarRevisao = () => import("./revisao.tsx").then((m) => m.Revisao);
 /** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
 const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
-type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao";
+type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "criada";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
-/** Só rotas internas do app (#tela…), nunca #entrar/#convite de novo. */
-function destino(volta?: string) {
-  return volta && /^#[a-z]/.test(volta) && !/^#(entrar|convite)/.test(volta) ? volta : "#hoje";
-}
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string) { limparPasso(); location.hash = h; location.reload(); }
 
 export default function Entrar({ route }: { route: Route }) {
   const q = route.query;
   // /#convite/<código> (e o formato antigo #entrar?convite=) abrem o cadastro; o código sai da URL assim que é lido
   const codigoUrl = route.screen === "convite" ? route.parts[0] ?? "" : q.convite ?? "";
   const [codigoConvite, setCodigoConvite] = useState(codigoUrl);
-  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : "inicio";
+  const [guardado] = useState(() => (codigoUrl || q.modo ? null : passoGuardado())); // #741 a página recarregou no meio: volta para o mesmo passo
+  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : guardado?.passo ?? "inicio";
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
   useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
@@ -65,7 +65,10 @@ export default function Entrar({ route }: { route: Route }) {
   const [pedeRobo, setPedeRobo] = useState(false);
   const [token, setToken] = useState("");
   const [tsVez, setTsVez] = useState(0);
-  const volta = destino(q.volta);
+  const volta = destinoInterno(q.volta);
+  // #741 mandado para cá num aparelho que já abriu uma conta (sair limpa essa marca): diz por que está pedindo para entrar
+  const [caiu] = useState(() => inicial === "inicio" && !!q.volta && !!contaDoAparelho());
+  useEffect(() => { if (modo === "inicio") limparPasso(); else if (modo === "convite" || modo === "recuperar" || modo === "dono") guardarPasso(modo); }, [modo]);
   // #175 app instalado (ícone da tela de início) sem sessão: "Bem-vindo de volta", sem convite, vagas nem tutorial (convite com código segue valendo)
   const [instalado] = useState(appInstalado);
   const bemVindo = C.entradaNoApp({ instalado, comConvite: !!codigoUrl }) === "bem-vindo";
@@ -104,7 +107,7 @@ export default function Entrar({ route }: { route: Route }) {
     }
   };
   const entrarComGoogle = () => run(async () => {
-    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...ts() });
+    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...(volta !== "#hoje" ? { volta } : {}), ...ts() });
     if (typeof r?.url !== "string" || !r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
     location.assign(r.url);
   }, "google");
@@ -141,6 +144,12 @@ export default function Entrar({ route }: { route: Route }) {
     setCodigoConvite(c); setAbrirCadastro(true);
   };
 
+  if (modo === "criada") return <Casca>
+    {marca}
+    <div class="en-intro"><h1>Seu acesso já está criado</h1>
+      <p class="sub">A página recarregou, e os códigos de recuperação só aparecem uma vez. Se não deu tempo de guardar, gere outros em Conta → Segurança.</p></div>
+    <div class="en-pe"><Botao v="pri" grande cheio onClick={() => irPara("#hoje")}>Abrir o app</Botao></div>
+  </Casca>;
   if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
   if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
 
@@ -149,6 +158,8 @@ export default function Entrar({ route }: { route: Route }) {
     <form class="cad-form" noValidate onSubmit={enviarConvite}>
       <div class="en-intro"><h1>Tenho um convite</h1>
         <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p></div>
+      {errou("google")}
+      {guardado?.passo === "convite" && <Dica estado="info" texto role="status">A página recarregou. Por segurança, o convite não fica guardado: abra o link ou cole o código de novo.{guardado.cad ? " O que você já preencheu volta em seguida." : ""}</Dica>}
       <div class={`en-campo${erroCampo ? " inv" : ""}`}>
         <label class="f" for="en-conv">Código do convite</label>
         <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go"
@@ -166,10 +177,12 @@ export default function Entrar({ route }: { route: Route }) {
     {sem && <Dica estado="info" texto>{sem}</Dica>}
     <div class="en-pe">
       <Botao v="pri" grande cheio disabled={busy || !!sem} onClick={() => run(async () => {
-        try { await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401) { setModo("inicio"); throw new Error("Sua sessão terminou: entre de novo."); } throw e; }
+        try { await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401) { setModo("inicio"); throw erroHumano(new Error("Sua sessão terminou: entre de novo.")); } throw e; }
         irPara(volta);
       })}>{faceId("Continuar com Face ID")}</Botao>
       {errou("padrao")}
+      {/* #741 conta só com Google, ou Face ID que não passa: sem isto o único caminho era sair */}
+      <Botao v="texto" cheio disabled={busy} onClick={() => { replace(href("entrar", [], { volta: q.volta })); ir("inicio")(); }}>Entrar de outro jeito</Botao>
       <Botao v="texto" cheio onClick={() => run(sair)}>Sair desta conta</Botao>
     </div>
   </Casca>;
@@ -180,6 +193,7 @@ export default function Entrar({ route }: { route: Route }) {
     {abas}
 
     {modo === "inicio" && <div class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-inicio">
+      {caiu && !erro && <Dica estado="info" texto role="status">Sua sessão terminou por segurança: ficou muito tempo sem uso, chegou ao prazo máximo ou foi encerrada em outro aparelho. Entre de novo para voltar aonde estava.</Dica>}
       <p class="sub">{bemVindo ? "Toque para entrar." : "Use o mesmo jeito com que criou a conta."}</p>
       <Dicas itens={[["rosto", "O Face ID fica no aparelho: o Myko nunca vê o seu rosto."], ["chave", "Perdeu o aparelho? Use um código em “Recuperar acesso”."]]} />
       {sem && <Dica estado="info" texto>{sem}</Dica>}
@@ -202,6 +216,7 @@ export default function Entrar({ route }: { route: Route }) {
 
     {modo === "recuperar" && <form class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-recuperar" noValidate onSubmit={enviarRecuperar}>
       <p class="sub">Perdeu o aparelho? Use um dos códigos que você guardou no cadastro. Cada código entra uma vez. Depois, em Conta → Segurança, crie uma passkey nova neste aparelho.</p>
+      {guardado?.passo === "recuperar" && <Dica estado="info" texto role="status">A página recarregou. Por segurança, o código não fica guardado: digite de novo.</Dica>}
       <div class={`en-campo${erroCampo || (erro && onde === "padrao") ? " inv" : ""}`}>
         <label class="f" for="en-rec">Código de recuperação</label>
         <input id="en-rec" ref={campoRec} class="input mono" value={codigo} onInput={(e) => setCodigo(e.currentTarget.value)} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} required maxLength={16} placeholder="XXXX-XXXX-XX" enterkeyhint="go"

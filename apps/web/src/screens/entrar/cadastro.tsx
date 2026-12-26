@@ -21,6 +21,8 @@ import { Instalar } from "./instalar.tsx";
 import { Tema } from "./tema.tsx";
 import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
+import { chaveDoConvite } from "@ciclo/core/entrar-retomar";
+import { guardarPasso, limparPasso, passoGuardado } from "./passo.ts";
 import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
 import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
@@ -40,7 +42,9 @@ interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailM
 type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
 /** #433 a palavra de cada etapa da conta no topo ("Passo 1 de 3 · Conta"). */
 const PALAVRA: Partial<Record<Etapa, string>> = { setup: "Código", conta: "Conta", entrar: "Acesso", boas: "Acesso novo", faceid: "Acesso novo" };
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string) { limparPasso(); location.hash = h; location.reload(); }
+
+const soCampos = ({ email, nome, sobrenome }: { email: string; nome: string; sobrenome: string }) => ({ email, nome, sobrenome });
 
 /** `catalogo` só os testes trocam (o "depois de publicar"): em produção é o do core, o mesmo do servidor. */
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalogo = CATALOGO }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void; catalogo?: Catalogo }) {
@@ -54,7 +58,9 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const [fatal, setFatal] = useState("");
   const [busy, setBusy] = useState(false);
   const [etapa, setEtapa] = useState<Etapa>(modo === "dono" ? "setup" : "convite");
-  const [f, setF] = useState({ setup: "", email: "", nome: "", sobrenome: "" });
+  // #741 recarregou no meio: o rascunho só volta para o mesmo convite (ou para o primeiro acesso do dono), sem código e sem as caixas
+  const [guardado] = useState(() => { const g = passoGuardado(); return g?.passo === modo ? g.cad : undefined; });
+  const [f, setF] = useState(() => ({ setup: "", email: "", nome: "", sobrenome: "", ...(modo === "dono" && guardado?.chave === "dono" ? soCampos(guardado) : {}) }));
   const [esc, setEsc] = useState<Escolhas>({}); // #376 cada caixa do aceite: nada marcado ao abrir
   const [codigos, setCodigos] = useState<string[]>([]);
   const [contaNova, setContaNova] = useState<string | undefined>(); // #398 a conta que acabou de ser criada: dona da preferência do passo 2
@@ -69,10 +75,20 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
 
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
-    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "" })); })
+    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => {
+      const g = !p.reset && guardado?.chave === chaveDoConvite(p) ? guardado : null;
+      setPrev(p); setEtapa(p.reset ? "boas" : g?.etapa === "conta" ? "conta" : g?.etapa === "aceite" ? PASSOS[0] ?? "entrar" : "convite");
+      setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "", ...(g ? soCampos(g) : {}) }));
+    })
       .catch((e) => setFatal(e instanceof HttpError && e.status < 500 && e.status !== 429 ? e.message : e instanceof HttpError ? erroCadastro(e) : "Sem conexão. Abra o link de novo quando tiver internet."));
   }, [codigo]);
   useEffect(() => { titulo.current?.focus({ preventScroll: true } as FocusOptions); setErro(""); setSair(false); setTentou(false); }, [etapa]);
+  // #741 a cada mudança, o passo e os campos não secretos ficam guardados nesta aba; o convite recusado limpa
+  useEffect(() => {
+    if (fatal) return limparPasso();
+    if (codigos.length || (modo === "convite" && (!prev || prev.reset))) return;
+    guardarPasso(modo, { chave: prev ? chaveDoConvite(prev) : "dono", etapa: etapa === "convite" || etapa === "setup" ? "inicio" : etapa === "conta" ? "conta" : "aceite", email: f.email, nome: f.nome, sobrenome: f.sobrenome });
+  }, [etapa, f.email, f.nome, f.sobrenome, prev, fatal]);
   // a contagem do convite anda sozinha (a cada 30 s basta: ela mostra dias, horas e minutos)
   useEffect(() => {
     if (modo !== "convite" || noApp.app) return;
@@ -136,7 +152,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
     try {
       const r = await criarPasskey(body);
       setContaNova(r.conta);
-      if (r.codigos?.length) { setCodigos(r.codigos); setEtapa("codigos"); } else irPara("#hoje");
+      if (r.codigos?.length) { guardarPasso("criada"); setCodigos(r.codigos); setEtapa("codigos"); } else irPara("#hoje");
     } catch (e) {
       const code = (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : null) ?? "";
       if (conviteSemSaida(e)) { setFatal(erroCadastro(e)); return; }
