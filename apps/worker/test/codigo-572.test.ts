@@ -3,7 +3,7 @@
 // Produtos, contas e códigos fictícios.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { MSG_NAO_ACHEI, SELO_CONFERIDO } from "@ciclo/core/comida-codigo";
+import { COTA_CODIGO_DIA, MAX_BYTES_OFF, MSG_NAO_ACHEI, SELO_CONFERIDO } from "@ciclo/core/comida-codigo";
 import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { buscarAlimento } from "../src/porcao-ia.ts";
 import { buscarPorCodigo } from "../src/alimento-codigo.ts";
@@ -110,4 +110,33 @@ test("MCP ciclo_alimento_buscar: por codigo devolve produto e próximo passo; n�
   assert.ok((await ler({})).erro);
   assert.ok((await ler({ codigo: "7894900027013", nome: "refri" })).erro);
   assert.ok((await ler({ codigo: "x" })).erro, "schema recusa");
+});
+
+/** EAN-8 fictício válido a partir de 7 dígitos (dígito verificador GS1). */
+const ean8 = (corpo: string) => { let s = 0; for (let i = 0; i < 7; i++) s += Number(corpo[6 - i]) * (i % 2 === 0 ? 3 : 1); return corpo + ((10 - (s % 10)) % 10); };
+
+test("cota por conta: busca fora do cache conta; acima do limite, 429 com mensagem clara e nada sai; cache e outra conta seguem", async () => {
+  const env = autorizarEnvios(makeEnv());
+  const saiu = off(() => j({ status: 0 }, 404));
+  for (let i = 0; i < COTA_CODIGO_DIA; i++) assert.equal((await call(env, "GET", `/api/food-codigo/${ean8(String(1000000 + i))}`, { user: "ana" })).status, 200);
+  assert.equal(saiu.length, COTA_CODIGO_DIA);
+  const r = await call(env, "GET", `/api/food-codigo/${ean8("2000000")}`, { user: "ana" });
+  assert.equal(r.status, 429, r.text);
+  assert.match(r.data.error, /buscas por código/);
+  assert.equal(r.data.msg_humana, true);
+  assert.equal(saiu.length, COTA_CODIGO_DIA, "acima da cota nada vai ao Open Food Facts");
+  assert.equal((await call(env, "GET", `/api/food-codigo/${ean8("1000000")}`, { user: "ana" })).status, 200, "o que já está no cache não gasta cota");
+  assert.equal((await call(env, "GET", `/api/food-codigo/${ean8("2000000")}`, { user: "bia" })).status, 200, "a cota é de cada conta");
+  assert.deepEqual(await buscarAlimento(env, await uid(env, "ana"), { codigo: ean8("3000000") }), [], "buscar_alimento sem cota: lista vazia, sem erro");
+});
+
+test("resposta do OFF acima do teto de bytes: indisponível, sem ler tudo e sem cache", async () => {
+  const env = autorizarEnvios(makeEnv());
+  const grande = JSON.stringify({ ...PRODUTO, lixo: "x".repeat(MAX_BYTES_OFF) });
+  const saiu = off(() => new Response(grande, { status: 200, headers: { "Content-Type": "application/json" } }));
+  const r = await call(env, "GET", "/api/food-codigo/7894900027013", { user: "ana" });
+  assert.deepEqual([r.status, r.data.achado, r.data.motivo], [200, false, "indisponivel"]);
+  const semTamanho = off(() => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(grande)); c.close(); } }), { status: 200 }));
+  assert.equal((await call(env, "GET", "/api/food-codigo/7894900027013", { user: "ana" })).data.motivo, "indisponivel", "sem Content-Length também");
+  assert.equal(saiu.length + semTamanho.length, 2, "sem cache: a 2ª tentativa saiu de novo");
 });

@@ -2,7 +2,8 @@
 // barras"); cada quadro é lido no aparelho e nenhuma imagem sai dele. Leitor: `BarcodeDetector` quando existe e lê EAN-13; senão o
 // zxing-wasm, baixado só aqui (chunk próprio + .wasm servido pelo app, `locateFile` local, nunca CDN). Sem câmera: fica a digitação.
 // O .wasm entra como asset do Vite por glob (não por `import ...?url`): os testes empacotam a tela com esbuild, que não carrega .wasm;
-// o glob só é lido aqui, no build do Vite, e a função que o usa nunca roda nos testes.
+// o glob só é lido aqui, no build do Vite, e a função que o usa nunca roda nos testes. Se o pacote mudar de lugar, o glob volta vazio:
+// scripts/orcamento-js.mjs (no `npm run build`) falha sem o .wasm em dist/assets ou sem o chunk do leitor apontando para ele.
 const urlDoWasm = () => Object.values(import.meta.glob<string>("../../../../../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm", { query: "?url", import: "default", eager: true }))[0];
 
 /** Lê um quadro do vídeo: o texto do código ou null. */

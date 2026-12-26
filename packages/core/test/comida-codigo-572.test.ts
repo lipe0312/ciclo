@@ -56,6 +56,14 @@ test("codigoDoTexto: só um número de código válido sozinho conta como códig
   assert.equal(codigoDoTexto("código 7894900027013"), "7894900027013");
   assert.equal(codigoDoTexto("7894900027014"), null);
   assert.equal(codigoDoTexto("2 ovos e 150 g de arroz"), null);
+  // só com contexto de produto: a palavra código/barras/EAN/UPC/GTIN ou o número sozinho (telefone com DDI, pedido, nota fiscal não vão ao OFF)
+  assert.equal(codigoDoTexto("EAN 7894900027013"), "7894900027013");
+  assert.equal(codigoDoTexto("barras: 7894900027013"), "7894900027013");
+  assert.equal(codigoDoTexto(" 7894-900027013 "), null, "número com hífen no meio não é um número só");
+  assert.equal(codigoDoTexto("me liga no 7894900027013 depois do almoço"), null, "número no meio de frase sem contexto");
+  assert.equal(codigoDoTexto("+7894900027013"), null, "com + na frente é telefone (DDI)");
+  assert.equal(codigoDoTexto("código +7894900027013"), null, "DDI mesmo com a palavra código");
+  assert.equal(codigoDoTexto("whey 7894900027013"), null, "nome de alimento + número: sem contexto de código");
 });
 
 test("refrigerante: unidade 600 ml, porção do rótulo 200 ml e 100 ml; kcal e proteína de cada; selo conferido", () => {

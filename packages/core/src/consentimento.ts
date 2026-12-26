@@ -24,7 +24,7 @@ export const OPERADORES_TRANSFERENCIA: readonly Operador[] = [
   { nome: "Google Gemini", pais: "Estados Unidos e outros países onde opera", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "OpenRouter", pais: "Estados Unidos (repassa ao modelo que você escolher)", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "DeepSeek", pais: "China", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
-  { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem (recebe só o texto do alimento)", quando: "se_usar" },
+  { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem ou um produto pelo código de barras (recebe só o nome do alimento ou o código)", quando: "se_usar" },
   { nome: "OpenStreetMap", pais: "fora do Brasil", para: "buscar academia e mostrar o mapa", quando: "se_usar" },
 ];
 
@@ -225,7 +225,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "transferencia_internacional@2026-12-23": "1fcbaad0d1249755dca87392efafdee4b6c918d4416e29d5d7f36422154f5b41",
   "transferencia_google@2026-12-23": "a6215fac16abbd6d35c6c81b146bbe83592b81c4bfafe612857909c8319b8517",
   "transferencia_ia@2026-12-23": "2e48d4d3d9a7224cb6ddbe86536f1a8f5fe76259e8e6be9ac9c1d16fd6dad278",
-  "transferencia_off@2026-12-25": "b3a7b257220f6d9ca2b45b8d93300b9a1245c882408d612b23fb1a15c501787b", // #572 texto ou código de barras
+  "transferencia_off@2026-12-25": "8decf6771f9297348ddc2f9549a14f99b1253fadcccb0ad2941b0b0b53e18f15", // #572 texto ou código de barras (rascunho, nunca em vigor: o selo acompanha o texto)
   "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
   "medicao_detalhada@2026-12-23": "07ed9409eb1b1ae4a49e5f5db090a9a369fbefabc0ae7f08701fc68e35209605", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
   "transferencia_app_openai@2026-12-23": "c57e4eac685a563b5dc78c28f497eb445f863635ed7784a7587926e334965e63", // #625

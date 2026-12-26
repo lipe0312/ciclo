@@ -19,6 +19,11 @@ export const MSG_NAO_ACHEI = "Não achei esse código. Mande a foto da tabela pa
 export const MSG_CODIGO_INVALIDO = "Esse número não é um código de barras válido. Confira os dígitos embaixo das barras.";
 /** Campos pedidos ao OFF: só o que a normalização usa (resposta pequena, cabe no cache). */
 export const CAMPOS_OFF = "code,product_name,product_name_pt,brands,quantity,product_quantity,product_quantity_unit,serving_size,serving_quantity,nutriments,states_tags";
+/** Buscas por código fora do cache, por conta e por dia (o cache e o "não achado" não contam): acima disso, 429. */
+export const COTA_CODIGO_DIA = 60;
+export const MSG_SEM_COTA_CODIGO = "Muitas buscas por código hoje. Digite os valores do rótulo ou tente de novo amanhã.";
+/** Teto da resposta do OFF lida pelo Worker (com `fields`, um produto tem poucos KB). */
+export const MAX_BYTES_OFF = 256 * 1024;
 /** Só o código sai na URL. */
 export const URL_OFF_CODIGO = (codigo: string) => `https://world.openfoodfacts.org/api/v2/product/${codigo}.json?fields=${CAMPOS_OFF}`;
 /** Até onde "1 unidade" é a porção que já vem marcada; acima (pote de whey, litro de leite) começa pela porção do rótulo. */
@@ -41,10 +46,15 @@ export function validarCodigo(entrada: string): ValidacaoCodigo {
   return { ok: true, codigo: d, formato: d.length === 8 ? "ean8" : "ean13" };
 }
 
-/** Um código válido sozinho no texto (ex.: "7894900027013" ou "código 7894900027013"); qualquer outra coisa = null. */
+/** Palavras que dizem "isto é um código de produto" (o número sozinho também vale). */
+const CONTEXTO_CODIGO = /c[oó]digo|barras|\b(?:ean|upc|gtin)\b/i;
+/** Um código válido no texto, só com contexto de produto: o número sozinho ("7894900027013") ou junto de código/barras/EAN/UPC/GTIN
+ *  ("código 7894900027013"). Número no meio de frase, com + na frente (telefone com DDI) ou mais de um número = null: nada vai ao OFF. */
 export function codigoDoTexto(texto: string): string | null {
-  const achados = String(texto ?? "").match(/\b\d{8,14}\b/g);
-  if (!achados || achados.length !== 1) return null;
+  const t = String(texto ?? "").trim();
+  const achados = t.match(/(?<![\d+])\+?\d{8,14}(?!\d)/g);
+  if (!achados || achados.length !== 1 || achados[0].startsWith("+")) return null;
+  if (t !== achados[0] && !CONTEXTO_CODIGO.test(t)) return null;
   const v = validarCodigo(achados[0]);
   return v.ok ? v.codigo : null;
 }

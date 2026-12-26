@@ -8,7 +8,7 @@ import { MSG_NAO_ACHEI, porcaoInicial, textoDoProduto, validarCodigo } from "@ci
 import type { PorcaoProduto, ProdutoCodigo } from "@ciclo/core/comida-codigo";
 import { api } from "../../lib/api/index.ts";
 import { garantirEnvio } from "../../lib/autorizacao/aviso.tsx";
-import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
+import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
 import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -41,15 +41,19 @@ const SEM_CONEXAO = "Sem conexão com o Ciclo agora. Digite os valores do rótul
 
 const g1 = (n: number) => fmt(n, Math.round(n * 10) % 10 ? 1 : 0);
 const numero = (s: string) => { const n = Number(s.replace(",", ".").trim()); return s.trim() && Number.isFinite(n) && n >= 0 ? n : null; };
-/** Rótulo curto do chip (3 cabem em 390 px); o texto inteiro fica no rótulo do leitor de tela. */
-const chipDe = (x: PorcaoProduto, un: string) => (x.id === "unidade" ? `1 un. · ${g1(x.g)} ${un}` : x.id === "rotulo" ? `Porção · ${g1(x.g)} ${un}` : `100 ${un}`);
+/** Rótulo curto do chip: os 3 dividem uma linha só em 390 px (CSS `.lc-porcoes`); o texto inteiro fica no rótulo do leitor de tela. */
+const chipDe = (x: PorcaoProduto, un: string) => (x.id === "unidade" ? `1 un. ${g1(x.g)} ${un}` : x.id === "rotulo" ? `Porção ${g1(x.g)} ${un}` : `100 ${un}`);
 
 /** Abre a folha do leitor. `aoAdicionar` recebe o produto já com a porção: quem chama abre a prévia (nada é gravado aqui). */
 export function abrirLeitor(aoAdicionar: (p: ProdutoLido) => void) {
-  openSheet(() => <><SheetHead kicker="Comida" title="Ler código de barras" /><LeitorCodigo aoAdicionar={(p) => { closeSheet(); aoAdicionar(p); }} /></>, undefined, { grande: true });
+  // folha grande só com a câmera aberta; nos outros estados (cartão, não achado, digitar) a altura é a do conteúdo
+  let grande = true;
+  const view = () => <><SheetHead kicker="Comida" title="Ler código de barras" /><LeitorCodigo aoAdicionar={(p) => { closeSheet(); aoAdicionar(p); }} tamanho={tamanho} /></>;
+  const tamanho = (g: boolean) => { if (g !== grande && isSheetOpen()) { grande = g; openSheet(view, undefined, { grande }); } };
+  openSheet(view, undefined, { grande });
 }
 
-function LeitorCodigo({ aoAdicionar }: { aoAdicionar: (p: ProdutoLido) => void }) {
+function LeitorCodigo({ aoAdicionar, tamanho }: { aoAdicionar: (p: ProdutoLido) => void; tamanho: (grande: boolean) => void }) {
   const [fase, setFase] = useState<Fase>({ f: "lendo" });
   const [aviso, setAviso] = useState(""); // câmera indisponível: a frase aparece no lugar do vídeo
   const [digitado, setDigitado] = useState(""), [erroCampo, setErroCampo] = useState("");
@@ -102,10 +106,11 @@ function LeitorCodigo({ aoAdicionar }: { aoAdicionar: (p: ProdutoLido) => void }
     return parar;
   }, [fase.f]);
   useEffect(() => () => { vivo.current = false; }, []);
+  useEffect(() => { tamanho(fase.f === "lendo" && !aviso); }, [fase.f, aviso]);
 
   const enviarDigitado = (e: Event) => {
     e.preventDefault();
-    const v = validarCodigo(digitado);
+    const v = validarCodigo(campo.current?.value ?? digitado); // o valor do campo agora (colar e tocar em Buscar no mesmo quadro)
     if (!v.ok) { setErroCampo(v.erro); campo.current?.focus(); return; }
     setErroCampo("");
     void buscar(v.codigo);
@@ -113,13 +118,13 @@ function LeitorCodigo({ aoAdicionar }: { aoAdicionar: (p: ProdutoLido) => void }
   const lerOutro = () => { setDigitado(""); setErroCampo(""); setAviso(""); setFase({ f: "lendo" }); };
 
   return <div class="lc">
-    {fase.f === "lendo" && <div class="lc-camera">
-      {aviso
-        ? <Dica estado="info" role="status" cls="lc-aviso">{aviso}</Dica>
-        : <><video ref={video} class="lc-video" playsInline muted autoplay aria-label="Imagem da câmera" />
-          <div class="lc-moldura" aria-hidden="true" />
-          <p class="lc-guia small">Centralize o código na moldura</p></>}
-    </div>}
+    {fase.f === "lendo" && (aviso
+      ? <Dica estado="info" role="status" cls="lc-aviso">{aviso}</Dica>
+      : <div class="lc-camera">
+        <video ref={video} class="lc-video" playsInline muted autoplay aria-label="Imagem da câmera" />
+        <div class="lc-moldura" aria-hidden="true" />
+        <p class="lc-guia small">Centralize o código na moldura</p>
+      </div>)}
     {fase.f === "lendo" && !aviso && <p class="small sub lc-privacidade">A imagem fica no aparelho. Só o número do código vai ao Open Food Facts.</p>}
     {fase.f === "buscando" && <Dica estado="falta" role="status" cls="lc-status">Buscando o código <span class="num">{fase.codigo}</span>…</Dica>}
     {fase.f === "produto" && <CartaoProduto p={fase.p} aoAdicionar={aoAdicionar} lerOutro={lerOutro} />}
@@ -165,7 +170,7 @@ function CartaoProduto({ p, aoAdicionar, lerOutro }: { p: ProdutoCodigo; aoAdici
     </header>
     <Dica estado={p.conferido ? "feito" : "atencao"} cls="lc-selo">{p.conferido ? p.selo : `${p.selo}: os dados do Open Food Facts estão incompletos. Ajuste se precisar.`}</Dica>
     <div class="chips lc-porcoes" role="group" aria-label="Porção">
-      {p.porcoes.map((x) => <Chip key={x.id} on={porcao?.id === x.id} label={x.rotulo} onClick={() => setPorcao(x)}>{chipDe(x, p.unidade)}</Chip>)}
+      {p.porcoes.map((x) => <Chip key={x.id} on={porcao?.id === x.id} label={x.rotulo} onClick={() => setPorcao(x)}><span class="lc-chip-t">{chipDe(x, p.unidade)}</span></Chip>)}
     </div>
     {editavel
       ? <div class="lc-valores">
