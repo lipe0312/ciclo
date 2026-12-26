@@ -3,7 +3,7 @@
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
 import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
-import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, CAMPOS_ERRO, lerPedidoDeCorrecao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, MUSCULOS_DO_PLANO, musculosComVolume, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
+import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, CAMPOS_ERRO, lerPedidoDeCorrecao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, MUSCULOS_DO_PLANO, musculosComVolume, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems, contextoDaDor } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
 import type { CompactItem, Mode, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -11,7 +11,7 @@ import { validarPatchGerador } from "./gerador.ts";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 import { EMPTY_MSG, buildDayInput, closeStaleSessions, countGyms, getProfile, hitRateLimit, listGyms, previaDaCorrecaoDoPerfil, saveProfile, sessoesDeCarga, upsertPain, weekState } from "./db.ts";
 import { cargasPorLocal, faixasDoDia, linhaCarga } from "./carga-sugerida.ts";
-import { HttpError, date, id, int, json, num, oneOf, str } from "./http.ts";
+import { HttpError, date, id, int, json, num, oneOf, readJson, str } from "./http.ts";
 import { FOOD_COLS, basePessoal, foodOut } from "./comida.ts";
 import { TOOLS_COMIDA } from "./mcp-comida.ts";
 import { TOOLS_COMIDA_EDITAR } from "./mcp-comida-editar.ts";
@@ -236,9 +236,13 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "ciclo_registrar_dor",
-    description: `Registra dor no mapa. Regiões: ver o enum (articulações e porções <porção>-e/-d). Intensidade 1 leve, 2 média, 3 forte. Dor forte/persistente: recomendar profissional.`,
-    inputSchema: obj({ region: { type: "string", enum: PAIN_REGIONS.map((r) => r.id) }, intensity: { type: "integer", minimum: 1, maximum: 3 }, kind: { type: "string" }, context: { type: "string" } }, ["region", "intensity"]),
-    run: async (a, env, uid) => upsertPain(env, uid, a),
+    description: `Registra dor no mapa. Regiões: ver o enum (articulações e porções <porção>-e/-d). Intensidade 1 leve, 2 média, 3 forte. Num músculo, leve tira só os exercícios que usam a região; média ou forte tira o músculo inteiro. exerciseId = o exercício que dói (sai em qualquer intensidade). Dor forte/persistente: recomendar profissional.`,
+    inputSchema: obj({ region: { type: "string", enum: PAIN_REGIONS.map((r) => r.id) }, intensity: { type: "integer", minimum: 1, maximum: 3 }, exerciseId: { type: "string" }, kind: { type: "string" }, context: { type: "string" } }, ["region", "intensity"]),
+    run: async (a, env, uid) => {
+      // #443 o id vai à parte (upsertPain valida e guarda); o nome vai no contexto, no formato do campo "Em qual exercício?" do app
+      const context = a.exerciseId == null ? a.context : contextoDaDor(oneOf(a.exerciseId, "exerciseId", EXERCISES.map((e) => e.id)), str(a.context, "context", 300, false));
+      return upsertPain(env, uid, { ...a, context });
+    },
   },
   {
     name: "ciclo_registrar_comida", oculta: true,
@@ -467,6 +471,14 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
       if (m.method.startsWith("notifications/")) return null;
       return err(m.id, -32601, "método não suportado");
   }
+}
+
+/** #311 Recusa antes do protocolo (`{error, code}`): o mesmo status, como erro JSON-RPC com o id do pedido (lote, corpo ilegível ou acima de 8 KB = null). */
+export async function recusarMcp(req: Request, recusa: Response): Promise<Response> {
+  const { error: message, ...data } = await recusa.json() as { error: string; code: string };
+  const rid = (await readJson<{ id?: unknown } | null>(req, 8 * 1024).catch(() => null))?.id; // já recusado: 8 KB bastam para o id
+  const id = typeof rid === "number" || (typeof rid === "string" && rid.length <= 200) ? rid : null;
+  return json({ jsonrpc: "2.0", id, error: { code: -32003, message, data } }, recusa.status);
 }
 
 export async function handleMcp(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {

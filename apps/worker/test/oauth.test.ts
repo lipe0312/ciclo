@@ -414,7 +414,7 @@ test("#62 aceite pendente: o consentimento recusa e o token OAuth também não u
   const tabela = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%consent%'").all().map((r: any) => r.name)[0];
   env.DB.raw.prepare(`DELETE FROM ${tabela}`).run(); // termos "atualizados": ninguém aceitou ainda
   const r = await mcp(env, t.access_token, "ciclo_memoria_listar");
-  assert.equal(r.status, 403); assert.equal(r.data.code, "aceite");
+  assert.equal(r.status, 403); assert.equal(r.data.error.data.code, "aceite");
   const q = new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: "S256" });
   const req = (await call(env, "GET", `/oauth/authorize?${q}`, { headers: ip() })).headers.get("location")!.split("=")[1];
   const nao = await call(env, "POST", "/oauth/decidir", { body: { req, permitir: true }, headers: { Cookie: d.cookie, Origin: O } });

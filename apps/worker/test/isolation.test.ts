@@ -166,6 +166,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],
     ["POST /api/account/recovery-codes", () => a("POST", "/api/account/recovery-codes", {}), 201],
     ["GET /api/account/people", () => a("GET", "/api/account/people"), 403],
+    ["GET /api/account/cota", () => a("GET", "/api/account/cota"), 403],
     ["POST /api/account/invites", () => a("POST", "/api/account/invites", {}), 403],
     ["DELETE /api/account/invites/:id", () => a("DELETE", "/api/account/invites/x1"), 403],
     ["POST /api/account/people/:id/reset", () => a("POST", `/api/account/people/${B.uid}/reset`, {}), 403],
@@ -494,7 +495,7 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
   const tok = await newMcpToken();
   env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, admId, tok.hash, Date.now());
   const ra = await mcp(env, tok.token, "ciclo_estado");
-  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.code, "conta_admin"); noLeakB(ra.text);
+  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.error.data.code, "conta_admin"); noLeakB(ra.text);
   assert.equal((await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 403);
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
   assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");

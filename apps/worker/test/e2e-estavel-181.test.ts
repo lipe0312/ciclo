@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 // scripts JS (sem tipos)
-import { emCI, esperarEstavel, esperarPrimeiroBuild, umaVezMais, usarWatch } from "../../../scripts/cenarios/estavel.mjs";
+import { emCI, esperarEstavel, esperarPrimeiroBuild, semearComRepeticao, umaVezMais, usarWatch } from "../../../scripts/cenarios/estavel.mjs";
 
 const ROOT = new URL("../../../", import.meta.url);
 const ler = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
@@ -58,10 +58,35 @@ test("umaVezMais: local não repete; no CI repete UMA vez com ::warning:: e o mo
   assert.equal(chamadas, 1, "sucesso na 1ª: sem repetir nem avisar");
 });
 
+test("#649 semeio: queda de conexão limpa e semeia de novo (até 3); outro erro propaga na hora", async () => {
+  const queda = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });
+  const passos: string[] = [], logs: string[] = [];
+  const limpar = async () => { passos.push("limpar"); };
+  let n = 0;
+  await semearComRepeticao(async () => { passos.push("semear"); if (++n < 3) throw queda(); }, limpar, { log: (l: string) => logs.push(l) });
+  assert.deepEqual(passos, ["semear", "limpar", "semear", "limpar", "semear"], "nunca semeia por cima do que ficou pela metade");
+  assert.equal(logs.length, 2);
+  assert.match(logs[0], /UND_ERR_SOCKET/);
+
+  n = 0;
+  await assert.rejects(semearComRepeticao(async () => { n++; throw queda(); }, limpar, { log: () => {} }), /fetch failed/);
+  assert.equal(n, 3, "desiste na 3ª");
+  n = 0;
+  await assert.rejects(semearComRepeticao(async () => { n++; throw new Error("POST /api/food → 500"); }, limpar, { log: () => {} }), /500/);
+  assert.equal(n, 1, "erro do servidor não repete");
+});
+
+test("#649 fiação: o SQL do semeio não trava o event loop (conexão velha no pool vira 'fetch failed') e os dois semeios repetem", () => {
+  const d = ler("scripts/dev-cenario.mjs");
+  assert.doesNotMatch(d, /execFileSync\("npx"/);
+  assert.equal((d.match(/semearComRepeticao\(/g) ?? []).length, 1, "um só ponto de semeio, usado na subida e no reset");
+  assert.equal((d.match(/await semear\(\)/g) ?? []).length, 2);
+});
+
 test("fiação: dev-cenario espera o 1º build antes do wrangler e o Worker estável antes de semear; roteiros aquecem o Chrome e usam o retry", () => {
   const d = ler("scripts/dev-cenario.mjs");
   assert.ok(d.indexOf("esperarPrimeiroBuild(") < d.indexOf("kids.push(wrangler(cmd.dev))"), "1º build antes do wrangler");
-  assert.ok(d.indexOf("esperarEstavel(") < d.indexOf("await cen.seed(ctx())"), "estável antes do semeio");
+  assert.ok(d.indexOf("esperarEstavel(") < d.indexOf("await semear()"), "estável antes do semeio");
   assert.match(d, /if \(usarWatch\(\)\)/);
   const e = ler("scripts/e2e-cenario.mjs");
   assert.match(e, /\.view\.on > \*/, "espera o conteúdo da tela, não só a casca");

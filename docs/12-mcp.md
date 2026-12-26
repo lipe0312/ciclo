@@ -1,4 +1,4 @@
-# 12 · MCP do Ciclo: contrato (v1.9.0)
+# 12 · MCP do Ciclo: contrato (v1.10.0)
 
 O Ciclo é um servidor MCP remoto (Streamable HTTP, respostas JSON, sem estado) em `/mcp`. Qualquer cliente MCP com OAuth conecta: claude.ai, Claude Desktop/Code, ChatGPT (conectores), Gemini CLI, Cursor/VS Code. A rotina automática da caixa só existe no Claude (Claude Code agendado); as outras IAs funcionam no modo conversa.
 
@@ -38,7 +38,7 @@ L = lê (escopo `ler`), E = escreve (escopo `escrever`). Os schemas completos es
 | `ciclo_treino_corrigir` | E (destrutiva) | Corrige o registrado num dia, mesmo já feito (#123): apagar séries ou o exercício inteiro, corrigir uma série, descartar sessão duplicada ou mesclar as do dia. Só `date` lê o dia numerado; mudança = prévia → `confirmar`. | `date` (≤7 dias), `apagar[{exercicioId, series?}]`, `corrigir[{exercicioId, serie, kg?, reps?/segundos?, rir?}]`, `descartarSessao?`, `mesclar?`, `confirmar?` | prévia `{ token, mudancas, volumeSemana: {músculo: "9 → 7"} }`; confirmado `{ corrigido, mudancas, volumeSemana }`; o dia mudou desde a prévia → 409 |
 | `ciclo_treino_trocar` | L | As 3 melhores trocas na academia do dia, na ordem: a mesma lista do Detalhe e do Trocar no app (banco fixo da #125, filtrado por aparelho, dor e "nunca"; esgotado, cai na regra da #74). | `exercicioId`, `date?`, `gymId?`, `limite?` (1–3) | `alternativas [{id, nome, motivo}]`, `parte`, `precisaDeAparelho?` |
 | `ciclo_marcar_presenca` | E | fui / nao_fui / folga em qualquer dia até hoje. `nao_fui` + `motivo` (#124, opcional, ≤ 280: "não fui, reunião até tarde") vira a justificativa do dia no check-in (`checkout.motivo_falta`, `source=claude` → "confira" no app); sem `motivo`, fica o que a pessoa escreveu; `fui` apaga o motivo. | `date`, `status`, `motivo?` | `ok` |
-| `ciclo_registrar_dor` | E | Dor no mapa (1–3). | `region`, `intensity` | `id` |
+| `ciclo_registrar_dor` | E | Dor no mapa (1–3). | `region`, `intensity`, `exerciseId?` | `id` |
 | `ciclo_revisar_edicoes` / `ciclo_concluir_revisao` | L / E | Edições manuais aguardando revisão. | `id`, `review` | |
 | `ciclo_revisar_treino` | E | #108 Treino gerado pelo app ("Gerar treino", selo "revisão da IA pendente"): sem itens lista os dias pendentes; com `date` + `itens {id, sets}` aplica se passar no validador (inválido fica o do app e volta `violacoes`); `aplicar:true` sem itens aprova. Resolve o pedido `revisar_treino`. Exige escopo **escrever**, inclusive para listar (token só `ler` recebe erro). | `date`, `itens`, `aplicar` | |
 
@@ -138,7 +138,8 @@ O checkout devolve a resposta explícita em `alcoholReported` (sim, não ou `nul
 10. "Fiz 3×10 com 20 kg no supino" → séries registradas; "como evoluí no supino?" → `ciclo_historico`.
 
 ## CHANGELOG
-- **1.9.0 (#572):** entra `ciclo_alimento_buscar` (só leitura): `codigo` de barras (dígito verificador conferido) devolve o produto do Open Food Facts com porções, kcal, proteína e o selo com critério; `nome` devolve candidatos da TACO/OFF. `instructions`: código de barras → `ciclo_alimento_buscar` → prévia.
+- **1.10.0 (#572):** entra `ciclo_alimento_buscar` (só leitura): `codigo` de barras (dígito verificador conferido) devolve o produto do Open Food Facts com porções, kcal, proteína e o selo com critério; `nome` devolve candidatos da TACO/OFF. `instructions`: código de barras → `ciclo_alimento_buscar` → prévia.
+- **1.9.0 (#443):** `ciclo_registrar_dor` aceita `exerciseId` (o exercício que dói, do catálogo): sai do treino em qualquer intensidade, como o campo "Em qual exercício?" do app. Vai gravado no `context` da dor.
 - **1.8.0 (#498):** `ciclo_comida_registrar` aceita `valores` (`app` padrão \| `informados`: grava exatamente os `itens`, o texto vira rótulo); a prévia traz `divergencia` (informado × lido pelo app) e `itens[].conferir`; o `proximoPasso` pede mostrar cada item com gramas, kcal e proteína; o confirmar grava exatamente a prévia (assinatura; 409 sem gravar se mudou) e devolve o gravado relido do banco (`refeicoes[].itens`, `hora`, `gravadoIgualAPrevia`, `proximoPasso`). Item informado acima do teto vira `⚠ conferir`. Rótulo do item informado sem quantidade leva os gramas (`Arroz (150 g)`), como no gravado. `instructions`: o aprovado é a verdade; não corrigir depois por conta própria.
 - **Sem mudança de versão (#380):** só texto. As `instructions` e a descrição de `ciclo_exame_concluir` dizem o posicionamento (organiza e sugere; não prescreve, não avalia, não diagnostica, sem normal/anormal, sem tratamento, sem promessa de resultado). Schemas e respostas iguais.
 - **1.7.0 (#197)** substitui as doses do diário por dias com álcool, volume da bebida e energia estimada. O relato aceita a entrada numérica antiga durante a transição.

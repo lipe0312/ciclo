@@ -2,8 +2,12 @@
 // responde: GET /api/espelho/export com o token "espelho:ler" da conta de treino (só com espelho_autorizado, #234). O export é
 // o espelho 2 da #215 (mesma allowlist de tabelas e campos, mesma troca de identidade), paginado em lotes pelo tamanho; o
 // staging junta os lotes, passa tudo de novo pela allowlist (sanitizarEspelho) e troca os dados da conta-espelho num batch só.
-// Aqui ficam só as regras puras: escopo e validade do token, junção dos lotes, aviso da faixa e falhas seguidas. TS puro.
-import { ESPELHO_FORMATO, ESPELHO_TABELAS } from "./espelho.ts";
+// Aqui ficam só as regras puras: escopo e validade do token, o que cada lote lê, junção dos lotes, aviso da faixa e falhas
+// seguidas. TS puro.
+// #272 Decisão do dono (25/12): memória, conversas e exames ficam FORA do espelho (nem o manual, nem o semanal). A allowlist
+// de tabelas e campos (espelho.ts) continua como está: o staging não precisa deles.
+import { ESPELHO_FORMATO, ESPELHO_PREFIXO_ID, ESPELHO_TABELAS, loteVazio } from "./espelho.ts";
+import type { Espelho, TabelaEspelho } from "./espelho.ts";
 
 /** A única rota que o token "espelho:ler" abre (só leitura). */
 export const ESPELHO_EXPORT_PATH = "/api/espelho/export";
@@ -37,6 +41,53 @@ export function idDoTokenEspelho(token: string): string | null {
 
 /** Escopo único do token: só GET na rota do export do espelho. */
 export const rotaDoTokenEspelho = (method: string, path: string) => method === "GET" && path === ESPELHO_EXPORT_PATH;
+
+// ---------- #272 custo do export: o lote 1 lê a conta uma vez; do 2 em diante, só o que o lote leva ----------
+/** O lote 1 (quando há mais de um) devolve `carga`, um resumo assinado sem dado; os pedidos seguintes a mandam neste cabeçalho. */
+export const ESPELHO_CARGA_HEADER = "X-Espelho-Carga";
+export const ESPELHO_CARGA_RE = /^[A-Za-z0-9_-]{1,15000}\.[0-9a-f]{64}$/;
+
+/** Trecho de uma tabela dentro de um lote: [tabela, 1ª linha (na tabela já sanitizada), quantas]. */
+export type TrechoLote = [TabelaEspelho, number, number];
+/** "tudo" = a tabela inteira; "ids" = só o que numera as sessões (para séries e pulos); ou a faixa de linhas. */
+export type LeituraEspelho = "tudo" | "ids" | { offset: number; limit: number };
+export type LeiturasLote = Partial<Record<TabelaEspelho, LeituraEspelho>>;
+/** Tabelas cujo ID novo (g1, s1, f1…, e o "Alimento N") depende das linhas anteriores: ler uma faixa renumeraria errado. */
+const NUMERADAS: ReadonlySet<string> = new Set(["gym", ...Object.keys(ESPELHO_PREFIXO_ID)]);
+
+export function trechosDosLotes(lotes: readonly Espelho[]): TrechoLote[][] {
+  const lidas: Partial<Record<TabelaEspelho, number>> = {};
+  return lotes.map((l) => ESPELHO_TABELAS.flatMap((t): TrechoLote[] => {
+    if (t === "profile" || !l[t].length) return [];
+    const inicio = lidas[t] ?? 0;
+    lidas[t] = inicio + l[t].length;
+    return [[t, inicio, l[t].length]];
+  }));
+}
+
+/** Tabelas em que nenhuma linha foi descartada: a posição no banco é a posição no espelho (a faixa vale). */
+export function tabelasIntegras(bruto: Record<string, unknown>, e: Espelho): TabelaEspelho[] {
+  return ESPELHO_TABELAS.filter((t) => t !== "profile" && Array.isArray(bruto[t]) && (bruto[t] as unknown[]).length === e[t].length);
+}
+
+/** O que o lote precisa ler; tabela que não está aqui nem é consultada. As academias entram sempre (as referências g1, g2…). */
+export function leiturasDoLote(trechos: readonly TrechoLote[], integras: readonly string[]): LeiturasLote {
+  const r: LeiturasLote = { gym: "tudo" };
+  for (const [t, offset, limit] of trechos) r[t] = !NUMERADAS.has(t) && integras.includes(t) ? { offset, limit } : "tudo";
+  if ((r.set_log || r.exercise_skip) && !r.session) r.session = "ids";
+  return r;
+}
+
+/** Lote 2 em diante a partir do espelho sanitizado da leitura parcial (`parcial`), com as contagens da conta inteira. */
+export function loteDoParcial(parcial: Espelho, trechos: readonly TrechoLote[], leituras: LeiturasLote, contagens: Espelho["contagens"]): Espelho {
+  const lote = loteVazio({ ...parcial, contagens }, false);
+  for (const [t, inicio, n] of trechos) {
+    if (t === "profile") continue;
+    const de = typeof leituras[t] === "object" ? 0 : inicio; // lida por faixa: já começa na 1ª linha do trecho
+    lote[t] = parcial[t].slice(de, de + n);
+  }
+  return lote;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

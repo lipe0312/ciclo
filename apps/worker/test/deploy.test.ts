@@ -119,6 +119,10 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
         assert.match(i, /\bSELECT user_id,/i);
         assert.match(i, /\bFROM checkout\b/i);
         assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else if (name === "0344_344_conta_menor_revisao.sql" && /^INSERT INTO admin_log\b/i.test(i)) {
+        // #344 abre a revisão das contas de menor já no banco: os ids são os da administração e os das contas marcadas
+        assert.match(i, /SELECT o\.id, 'revisao_aberta', m\.id,[\s\S]*FROM menor_344 m, user o WHERE o\.role = 'owner'/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
       } else {
         assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
       }
