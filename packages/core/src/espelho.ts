@@ -260,7 +260,8 @@ const perfil = obj({
 }, { fora: ["sex", "age", "heightCm", "weightKg", "bodyType", "fatWhere", "diet", "autonomy", "tone", "reviewTime", "tiers", "meta", "treinoAtual", "divisaoEscolha", "ia", "iaPedidos", "iaGuia", "saude"] });
 
 // ---------- tabelas (colunas do export) ----------
-const ATTEND_SOURCES = ["app", "claude", "resumo", "fim", "auto"] as const;
+/** Origens da presença que o espelho mantém ('inicio'/'fim' = treino gravado, que o app protege; #272). Outro texto vira "app". */
+export const ESPELHO_ORIGENS_PRESENCA = ["app", "claude", "resumo", "fim", "inicio", "auto"] as const;
 interface Tab { regra: Regra; chave: (l: Linha) => string; max?: number }
 const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
   gym: { regra: obj({ id: (v) => (typeof v === "string" ? v : undefined), equipment: json(lista(eqId, 200)), busy_hours: json(lista(um(BUSY_SLOTS), 12)), kind: um(["academia", "casa", "hotel"]), sort: int(0, 1000), created_at: ms, deleted_at: nul(ms) },
@@ -273,7 +274,7 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
     { req: ["session_id", "exercise_id", "muscle", "set_no", "created_at"], nulos: ["kg", "reps", "segundos", "rir"] }), chave: (l) => `${l.session_id}|${l.exercise_id}|${l.set_no}` },
   exercise_skip: { regra: obj({ session_id: idDe("s"), exercise_id: exId, reason: um(["ocupado", "dor", "sem_tempo", "nao_quis", "outro"]), created_at: ms }, { req: ["session_id", "exercise_id", "reason", "created_at"] }),
     chave: (l) => `${l.session_id}|${l.exercise_id}` },
-  attendance: { regra: obj({ date: dia, status: um(["fui", "nao_fui", "folga"]), source: (v) => (ATTEND_SOURCES.includes(v as never) ? v : "app"), updated_at: ms },
+  attendance: { regra: obj({ date: dia, status: um(["fui", "nao_fui", "folga"]), source: (v) => (ESPELHO_ORIGENS_PRESENCA.includes(v as never) ? v : "app"), updated_at: ms },
     { fora: ["reason"], req: ["date", "status", "updated_at"], depois: (o) => ({ ...o, source: o.source ?? "app" }) }), chave: (l) => String(l.date) },
   checkin: { regra: obj({ date: dia, sleep_h: int(5, 9), energy: int(1, 3), soreness: int(0, 2), stress: int(1, 3), food: int(-1, 1), weight_kg: nul(num(30, 250)), updated_at: ms },
     { fora: ["note"], req: ["date", "sleep_h", "energy", "soreness", "stress", "food", "updated_at"], nulos: ["weight_kg"] }), chave: (l) => String(l.date) },
@@ -412,15 +413,20 @@ export function sanitizarEspelho(entrada: unknown, opcoes: OpcoesEspelho = {}): 
   return { ok: true, espelho, relatorio: { linhas: contagem, descartados: { linhas: c.linhas, campos: c.campos, desconhecidos: c.desconhecidos, tabelas } } };
 }
 
+/** Um lote sem linhas, com o cabeçalho do espelho (a ordem das chaves é a do JSON que sai; o perfil só vai no 1º). */
+export function loteVazio(e: Pick<Espelho, "formato" | "gerado_em" | "versao_app" | "contagens" | "user" | "profile">, primeiro: boolean): Espelho {
+  return {
+    formato: e.formato, gerado_em: e.gerado_em, versao_app: e.versao_app, contagens: e.contagens, user: e.user, profile: primeiro ? e.profile : null,
+    ...(Object.fromEntries(ESPELHO_TABELAS.filter((t) => t !== "profile").map((t) => [t, []])) as unknown as Tabelas),
+  };
+}
+
 /** Espelho grande → lotes de até `maxBytes` (JSON), na ordem das tabelas (mães antes das filhas), cada um um espelho 2 completo.
  *  O 1º leva perfil e academias; os seguintes só linhas (o servidor confere as referências com o que o 1º já gravou). Uma
  *  tabela grande pode ser partida entre lotes. Linha sozinha maior que o teto fica num lote próprio (o servidor recusa com 413). */
 export function lotesDoEspelho(e: Espelho, maxBytes: number): Espelho[] {
   const tam = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length;
-  const novo = (primeiro: boolean): Espelho => ({
-    formato: e.formato, gerado_em: e.gerado_em, versao_app: e.versao_app, contagens: e.contagens, user: e.user, profile: primeiro ? e.profile : null,
-    ...(Object.fromEntries(ESPELHO_TABELAS.filter((t) => t !== "profile").map((t) => [t, []])) as unknown as Tabelas),
-  });
+  const novo = (primeiro: boolean) => loteVazio(e, primeiro);
   const lotes = [novo(true)];
   let atual = lotes[0], bytes = tam(atual), linhasNoLote = 0;
   for (const t of ESPELHO_TABELAS) {

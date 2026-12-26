@@ -151,12 +151,13 @@ function divisoes(dias: Dow[], prioridades: MuscleId[], p: PerfilGerador): Split
   return out;
 }
 
-/** #604 Dor carrega a região: com qualquer intensidade, sai todo exercício que põe carga na articulação da região
- *  (mapa `joints` do catálogo) ou que é do músculo da porção dolorida. O painBlocks (limiar por intensidade) continua no planDay. */
+/** #604 Dor carrega a região: sai todo exercício que põe carga na articulação da região (mapa `joints` do catálogo) ou que é do
+ *  músculo da porção dolorida. #443 Dor leve (1) em porção com músculo fica fora daqui: vale só o painBlocks (o exercício que usa
+ *  a região, nunca o músculo inteiro). Articulação segue em qualquer intensidade. O painBlocks também vale no gerador. */
 export function carregaDor(ex: Pick<Exercise, "m" | "joints">, dores: readonly Pain[] | undefined): boolean {
   for (const d of dores ?? []) {
     const r = REGION_BY_ID[d.region];
-    if (!r) continue;
+    if (!r || (r.musculo && d.intensity < 2)) continue;
     if (r.musculo && ex.m === r.musculo) return true;
     if (r.joint && (ex.joints[r.joint as keyof Exercise["joints"]] ?? 0) > 0) return true;
   }
