@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTH_LIMIT, CLEAR_SESSION } from "../src/auth-conta.ts";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, relogioParado } from "./fakes.ts";
 import { CAD, DONO_EMAIL, ORIGEM, SETUP, cadastro, contaPorConvite, convite, cookieDe, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 /** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
@@ -292,7 +292,8 @@ test("a dona não apaga a própria conta enquanto houver outras; o convite em an
   assert.equal((await as(env, d.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200, "sozinha, pode");
 });
 
-test("brute force em /auth/*: limite por IP → 429; outro IP segue", async () => {
+test("brute force em /auth/*: limite por IP → 429; outro IP segue", async (t) => {
+  relogioParado(t);
   const env = envConta();
   const h = { "CF-Connecting-IP": "203.0.113.7" };
   let last = 0;

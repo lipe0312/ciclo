@@ -108,7 +108,10 @@ async function treinoRegistrar(a: Args, env: Env, uid: string) {
     const sid = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO session (user_id, id, date, gym_id, plan, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, sid, d, plan?.gymId ?? null, plan?.plan ? JSON.stringify(plan.plan) : "{}", now),
-      env.DB.prepare("INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, 'fui', 'claude', ?3) ON CONFLICT(user_id, date) DO UPDATE SET status = 'fui', source = 'claude', updated_at = ?3").bind(uid, d, now),
+      // #701 presença gravada pelo próprio registro (como o Terminar, fonte 'fim'): o registrado é a verdade do dia. "Treinei" já marcado
+      // pela pessoa fica com a fonte dela (vale o maior entre o planejado e as séries).
+      env.DB.prepare(`INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, 'fui', 'fim', ?3)
+        ON CONFLICT(user_id, date) DO UPDATE SET source = CASE WHEN status = 'fui' THEN source ELSE 'fim' END, status = 'fui', updated_at = ?3`).bind(uid, d, now),
     ]);
     sess = { id: sid };
   }

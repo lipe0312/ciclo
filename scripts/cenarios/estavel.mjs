@@ -50,3 +50,17 @@ export async function umaVezMais(fn, { ativo, nome, log = console.log } = {}) {
     return await fn(2);
   }
 }
+
+/**
+ * #649 Semeio com repetição: se a conexão cai no meio ("fetch failed", o Worker recarregou ou o socket morreu), limpa o cenário e semeia
+ * do zero (repetir só o pedido poderia gravar duas vezes), até 3 tentativas e sempre avisando. Qualquer outro erro propaga na hora.
+ */
+export async function semearComRepeticao(semear, limpar, { tentativas = 3, log = console.log } = {}) {
+  for (let t = 1; ; t++) {
+    try { if (t > 1) await limpar(); return await semear(); }
+    catch (e) {
+      if (t >= tentativas || e?.message !== "fetch failed") throw e;
+      log(`⚠ o semeio perdeu a conexão (${e.cause?.code ?? e.message}); limpando o cenário e semeando de novo (${t + 1}/${tentativas})`);
+    }
+  }
+}

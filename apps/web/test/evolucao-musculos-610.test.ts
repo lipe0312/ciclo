@@ -113,3 +113,18 @@ test("#667 a meta desta semana não é aplicada ao histórico (Evolução fora d
   const vol = ler("treino-resumo/index.tsx").split("function VolumeBloco")[1].split("function ForcaBloco")[0];
   assert.doesNotMatch(vol.match(/<Colunas [^\n]*/)![0], /meta/, "as colunas são de várias semanas");
 });
+
+test("#703 uma série num período longo (média 0,0) pinta o mapa no tom mais fraco; sem série, apagado", async () => {
+  const mapa = async (total: number) => {
+    const v = visao({});
+    for (const l of v.musculos.linhas) Object.assign(l, l.muscle === "ombro" ? { total, mediaSemanal: total ? 0 : null } : { total: 0, mediaSemanal: null });
+    const r = await montar(undefined, v);
+    botao(r, "Ver no mapa")!.click(); for (let i = 0; i < 3; i++) await tick();
+    const m = r.porClasse("mu-mapa-c")[0], cores = [1, 2, 3].map((d) => m.porClasse(`cp-d${d}`).length);
+    botao(r, "Ver em lista")!.click(); for (let i = 0; i < 3; i++) await tick();
+    return cores;
+  };
+  const nada = await mapa(0), uma = await mapa(1);
+  assert.ok(uma[0] > nada[0], "a região do ombro ganha o 1º degrau");
+  assert.deepEqual(uma.slice(1), nada.slice(1), "e nenhum degrau mais forte");
+});

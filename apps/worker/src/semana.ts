@@ -1,8 +1,9 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, MUSCULOS_DO_PLANO, soForaDoPlano, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, PRESENCA_DO_TREINO, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, MUSCULOS_DO_PLANO, soForaDoPlano, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
+  dorDaLinha,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -29,6 +30,8 @@ interface Ctx {
   uid: string; today: string; weekStart: string; dates: string[];
   profile: WeekProfile; base: Record<MuscleId, number>;
   sets: Record<string, Sets>; attendance: WeekInput["attendance"];
+  /** #701 dias com "Treinei" marcado pela pessoa (presença "fui" que não veio do Terminar): com séries parciais, vale o maior */
+  marcouTreinei: string[];
   /** #123 dias com sessão aberta (começou, não terminou): ainda não é "feito" */
   abertas: string[];
   /** #692 dias com sessão aberta começada no próprio dia (registrar hoje o treino de ontem não é treinar agora) */
@@ -79,7 +82,7 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
       daysUsual: strs(p.daysUsual), daysTarget: typeof p.daysTarget === "number" ? p.daysTarget : 4, minutes: typeof p.minutes === "number" ? p.minutes : 60,
       priorities: (p.priorities ?? []).filter((m) => MUSCULOS_DO_PLANO.includes(m)), dayGym: (p.dayGym ?? {}) as Record<string, string>,
       gyms: gyms.map((g) => ({ id: g.id, equipment: g.equipment })), equipamentos: strs(p.equipamentos), prefs: p.prefs, pinned: p.pinned, avoid: p.avoid,
-      pains: week.pains.map((x) => ({ region: x.region, intensity: x.intensity })),
+      pains: week.pains.map(dorDaLinha),
       goalId: typeof (p.goal as { id?: unknown } | undefined)?.id === "string" ? (p.goal as { id: string }).id : null,
       ...entradaTreinoAtual(p), // #74 "Meu treino atual": só prioriza; sem cadastro, igual a antes
       formato: formatoDe(p.dynamics), // #125 superséries = preferir pares
@@ -90,6 +93,8 @@ export async function loadCtx(env: Env, uid: string, today: string): Promise<Ctx
     abertas: [...new Set((abertas.results as { date: string }[]).map((r) => r.date))],
     emCurso: (abertas.results as { date: string; started_at: number }[]).filter((r) => dataSP(r.started_at) === r.date).map((r) => r.date),
     attendance: Object.fromEntries((week.attendance as { date: string; status: "fui" | "nao_fui" | "folga" }[]).map((a) => [a.date, a.status])),
+    marcouTreinei: (week.attendance as { date: string; status: string; source: string }[])
+      .filter((a) => a.status === "fui" && !(PRESENCA_DO_TREINO as readonly string[]).includes(a.source)).map((a) => a.date),
     overrides: Object.fromEntries((ovr.results as { date: string; kind: DayOverride["kind"]; opts: string }[]).map((o) => [o.date, { kind: o.kind, opts: parse<DayOpts>(o.opts, {}) }])),
     fixed: Object.fromEntries((fixed.results as { date: string; plan: string; source: "claude" | "manual" }[]).flatMap((f) => {
       const plan = parse<DayPlan | null>(f.plan, null);
@@ -142,7 +147,7 @@ async function progression(env: Env, c: Ctx): Promise<Progression> {
 }
 
 const input = (c: Ctx, s: { overrides: Record<string, DayOverride>; progression: Progression }, prev: WeekPlan | null): WeekInput => ({
-  weekStart: c.weekStart, today: c.today, sets: c.sets, attendance: c.attendance, abertas: c.abertas, profile: c.profile,
+  weekStart: c.weekStart, today: c.today, sets: c.sets, attendance: c.attendance, marcouTreinei: c.marcouTreinei, abertas: c.abertas, profile: c.profile,
   targets: s.progression.targets, overrides: s.overrides, fixed: c.fixed, cardioLog: c.cardioLog, prev, feitos: c.feitos, cansados: c.cansados, alternativasDe: altsDoBanco,
 });
 /** Assinatura das trocas forçadas da semana até hoje (o dia guardado tem o planejado; `feitos`, o que foi feito). */

@@ -22,7 +22,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
 function painEffects(p: C.Pain) {
-  const blocked = C.EXERCISES.filter((e) => C.painBlocks(e, [p])).map((e) => e.nm);
+  const blocked = C.EXERCISES.filter((e) => C.painBlocks(e, [C.dorDaLinha(p)])).map((e) => e.nm);
   const pre = (C.PREHAB[C.REGION_BY_ID[p.region]?.joint as C.Joint] ?? []).map((id) => EXB[id]?.nm).filter(Boolean);
   return { blocked, pre };
 }

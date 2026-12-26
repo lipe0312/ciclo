@@ -208,3 +208,7 @@ export function googleFalso() {
 export function aceitarTodos(env: any, cat: Catalogo = CATALOGO) {
   for (const i of itensDeReaceite(cat)) env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, acao, controle) SELECT id, ?, ?, 1, 'aceito', 'cadastro' FROM user").run(i, cat[i].versao);
 }
+
+/** #649 Os limites contam em janela fixa do relógio: a virada do minuto (ou da hora) no meio das tentativas zerava a contagem e o 429
+ *  esperado não vinha. O teste que conta até o teto para o relógio no instante em que começa. */
+export const relogioParado = (t: import("node:test").TestContext) => t.mock.timers.enable({ apis: ["Date"], now: Date.now() });

@@ -1,7 +1,7 @@
 // Pump em 5 níveis (#251): constante única, validação e limiar do ajuste de volume.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, periodoDoPump, volumeDelta, MUSCLE_IDS, weekProgression, weeklyTargets } from "../src/index.ts";
+import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, periodoDoPump, volumeDelta, MUSCLE_IDS, weekProgression, weeklyTargets, musculosDoPump } from "../src/index.ts";
 
 test("5 níveis: valor e rótulo, em meios de 0 a 2", () => {
   assert.deepEqual(PUMP_NIVEIS.map((n) => n.valor), [0, 0.5, 1, 1.5, 2]);
@@ -79,4 +79,10 @@ test("#341 período do pump: a semana inteira (seg–dom) de qualquer dia dela, 
   const sem = { de: "2026-11-16", ate: "2026-11-22" };
   for (const d of ["2026-11-16", "2026-11-18", "2026-11-22"]) assert.deepEqual(periodoDoPump(d), sem, d);
   assert.deepEqual(periodoDoPump("2026-11-23"), { de: "2026-11-23", ate: "2026-11-29" });
+});
+
+test("#704 pump: só dos músculos com série registrada", () => {
+  assert.deepEqual(musculosDoPump({ peito: 3 }), ["peito"]);
+  assert.deepEqual(musculosDoPump({ biceps: 0, peito: 2, antebraco: 1 }), ["peito", "antebraco"]);
+  assert.deepEqual(musculosDoPump({}), []);
 });

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TEXTO } from "../src/catalog-texto.ts";
 import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, doPlano, imageSrc, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
+import { cpuMs } from "./tempo.ts";
 
 test("catálogo: IDs e nomes pt-BR únicos", () => {
   assert.equal(new Set(CATALOG.map((e) => e.id)).size, CATALOG.length);
@@ -56,9 +57,8 @@ test("cardio: unidade principal aceita, MET por intensidade e kcal estimada", ()
 });
 
 test("busca: acha rosca, puxada, elevação lateral e esteira em < 50 ms (sem acento também)", () => {
-  const t0 = performance.now();
-  for (const q of ["rosca", "puxada", "elevação lateral", "elevacao lateral", "esteira"]) assert.ok(searchCatalog({ q }).length > 0, q);
-  assert.ok(performance.now() - t0 < 50);
+  const ms = cpuMs(() => { for (const q of ["rosca", "puxada", "elevação lateral", "elevacao lateral", "esteira"]) assert.ok(searchCatalog({ q }).length > 0, q); });
+  assert.ok(ms < 50, `${ms.toFixed(1)} ms de CPU`);
   assert.ok(searchCatalog({ q: "rosca", muscle: "biceps" }).every((e) => e.type === "forca" && e.m === "biceps"));
   assert.ok(searchCatalog({ type: "cardio" }).every((e) => e.type === "cardio"));
 });

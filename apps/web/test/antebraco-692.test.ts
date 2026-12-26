@@ -91,7 +91,7 @@ test("Terminar: treino só de punho pergunta só o antebraço; com bíceps feito
   const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", plano = ["Incline_Dumbbell_Curl", SUPINO];
   assert.deepEqual(await tela([PUNHO], plano), ["Antebraço"]);
   assert.deepEqual(await tela([PUNHO, SUPINO], plano), ["Peito", "Antebraço"], "o bíceps planejado e não feito fica de fora");
-  assert.deepEqual(await tela([SUPINO], plano), ["Bíceps", "Peito"], "sem punho, pergunta como antes");
+  assert.deepEqual(await tela([SUPINO], plano), ["Peito"], "#704 sem punho, idem");
 });
 
 test("Terminar: pump escolhido para um músculo que saiu da folha não é enviado", async () => {

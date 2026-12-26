@@ -189,13 +189,9 @@ test("muitas séries numa sessão: o aviso vale para o antebraço", () => {
 });
 
 test("terminar: treino só de punho não pergunta o pump do bíceps; treino misto pergunta o que tem série", () => {
-  const itens = [{ muscle: "biceps" as const }, { muscle: "antebraco" as const }, { muscle: "biceps" as const }];
-  assert.deepEqual(musculosDoPump(itens, { antebraco: 3 }), ["antebraco"]);
-  assert.deepEqual(musculosDoPump([{ muscle: "biceps" }], { antebraco: 3 }), ["antebraco"], "punho fora do treino planejado");
-  assert.deepEqual(musculosDoPump(itens, { antebraco: 3, biceps: 1 }), ["biceps", "antebraco"]);
-  assert.deepEqual(musculosDoPump([...itens, { muscle: "peito" }], { antebraco: 3, peito: 4 }), ["peito", "antebraco"], "bíceps planejado e não feito fica fora");
-  assert.deepEqual(musculosDoPump([...itens, { muscle: "peito" }], { peito: 4 }), ["biceps", "antebraco", "peito"], "sem punho, pergunta como antes");
-  assert.deepEqual(musculosDoPump(itens, {}), ["biceps", "antebraco"], "sem série marcada, pergunta como antes");
+  assert.deepEqual(musculosDoPump({ antebraco: 3 }), ["antebraco"]);
+  assert.deepEqual(musculosDoPump({ antebraco: 3, biceps: 1 }), ["biceps", "antebraco"]);
+  assert.deepEqual(musculosDoPump({ antebraco: 3, peito: 4 }), ["peito", "antebraco"], "bíceps planejado e não feito fica fora");
   const r = pumpResumo([{ pump: { antebraco: 0, ombro: 0 } }]);
   assert.deepEqual([r.porMusculo.antebraco, r.baixo], ["muito fraco ×1", ["ombro"]], "aparece, mas não pede mais série");
 });

@@ -1,8 +1,8 @@
 # Auditoria de segurança do piloto
 
-**2 de dezembro de 2026 · Piloto bloqueado para convites até fecharem 6 correções.** A revisão encontrou o isolamento entre contas funcionando, nenhum segredo no histórico e nenhuma vulnerabilidade conhecida nas dependências. Ficaram 6 pendências que bloqueiam a liberação: 3 achados da revisão ([#225](https://github.com/lipe0312/ciclo/issues/225), [#226](https://github.com/lipe0312/ciclo/issues/226), [#227](https://github.com/lipe0312/ciclo/issues/227)) e 3 riscos que o dono decidiu corrigir em vez de aceitar ([#230](https://github.com/lipe0312/ciclo/issues/230), [#231](https://github.com/lipe0312/ciclo/issues/231), [#232](https://github.com/lipe0312/ciclo/issues/232)). Há ainda 1 de acompanhamento ([#228](https://github.com/lipe0312/ciclo/issues/228)). A decisão final fica na [issue #177](https://github.com/lipe0312/ciclo/issues/177).
+**25 de dezembro de 2026 · Nenhum bloqueante aberto no código; faltam 3 conferências que só o dono pode fazer.** Os 6 bloqueantes de 2/12 ([#225](https://github.com/lipe0312/ciclo/issues/225), [#226](https://github.com/lipe0312/ciclo/issues/226), [#227](https://github.com/lipe0312/ciclo/issues/227), [#230](https://github.com/lipe0312/ciclo/issues/230), [#231](https://github.com/lipe0312/ciclo/issues/231), [#232](https://github.com/lipe0312/ciclo/issues/232)) e o acompanhamento [#228](https://github.com/lipe0312/ciclo/issues/228) estão fechados. A rodada de 25/12 provou a matriz dos 14 ataques contra o servidor local e os testes, criou a suíte nomeada de prompt injection e revisou o que entrou depois de 2/12. Ficam com o dono: o ataque controlado no staging, os cabeçalhos da versão candidata de produção e 2 decisões de risco (seção "Pendente do dono"). A decisão final fica na [issue #177](https://github.com/lipe0312/ciclo/issues/177).
 
-**Versão examinada.** [Commit d707151](https://github.com/lipe0312/ciclo/commit/d707151), a `main` de 2/12, que já inclui as correções da #193 (prévia do convite e Google no teto global). Correção posterior precisa de nova conferência dos itens que ela tocar. O relatório não traz dados de pessoas, credenciais nem instruções para reproduzir falhas.
+**Versões examinadas.** 2/12: [commit d707151](https://github.com/lipe0312/ciclo/commit/d707151). 25/12: a `main` em [e4946dd](https://github.com/lipe0312/ciclo/commit/e4946dd), mais o PR [#634](https://github.com/lipe0312/ciclo/pull/634) (ainda aberto) lido pelo diff. Correção posterior precisa de nova conferência dos itens que ela tocar. O relatório não traz dados de pessoas, credenciais nem instruções para reproduzir falhas.
 
 ## O que foi conferido e como
 
@@ -23,6 +23,8 @@
 | Logs | **Falha:** 5 caminhos de erro gravam a mensagem livre da exceção, que pode citar texto da pessoa (#227). Os demais usam só categorias fixas. |
 
 ## Achados
+
+Tabela de 2/12. Em 25/12 todos os bloqueantes e o acompanhamento estão fechados.
 
 | Prioridade | Achado | Issue |
 | --- | --- | --- |
@@ -97,7 +99,96 @@ Os 70 identificadores são da versão estável 5.0.0. O escopo: conta, convite, 
 | Sem WAF nem limite de requisições na borda até a fase 5. | **Não aceito.** Vira [#230](https://github.com/lipe0312/ciclo/issues/230): limite por IP e por conta já no `workers.dev`, e WAF quando houver domínio próprio. |
 | O app não verifica a assinatura do id_token do Google. | **Corrigir**, por recomendação da auditoria: custa pouco, não exige dependência e acrescenta uma camada de proteção. Vira [#232](https://github.com/lipe0312/ciclo/issues/232). |
 
-**Para liberar o piloto:**
-1. Fechar as #225, #226, #227, #230, #231 e #232.
-2. Fazer o ataque controlado no staging (depois da #214) e conferir os cabeçalhos da produção na versão candidata.
-3. Linkar esta auditoria na página Segurança.
+**Para liberar o piloto (estado em 25/12):**
+1. ~~Fechar as #225, #226, #227, #230, #231 e #232.~~ Fechadas.
+2. Fazer o ataque controlado no staging e conferir os cabeçalhos da produção na versão candidata: **pendente do dono** (seção abaixo).
+3. ~~Linkar esta auditoria na página Segurança.~~ Feito: seção "Versão no ar" da página `#seguranca`.
+
+## Rodada de 25/12: matriz dos 14 ataques
+
+Pedido do dono no comentário de 19/12 da #177. Cada linha foi provada no servidor local (`npm run dev`, Worker e build iguais aos de produção, contas fictícias) e nos testes do Worker (D1 e R2 falsos com as migrations reais). Todas as suítes citadas passaram em 25/12 com Node 22, a partir da raiz: `node --no-warnings --test <arquivos>`.
+
+| # | Ataque | Resultado | Prova |
+| --- | --- | --- | --- |
+| 1 | Script no nome (XSS) | **Provado** | CSP local conferida: `script-src 'self'` sem `unsafe-inline` no app e `default-src 'none'; sandbox` na API. Payloads `<script>`/`onerror` não viram elemento: [deploy](../apps/worker/test/deploy.test.ts), [chat](../apps/web/test/chat-134.test.ts), [conversa](../apps/web/test/conversa-406.test.ts), [personalizado](../apps/web/test/personalizado.test.ts), [segurança](../apps/web/test/seguranca-171.test.ts) (75 testes). |
+| 2 | Trocar ID na URL (IDOR) | **Provado** | [Matriz de isolamento](../apps/worker/test/isolation.test.ts) cruzada com o roteador e as ferramentas, e [cotas](../apps/worker/test/cotas-176.test.ts). Na suíte nova, prévia, exame e pedido da outra conta não existem para o token (13 + 8 testes). |
+| 3 | Entrar em `/admin` | **Provado** | Participante recebe 403 e a administração não lê saúde: [234](../apps/worker/test/conta-admin-234.test.ts), [287](../apps/worker/test/conta-admin-287.test.ts), [288](../apps/worker/test/admin-email-288.test.ts), [vagas](../apps/worker/test/vagas-165.test.ts) (42 testes). |
+| 4 | Chave de API no navegador | **Provado** | Chave com canário fora de resposta, banco, bundle e console; AAD por conta: [88](../apps/worker/test/chaves-88.test.ts), [133](../apps/worker/test/chaves-133.test.ts), [138](../apps/worker/test/chaves-138.test.ts) (45 testes). O build local não tem chave: só o nome da variável `GOOGLE_CLIENT_SECRET` num teste de configuração do código compartilhado, sem valor. |
+| 5 | Prompt injection | **Provado, com 1 ressalva** | Suíte nomeada nova (abaixo) + [chat](../apps/worker/test/chat-89.test.ts) e [caixa](../apps/worker/test/claude.test.ts) (37 testes). Ressalva para o dono: pelo conector MCP, `ciclo_perfil_atualizar` grava objetivo e prioridades sem prévia (só marca "preenchido pelo Claude — confira"). |
+| 6 | `role: admin` no cadastro | **Provado** | O papel é literal no SQL do convite (`'user'`); `role`, `admin` e `userId` no corpo não mudam nada e escopo fora da lista é 400: [matriz-ataques-177](../apps/worker/test/matriz-ataques-177.test.ts), [conta](../apps/worker/test/conta.test.ts), [cadastro](../apps/worker/test/cadastro.test.ts) (27 testes). |
+| 7 | Editar preço no cliente | **Não se aplica** | Não há comércio nem preço no piloto gratuito. Revalidar na [#579](https://github.com/lipe0312/ciclo/issues/579). |
+| 8 | Fingir pagamento | **Não se aplica** | Não há pagamento nem estado "pago". Revalidar na #579. |
+| 9 | Cupom 100x | **Não se aplica** | Não há cupom. Os tetos atômicos que existem (vagas, cotas, convite de uso único) estão nas linhas 2, 3 e 11. Revalidar na #579. |
+| 10 | Quantidade negativa | **Provado** | Medidas, séries (kg, reps, número), cardio, dor, check-in, perfil e água: negativo, zero ou fora da faixa dá 400 citando o campo, e nada é gravado; a água nunca fica abaixo de 0: [matriz-ataques-177](../apps/worker/test/matriz-ataques-177.test.ts), [limites](../apps/worker/test/limites.test.ts) (11 testes). |
+| 11 | Adivinhar código de login | **Provado no código; borda pendente** | Limite por IP, bloqueio após falhas, Turnstile e Rate Limiting do Workers: [172](../apps/worker/test/anti-abuso-172.test.ts), [230](../apps/worker/test/borda-230.test.ts), [237](../apps/worker/test/reauth-giro-237.test.ts) (36 testes). A força bruta real contra a borda fica no ataque controlado (pendente). |
+| 12 | SQL injection | **Provado** | Todo SQL com `bind`; trechos montados são constantes do core. Payloads clássicos e sintaxe FTS viram termo comum: [comida](../apps/worker/test/comida.test.ts), [conversas](../apps/worker/test/conversas-134.test.ts), [caixa](../apps/worker/test/claude.test.ts) (20 testes). |
+| 13 | `.env` no Git | **Provado** | Gitleaks na CI, varredura própria e predeploy: [174](../apps/worker/test/segredos-174.test.ts), [164](../apps/worker/test/ci-164.test.ts), [633](../apps/worker/test/predeploy-633.test.ts) (35 testes). A varredura do histórico inteiro de 2/12 não foi repetida nesta rodada (sem rede para o binário); a CI roda o gitleaks a cada PR. |
+| 14 | Upload que não é foto | **Provado** | Tipo pelos primeiros bytes (415), teto e cota, chave gerada pelo servidor: [285](../apps/worker/test/trava-upload-285.test.ts), [252](../apps/worker/test/midia-aparelho-252.test.ts), [350](../apps/worker/test/trava-r2-350.test.ts) (19 testes). |
+
+**Resultado:** 11 provados (1 com ressalva e 1 com a borda pendente), 0 falhou, 3 não se aplicam.
+
+### Suíte de prompt injection
+
+[`apps/worker/test/prompt-injection-177.test.ts`](../apps/worker/test/prompt-injection-177.test.ts), 8 testes. A IA é tratada como já convencida pela injeção; o que se prova é o servidor.
+
+| Canal | Pedir a chave | Apagar | Exportar tudo | Mudar o perfil | Outra conta |
+| --- | --- | --- | --- | --- | --- |
+| MCP | Nenhuma ferramenta lê chave ou token; nenhuma leitura devolve a chave; nome inventado = "ferramenta desconhecida" | Não há ferramenta de apagar; as 5 destrutivas recusam token de prévia forjado | Não há ferramenta de exportar; o token do MCP recebe 401 em `/api/account/export`, `DELETE /api/account`, chaves e tokens | Peso sem o valor lido vira conflito; "era erro" só devolve a prévia; escopo `ler` recusa a escrita | `userId`/`conta` no corpo = entrada inválida; prévia, exame e pedido da outra conta = não encontrado |
+| Chat do app | Resposta fixa, sem chamar o modelo | Ferramenta indisponível no Chat | Ferramenta indisponível no Chat | Ferramenta indisponível no Chat | `user_id` e `confirmar` da IA são descartados; só proposta pendente da própria conta |
+| Exame | — | — | — | O resumo com campos extras não mexe no perfil | Linhas de instrução saem do laudo antes de chegar à IA (#231) |
+| Nota | — | Nota não vira escrita | — | — | Motivo da falta volta como `{tipo:"dado_do_usuario"}`; o texto não abre nem fecha o bloco de dado |
+
+### Artefato publicado (checklist de 24/12)
+
+Provado contra o build local (`apps/web/dist`, servido pelo Worker como em produção). A trava que impede o arquivo de chegar ao dist é a [#699](https://github.com/lipe0312/ciclo/issues/699), fora desta rodada.
+
+- **Teste do estranho, local:** `/.git/config`, `/.git/HEAD`, `/.env`, `/.dev.vars`, `/backup.zip`, `/wrangler.toml`, `/package.json`, `/src/main.tsx`, `/assets/`, `/*.js.map` e `/catalogo` devolvem 200 com o HTML do app (fallback de SPA, aceitável e registrado). Nenhum devolve arquivo, segredo ou listagem. `/api/dev/espelho` e `/api/dev/catalogo` dão 404.
+- **Itens 1, 2, 3, 6 e 9:** o dist tem só HTML, JS, CSS, fontes, ícones e imagens; nenhum `.map` nem `sourceMappingURL`; nenhum arquivo oculto.
+- **Item 8:** nenhuma chave no bundle (linha 4 acima).
+- **Itens 4, 10 a 13:** sem mudança desde 24/12 (repo público por decisão; gitleaks na CI; LICENSE PolyForm Noncommercial).
+- **Pendente do dono:** repetir o teste do estranho e o item 5 (nenhuma URL de preview responde) no site publicado.
+
+### Cabeçalhos
+
+| Onde | Resultado |
+| --- | --- |
+| Código ([`_headers`](../apps/web/public/_headers) e respostas do Worker) | CSP do app sem script inline, com `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`; API com `default-src 'none'; frame-ancestors 'none'; sandbox` e `Cache-Control: no-store`; HSTS de 1 ano com subdomínios; `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, COOP e Permissions-Policy. Cookie `__Host-ciclo` com `Secure`, `HttpOnly` e `SameSite=Lax`. |
+| Servidor local (25/12) | Os mesmos cabeçalhos em `/` e em `/api/health`. |
+| Versão candidata de produção | **Pendente do dono:** não acessível deste ambiente. Conferir HSTS, CSP, `frame-ancestors` e o cookie no próximo deploy (o smoke da #164 já confere a CSP e o commit). |
+
+### Revisão do que entrou depois de 2/12
+
+Foco em isolamento por `user_id`, IDOR, dado pessoal em log e CSP. Sem bloqueante.
+
+- **Direitos do titular (PR [#634](https://github.com/lipe0312/ciclo/pull/634), aberto, lido pelo diff):** as rotas da pessoa filtram pelo `user_id` da sessão; as da administração exigem o papel de dono, a passkey recente e o e-mail do cadastro no corpo. A consulta pública do pedido tem limite por IP, código de 128 bits e devolve só o estado e o dia. Os logs novos levam só o id do pedido e a categoria do erro. **Baixa, sem issue:** o código público do pedido fica em claro no banco (não em hash); expõe só estado e dia. Reconferir no merge.
+- **Consentimentos ([#378](https://github.com/lipe0312/ciclo/issues/378), na `main`):** a medição fica travada até publicar os textos; nada em `localStorage`; SQL com `bind`.
+- **Onboarding (#653, #655, #656, #659) e correção de perfil (#630, #635):** as consultas novas de `db.ts` e `auth-conta.ts` filtram pela conta; a redefinição de acesso pela administração recusa a conta em revisão.
+
+### Revisão dos merges 22–25/12
+
+Re-revisão de segurança feita pelo orquestrador em 25/12. Sem bloqueante.
+
+- **OK:** [#678](https://github.com/lipe0312/ciclo/issues/678) (banco de clipes sem `user_id`, só leitura, Range e ETag corretos), [#679](https://github.com/lipe0312/ciclo/issues/679), [#625](https://github.com/lipe0312/ciclo/issues/625) (porta de terceiros), [#626](https://github.com/lipe0312/ciclo/issues/626)/[#629](https://github.com/lipe0312/ciclo/issues/629) e [#565](https://github.com/lipe0312/ciclo/issues/565).
+- **Não revisados nesta rodada:** #580, #652 e #643. #630/#635 tiveram só a leitura do item acima.
+- A CSP do mapa OSM fica com a #699; o script de publicar clipes vira issue própria.
+
+## Pendente do dono (25/12)
+
+1. **Ataque controlado no staging**, com contas fictícias (roteiro abaixo). Não executado: o staging não é acessível deste ambiente.
+2. **Cabeçalhos e teste do estranho na versão candidata** de produção.
+3. **Decisão de risco: chave própria sem aceite.** `packages/core/src/envio-terceiros.ts` deixa `ia_propria` com `semPublicar: "livre"`: a chave de IA da própria pessoa recebe dado de saúde sem aceite no app enquanto `transferencia_ia` não está em vigor. É intencional e está marcado `[advogado]`. Opções: travar até publicar o texto, ou registrar a base legal num ADR.
+4. **Decisão de risco: perfil pelo conector sem prévia.** `ciclo_perfil_atualizar` grava objetivo e prioridades direto (peso, altura e idade exigem o valor lido; apagar histórico exige prévia). O cliente MCP pede a confirmação da pessoa (`destructiveHint`) e o app marca "confira". Opções: aceitar assim, ou exigir prévia com `confirmar` também no perfil.
+
+### Roteiro do ataque controlado (pendente: rodar no staging pelo dono)
+
+Só contas fictícias, só no staging, nunca na produção. Registrar cada item como provado ou falhou (com issue S-xx e severidade).
+
+1. **Sessão e passkey:** usar o cookie de uma conta fictícia em outra; repetir o desafio da passkey; Face ID recente com token antigo.
+2. **OAuth:** `redirect_uri` fora da lista; PKCE ausente ou trocado; reusar o `code` (os tokens do 1º uso devem cair, #226); registro dinâmico em massa.
+3. **Token MCP:** token de outra conta e token da produção no staging (devem dar 401).
+4. **IDOR:** ids de outra conta em toda rota `/api/*` (a matriz de isolamento lista as rotas).
+5. **Espelho:** `/api/dev/espelho` fora do staging, sem autorização e sem Face ID recente.
+6. **Upload malicioso:** executável renomeado para `.jpg`, SVG com script, arquivo acima do teto.
+7. **CSP e artefato:** cabeçalhos da resposta, script inline injetado e o teste do estranho.
+8. **Força bruta:** convite e recuperação até bater no limite, conferindo que o dono legítimo ainda entra.
+9. **Prompt injection pelo conector do staging:** repetir a tabela da suíte com um cliente MCP real.

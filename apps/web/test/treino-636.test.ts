@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
+import { assentar } from "./ate.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const { loc } = instalarNavegador("#treino/ativo/0");
@@ -38,7 +39,7 @@ before(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const tick = () => new Promise((r) => setTimeout(r, 60));
+const tick = () => assentar(60);
 const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", LATERAL = "Side_Lateral_Raise", MARTELO = "Hammer_Curls";
 const item = (id: string) => { const e = M.C.EXERCISE_BY_ID[id]; return { exerciseId: id, nm: e.nm, muscle: e.m, kind: e.kind, sets: 2, reps: e.r, rest: 60, alts: [] }; };
 function sessao(ids = [SUPINO, LATERAL, MARTELO]) {
@@ -120,7 +121,7 @@ test('descanso acabou, na lista: uma linha "Descanso acabou" no topo, sem "vai";
 });
 
 const meia = () => { sessao(); M.S.session.logs[SUPINO] = [{ kg: "40", reps: "8", done: true }, { kg: "40", reps: "8", done: false }]; acabar(SUPINO); };
-const espera = (ms: number) => new Promise((f) => setTimeout(f, ms));
+const espera = (ms: number) => assentar(ms, 8);
 /** Conta os focos pedidos no "Feito". */
 function vigiarFeito() {
   const antes = (document as any).querySelector, n = { focos: 0 };

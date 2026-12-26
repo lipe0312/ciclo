@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
-import { LINKS_CHAVE, SECOES, VERSAO_LINKS, REPO_ARQUIVO } from "../src/screens/seguranca/textos.ts";
+import { AUDITORIA, LINKS_CHAVE, SECOES, VERSAO_LINKS, REPO_ARQUIVO } from "../src/screens/seguranca/textos.ts";
 
 /** Tira comentários de bloco, de JSX e de linha (sem pegar o // de uma URL): o mesmo da guarda de marca em textos.test.ts. */
 const semComentarios = (s: string) =>
@@ -103,6 +103,17 @@ test("#seguranca mostra a versão no ar com link para o commit", async () => {
   const a = links(raiz).find((l) => l.getAttribute("href") === `https://github.com/lipe0312/ciclo/commit/${SHA}`);
   assert.ok(a, "link do commit");
   assert.equal(texto(a), "a1b2c3d");
+});
+
+test("#177 #seguranca linka o relatório da auditoria (arquivo que existe), em aba nova e sem javascript:", async () => {
+  assert.equal(AUDITORIA.caminho, "docs/auditoria-piloto.md");
+  assert.ok(existsSync(join(RAIZ, AUDITORIA.caminho)), "o relatório existe no repositório");
+  const raiz = await montar(M.Seguranca, { route: { screen: "seguranca", parts: [], query: {} } });
+  const a = links(raiz).find((l) => l.getAttribute("href") === REPO_ARQUIVO(AUDITORIA.caminho));
+  assert.ok(a, "link da auditoria");
+  assert.equal(texto(a), AUDITORIA.nm);
+  assert.equal(a.getAttribute("target"), "_blank"); assert.match(a.getAttribute("rel") ?? "", /noopener/);
+  assert.ok(raiz.porClasse("link44").includes(a), "alvo de toque de 44 px");
 });
 
 test("Por que é seguro (#seguranca/chave): os 7 pontos, o bloco 'Prefere não trazer chave?' e os 3 caminhos", async () => {

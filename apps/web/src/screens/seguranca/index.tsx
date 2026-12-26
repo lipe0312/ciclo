@@ -5,7 +5,7 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import "../entrar/entrar.css";
 import "./seguranca.css";
-import { ADVISORY, REPO, SECOES, VERSAO_LINKS, VERSAO_TECNICO, VERSAO_TEXTO } from "./textos.ts";
+import { ADVISORY, AUDITORIA, REPO, REPO_ARQUIVO, SECOES, VERSAO_LINKS, VERSAO_TECNICO, VERSAO_TEXTO } from "./textos.ts";
 import type { Link } from "./textos.ts";
 import { Links } from "./links.tsx";
 import { VersaoLinha, useSaude } from "./versao.tsx";
@@ -34,6 +34,7 @@ function Pagina() {
       <VersaoLinha estado={estado} recarregar={recarregar} />
       <p>{VERSAO_TEXTO}</p>
       <p>O código é público para auditoria: <a class="link44 tx nw" href={REPO} target="_blank" rel="noopener noreferrer">github.com/lipe0312/ciclo</a>.</p>
+      <p>O resultado da revisão de segurança feita antes do piloto, com o que foi achado e corrigido, está publicado: <a class="link44 tx" href={REPO_ARQUIVO(AUDITORIA.caminho)} target="_blank" rel="noopener noreferrer">{AUDITORIA.nm}</a>.</p>
       <Tecnico itens={[VERSAO_TECNICO]} links={VERSAO_LINKS} />
     </section>
     <p class="tiny sub">Para avisar uma falha de forma privada: <a class="link44 tx" href={ADVISORY} target="_blank" rel="noopener noreferrer">aviso de segurança no GitHub</a>.</p>

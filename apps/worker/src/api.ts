@@ -4,6 +4,7 @@ import { CAMPO_DO_PERFIL, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCo
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, MUSCULOS_DO_PLANO, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
+import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
@@ -18,7 +19,7 @@ import { gerarTreinoDoDia, outroTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
 import { validarPatchGerador } from "./gerador.ts";
 import { registerComida } from "./comida.ts";
-import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
+import { lerPersonalizado, listarPersonalizados, mapaPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerAparencia } from "./aparencia.ts";
@@ -27,7 +28,7 @@ import { servirDoR2 } from "./midia-r2.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, contaSeparada, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves, temChaveAtiva } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
@@ -101,7 +102,8 @@ on("GET", "/api/account", async (_req, env, _p, u) => json({
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
-  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
+  // #311 `separada`: o aviso "entre com a conta de treino" só vale quando ela existe
+  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id), separada: await contaSeparada(env, u.id) } : {}),
 }));
 const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTrocaEmail(env, uid); return t != null && Date.now() - t < TROCA_EMAIL_MS ? t : null; };
 
@@ -384,6 +386,7 @@ function planoSessao(v: unknown): Record<string, unknown> {
   const p = v as Record<string, unknown>, out: Record<string, unknown> = { ...p };
   if (p.name != null) out.name = str(p.name, "plan.name", 120);
   if (p.doDia != null) out.doDia = str(p.doDia, "plan.doDia", 8000);
+  if (p.versao != null) out.versao = str(p.versao, "plan.versao", 40); // #638
   if (p.items == null) return out;
   if (!Array.isArray(p.items) || p.items.length > 40) throw new HttpError(400, "plan.items: lista de até 40");
   out.items = p.items.map((x, i) => {
@@ -424,10 +427,16 @@ on("POST", "/api/sessions", async (req, env, _p, u) => {
 
 // #122 o treino do dia mudou com a sessão aberta: o app aplica na mesma sessão (core) e guarda o plano dela aqui,
 // para outro aparelho retomar igual. Só a sessão aberta da própria conta.
+// #638 só grava sobre a versão em que a edição se baseou (`base`) ou no reenvio da mesma versão (fila): a cópia velha de outro
+// aparelho não sobrescreve a troca feita lá (409, o app volta ao plano do servidor com aviso: `planoQueVence` no core).
 on("PUT", "/api/sessions/:id/plan", async (req, env, p, u) => {
-  const b = await readJson<{ plan?: unknown }>(req, 48 * 1024);
+  const b = await readJson<{ plan?: unknown; base?: unknown }>(req, 48 * 1024);
   if (!b.plan || !Array.isArray((b.plan as { items?: unknown }).items)) throw new HttpError(400, "plan: objeto com items");
-  const r = await env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id, JSON.stringify(planoSessao(b.plan))).run();
+  const plan = planoSessao(b.plan), base = str(b.base, "base", 40, false), versao = (plan.versao as string | undefined) ?? null;
+  const r = await env.DB.prepare(`UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL
+      AND (json_extract(plan, '$.versao') IS ?4 OR json_extract(plan, '$.versao') = ?5)`).bind(u.id, p.id, JSON.stringify(plan), base, versao).run();
+  if (!r.meta.changes && await env.DB.prepare("SELECT 1 AS x FROM session WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id).first())
+    throw new HttpError(409, "O treino foi alterado em outro aparelho.", "plano_mudou");
   return json({ ok: true, saved: r.meta.changes > 0 });
 });
 
@@ -494,12 +503,15 @@ on("GET", "/api/sessions/:id", async (_req, env, p, u) => {
     .first<{ id: string; date: string; gym_id: string | null; plan: string; started_at: number; finished_at: number | null; closed_by: string | null; summary: string | null }>();
   if (!s) throw new HttpError(404, "sessão não encontrada");
   const [sets, skips, rest] = await Promise.all([
-    env.DB.prepare("SELECT exercise_id, set_no, kg, reps, rir, segundos FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(u.id, p.id).all<{ exercise_id: string; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null }>(),
+    env.DB.prepare("SELECT exercise_id, muscle, set_no, kg, reps, rir, segundos, created_at FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(u.id, p.id).all<{ exercise_id: string; muscle: string; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null; created_at: number }>(),
     env.DB.prepare("SELECT exercise_id, reason FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2").bind(u.id, p.id).all<{ exercise_id: string; reason: string }>(),
     env.DB.prepare("SELECT fire_at FROM rest_timer WHERE user_id = ?1 AND session_id = ?2 AND sent_at IS NULL").bind(u.id, p.id).first<{ fire_at: number }>(),
   ]);
+  // #706 sessão sem plano (série pelo Chat num dia sem treino): o app recebe um plano válido com o que foi registrado
+  const series = [...sets.results].sort((a, b) => a.created_at - b.created_at).map((x) => ({ exerciseId: x.exercise_id, setNo: x.set_no, muscle: x.muscle }));
+  const plan = planoDaSessao(parse(s.plan, {}), series, await mapaPersonalizados(env, u.id, series.map((x) => x.exerciseId)));
   return json({
-    id: s.id, date: s.date, gymId: s.gym_id, plan: parse(s.plan, {}), startedAt: s.started_at, finishedAt: s.finished_at, closedBy: s.closed_by, summary: parse(s.summary, null),
+    id: s.id, date: s.date, gymId: s.gym_id, plan, startedAt: s.started_at, finishedAt: s.finished_at, closedBy: s.closed_by, summary: parse(s.summary, null),
     sets: sets.results.map((x) => ({ exerciseId: x.exercise_id, setNo: x.set_no, kg: x.kg, reps: x.reps, rir: x.rir, segundos: x.segundos })),
     skips: skips.results.map((x) => ({ exerciseId: x.exercise_id, reason: x.reason })),
     rest: rest ? { until: rest.fire_at } : null,

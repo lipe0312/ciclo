@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { textoDosItens } from "../src/pdf-texto.ts";
 import { avisoPii, campoPii, cortarPii, descreverPii, filtrarPii, juntarPii, partesPii, previaPiiExame, resumoPii } from "../src/pii.ts";
 import type { TipoPii } from "../src/pii.ts";
+import { cpuMs } from "./tempo.ts";
 
 // ---- geradores (algoritmo público dos dígitos verificadores) ----
 function cpfDe(base9: string): string {
@@ -229,7 +230,7 @@ const laudos = (n: number) => encher(CORPUS.map((c) => ler(c.arq)).join("\n\n") 
 const medirJuntos = (xs: string[], vezes = 5) => {
   for (let i = 0; i < 3; i++) for (const x of xs) filtrarPii(x); // aquece o JIT
   const best = xs.map(() => Infinity);
-  for (let i = 0; i < vezes; i++) xs.forEach((x, k) => { const a = performance.now(); filtrarPii(x); best[k] = Math.min(best[k], performance.now() - a); });
+  for (let i = 0; i < vezes; i++) xs.forEach((x, k) => { best[k] = Math.min(best[k], cpuMs(() => filtrarPii(x))); });
   return best;
 };
 /** #275 sob carga (vários checks em paralelo) uma rodada pode pegar um pico: 3 rodadas, mínimo acumulado de cada medida.

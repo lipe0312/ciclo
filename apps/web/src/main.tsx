@@ -7,7 +7,7 @@ import "./lib/onda/onda.css"; // #401 apertar, puxar, gráficos com mola e o lug
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, ehContaAdmin, ehContaEmRevisao, souContaAdmin, souContaEmRevisao, paraEntrar, rotaPublica, setHttpErrorHandler } from "./lib/api/index.ts";
+import { SERVER, abrirAdministracao, ehContaAdmin, ehContaEmRevisao, souContaAdmin, souContaEmRevisao, paraEntrar, rotaPublica, setHttpErrorHandler } from "./lib/api/index.ts";
 import { toast } from "./lib/aviso/index.tsx";
 import { semSincronizar } from "./lib/faixa/conexao.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
@@ -48,7 +48,8 @@ async function boot() {
     // #633 rota pública: nenhuma chamada de dado, com ou sem sessão. Ao sair dela, o app abre do zero e carrega a conta.
     const publica = rotaPublica();
     if (publica) for (const ev of ["hashchange", "rota"]) addEventListener(ev, () => { if (!rotaPublica()) location.reload(); });
-    else try { await loadServer(); comSessao = true; }
+    // #311 a administração (o servidor já disse) não pede o treino: confere o papel e abre Pessoas
+    else try { if (!(souContaAdmin() && await abrirAdministracao())) await loadServer(); comSessao = true; }
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"

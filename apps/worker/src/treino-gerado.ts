@@ -33,7 +33,7 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
   const [pf, gy, dor, sl, se, dp, sk, at] = await env.DB.batch([
     q("SELECT data FROM profile WHERE user_id = ?1"),
     q("SELECT id, equipment FROM gym WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY sort, created_at"),
-    q("SELECT region, intensity FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 100"),
+    q("SELECT region, intensity, context, exercicios FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 100"),
     q(`SELECT s.date, l.exercise_id, l.muscle, l.kg, l.reps, l.rir, l.created_at FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY l.created_at DESC LIMIT ?4`, desde, t, L.series),
     q(`SELECT s.date, s.started_at, s.finished_at, s.closed_by, ${soForaSql("?5")} AS so_fora FROM session s WHERE s.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 ORDER BY s.started_at DESC LIMIT ?4`, desde, t, L.sessoes, JSON.stringify(MUSCULOS_DO_PLANO)),
@@ -46,7 +46,7 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
   const dados: DadosHistorico = {
     series: rows<SerieCrua>(sl), sessoes: rows<SessaoCrua>(se), planos: rows<PlanoCru>(dp), pulos: rows<PuloCru>(sk), presenca: rows<PresencaCrua>(at),
   };
-  return { json: rows<{ data: string }>(pf)[0]?.data ?? null, gyms: rows<GymRow>(gy), dores: rows<{ region: string; intensity: number }>(dor), dados };
+  return { json: rows<{ data: string }>(pf)[0]?.data ?? null, gyms: rows<GymRow>(gy), dores: rows<{ region: string; intensity: number; context: string | null; exercicios: string | null }>(dor), dados };
 }
 
 /** #605 respostas do "Gerar outro" que viram restrição extra do gerador profundo */
@@ -163,14 +163,15 @@ export async function revisoesPendentes(env: Env, uid: string, d?: string) {
 
 /** Aplica a revisão da IA a um dia gerado. Válida → o treino revisado; inválida ou sem itens → fica o do app.
  *  Tira o selo "revisão pendente" e resolve o pedido `revisar_treino` daquele dia. */
-export async function revisarTreino(env: Env, uid: string, dia: string, itens: unknown, hoje: string, resposta = "Revisão aplicada") {
+export async function revisarTreino(env: Env, uid: string, dia: string, itens: unknown, hoje: string, resposta = "Revisão aplicada", jaFiltrada = false) {
   const d = date(dia);
   const row = await env.DB.prepare("SELECT plan, gym_id, source FROM day_plan WHERE user_id = ?1 AND date = ?2").bind(uid, d).first<{ plan: string; gym_id: string | null; source: string }>();
   const atual = parse<DayPlan | null>(row?.plan, null);
   // editado à mão depois de gerado: vale a escolha do dono (o selo pode ter ficado no plano editado)
   if (!atual || atual.revisao !== "pendente" || row?.source === "manual") throw new HttpError(404, "nenhum treino gerado com revisão pendente nesse dia");
   // #364 a resposta da IA vai para a caixa: filtrada aqui, para todo chamador (ciclo_revisar_treino não filtrava)
-  resposta = (await limpador(env, uid)).ia(resposta, 1200);
+  // #371 menos quando quem chama já filtrou (ciclo_responder_pedido)
+  if (!jaFiltrada) resposta = (await limpador(env, uid)).ia(resposta, 1200);
   // #604 a revisão confere contra os mesmos limites do profundo (minutos do histórico, dores, desconto da semana)
   const t = date(hoje, "today");
   const l = await lerDados(env, uid, d, t);
