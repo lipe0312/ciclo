@@ -1,6 +1,6 @@
 // Comida 2.0 (#28): registros (editar/apagar), refeições salvas, calorias adaptativas e transcrição de voz.
 // Todo SQL com bind e filtrado por user_id; entrada validada com http.ts. Nada de texto do usuário em log.
-import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood, TETO_MACROS_REFEICAO } from "@ciclo/core";
 import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
@@ -26,8 +26,11 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const mealOrNull = (v: unknown): Meal | null => (v == null || v === "" ? null : oneOf(v, "meal", MEALS));
 /** #573 carb/gord (g) opcionais no corpo: ausente fica o padrão; null apaga (sem o dado); número entre 0 e o teto da coluna. */
+// A estimativa do texto acima do teto do banco (CHECK de food_log, TETO_MACROS_REFEICAO) fica sem o dado: nunca derruba o registro.
+const noTeto = (v: number | null, teto: number) => (v != null && v > teto ? null : v);
 const macrosIn = (b: Record<string, unknown>, padrao: { carb: number | null; gord: number | null }) => ({
-  carb: b.carb === undefined ? padrao.carb : num(b.carb, "carb", 0, 2500, false), gord: b.gord === undefined ? padrao.gord : num(b.gord, "gord", 0, 1000, false),
+  carb: b.carb === undefined ? noTeto(padrao.carb, TETO_MACROS_REFEICAO.carb) : num(b.carb, "carb", 0, TETO_MACROS_REFEICAO.carb, false),
+  gord: b.gord === undefined ? noTeto(padrao.gord, TETO_MACROS_REFEICAO.gord) : num(b.gord, "gord", 0, TETO_MACROS_REFEICAO.gord, false),
 });
 
 function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
@@ -37,7 +40,7 @@ function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
   return marca;
 }
 
-interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null; /** #573 */ carb?: number | null; fat?: number | null }
+interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null; /** #573 */ carb: number | null; fat: number | null }
 // #81 via = "mcp": entrou pela IA conectada (selo "via Chat, 12:40 · ≈ estimativa" no app)
 export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada,
   carb: r.carb ?? null, gord: r.fat ?? null }); // #573 só leitura a mais (null = sem o dado, "—"); o kcal é o de sempre
@@ -219,6 +222,8 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       carb = est.carb; gord = est.gord;
     }
     ({ carb, gord } = macrosIn(b, { carb, gord }));
+    // revisão #573: carb/gordura mandados pela pessoa são ajuste dela, como kcal/proteína: o Claude (MCP) não sobrescreve
+    if (b.carb !== undefined || b.gord !== undefined) { source = "local"; confidence = null; manual = 1; }
     const res = await env.DB.batch([
       env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, carb = ?12, fat = ?13, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0, ${SAI_DO_LOTE} WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(13)}`)
         .bind(u.id, fid, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual, carb, gord, ...lidos(cur)),

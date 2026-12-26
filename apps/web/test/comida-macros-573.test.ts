@@ -24,7 +24,7 @@ test("linha de carboidrato e gordura: valor, \"—\" sem o dado, incompleto e me
   rmSync(dir, { recursive: true, force: true });
   const desenhar = (p: Record<string, unknown>) => { const r = new No(1, "div"); M.render(M.h(M.LinhaMacros, p), r); return texto(r).replace(/\s+/g, " "); };
 
-  assert.match(desenhar({ carb: 42.2, gord: 3 }), /Carboidrato 42,2 g .*Gordura 3 g/);
+  assert.match(desenhar({ carb: 42.2, gord: 3 }), /Carboidrato 42,2 g\W+Gordura 3 g/);
   const antigo = desenhar({ carb: null, gord: null });
   assert.match(antigo, /Carboidrato —/);
   assert.match(antigo, /Gordura —/);
@@ -36,5 +36,13 @@ test("linha de carboidrato e gordura: valor, \"—\" sem o dado, incompleto e me
   M.S.profile.diet.carbMeta = 250;
   assert.match(desenhar({ carb: 120, gord: 40, comMeta: true }), /Carboidrato 120 g de 250 g/);
   assert.doesNotMatch(desenhar({ carb: 120, gord: 40, comMeta: true }), /Gordura 40 g de/);
+  // revisão: com as metas ligadas e o dia incompleto, a linha quebra entre blocos curtos (nunca estoura o cartão de 176 px a 390)
+  M.S.profile.diet.gordMeta = 60;
+  const r = new No(1, "div"); M.render(M.h(M.LinhaMacros, { carb: 85.7, gord: 15.7, parcial: true, comMeta: true }), r);
+  const blocos = r.porClasse("cm-mac-b").map((b: No) => texto(b).replace(/\s+/g, " ").trim());
+  assert.ok(blocos.includes("de 200 g".replace("200", "250")) && blocos.some((b: string) => /incompleto/.test(b)), JSON.stringify(blocos));
+  for (const b of blocos) assert.ok(b.length <= 14, `bloco sem quebra longo demais: "${b}"`);
+  assert.ok(!blocos.some((b: string) => /Carboidrato.*Gordura|g.*incompleto/.test(b)));
+  delete M.S.profile.diet.gordMeta;
   delete M.S.profile.diet.carbMeta;
 });

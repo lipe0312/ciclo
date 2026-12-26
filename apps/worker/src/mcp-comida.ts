@@ -3,7 +3,7 @@
 // app nunca é sobrescrita. Todo SQL com bind e filtrado por user_id; nada de texto de comida em log.
 import {
   CONF_SUBSTITUIDA, COMIDA_APROVACAO, DIAS_PARA_TRAS, ehEstimativa, kcalEstimativasDaRefeicao, registrosQueContam, FONTES_ITEM, LIMITE_ITEM, MAX_DUVIDAS, MEALS, MEAL_NM, aplicarItensInformados, corrigirValores, dentroDoLimite,
-  interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, somarMacros, validarItem,
+  interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, somarMacros, foraDoTetoMacros, validarItem,
 } from "@ciclo/core";
 // #498 o aprovado é a fonte da verdade: valores informados, divergência, teto e assinatura prévia = gravado
 import { VALORES, aplicarTeto, caberNoOrcamento, paraToken, assinaturaGravacao, divergenciasMisto, interpretacaoInformada, linhasDaPrevia } from "@ciclo/core/comida-fiel";
@@ -308,6 +308,8 @@ async function registrar(a: Args, env: Env, uid: string) {
     const i = aplicarTeto(valores === "informados" ? interpretacaoInformada(lido, its, refeicao) : { ...aplicarItensInformados(lido, its), divergencias: divergenciasMisto(lido, its) });
     // a prévia mostra cada item e o banco guarda até LIMITE_ITEM.itens: mais que isso, a prévia não seria o gravado
     if (i.refeicoes.some((r) => r.itens.length > LIMITE_ITEM.itens)) throw new HttpError(400, `no máximo ${LIMITE_ITEM.itens} itens por refeição: divida o envio`);
+    // #573 o teto do banco (CHECK de food_log) recusado aqui, com o conserto escrito, e não como erro genérico no lote
+    for (const r of i.refeicoes) { const erro = foraDoTetoMacros(r, MEAL_NM[r.refeicao]); if (erro) throw new HttpError(400, erro); }
     return i;
   };
   const diverge = (i: InterpretacaoComida) => !!divergenciaDe(i);
@@ -381,6 +383,8 @@ async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
     if (p.mudanca.texto) {
       if (r.manual && !p.forcar) return { r, ok: false as const, motivo: "manual" as const };
       const i = interpretarComida({ texto: p.mudanca.texto, hoje: r.date, hora: 12, refeicao: r.meal, data: r.date, base });
+      const erro = foraDoTetoMacros(i.total, r.meal ? MEAL_NM[r.meal] : undefined); // #573 o CHECK do banco, recusado com o conserto escrito
+      if (erro) throw new HttpError(400, erro);
       return { r, ok: true as const, kcal: i.total.kcal, prot: i.total.prot, carb: i.total.carb ?? null, gord: i.total.gord ?? null, texto: p.mudanca.texto };
     }
     const c = corrigirValores({ kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, manual: !!r.manual }, p.mudanca, p.forcar);

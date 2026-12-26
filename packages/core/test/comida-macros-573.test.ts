@@ -208,3 +208,12 @@ test("os campos da meta personalizada usam os mesmos limites do core", async () 
     assert.equal(TIPOS_CAMPO[campo].inicio, lim.inicio);
   }
 });
+
+test("revisão: teto da refeição igual ao CHECK do banco (2500 g de carboidrato, 1000 g de gordura), com mensagem clara", async () => {
+  const { TETO_MACROS_REFEICAO, foraDoTetoMacros } = await import("../src/comida-macros.ts");
+  assert.deepEqual(TETO_MACROS_REFEICAO, { carb: 2500, gord: 1000 });
+  assert.equal(foraDoTetoMacros({ carb: 2500, gord: 1000 }), null);
+  assert.equal(foraDoTetoMacros({ carb: null, gord: undefined }), null);
+  assert.match(foraDoTetoMacros({ carb: 2700 }, "Lanche")!, /Lanche.*2\.700 g de carboidrato.*2\.500 g/);
+  assert.match(foraDoTetoMacros({ gord: 1200 })!, /1\.200 g de gordura.*1\.000 g/);
+});

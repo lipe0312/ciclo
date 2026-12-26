@@ -98,3 +98,76 @@ test("MCP: carb/fat fora do limite são recusados pelo schema", async () => {
   const r = await mcp(env, a.token, "ciclo_comida_registrar", { texto: "café: pão", itens: [{ nome: "Pão", kcal: 150, proteina: 4, carb: -3, fonte: "estimativa" }], simular: true });
   assert.ok(r.data.result?.isError || r.data.error, r.text);
 });
+
+test("revisão: PUT só com carb/gord vira edição da pessoa (manual) e o MCP não sobrescreve", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "duda");
+  const d = hoje();
+  const r = await a.c("POST", "/api/food", { date: d, text: "150 g de arroz", meal: "almoco" });
+  const id = r.data.id as string;
+  const q = await a.c("PUT", `/api/food/${id}`, { carb: 60 });
+  assert.equal(q.status, 200, q.text);
+  const linha = env.DB.raw.prepare("SELECT manual, carb FROM food_log WHERE id = ?1").get(id) as { manual: number; carb: number };
+  assert.equal(linha.manual, 1);
+  assert.equal(linha.carb, 60);
+  // o MCP recusa mexer no que a pessoa editou à mão
+  const c = await tool(env, a.token, "ciclo_comida_corrigir", { id, fator: 0.5, simular: true });
+  assert.ok(c.mudancas[0].recusado, JSON.stringify(c));
+});
+
+test("revisão: carb/fat entram na trava: a edição do app entre a leitura e o lote do MCP não é sobrescrita", async () => {
+  const { TRAVA } = await import("../src/comida-estimativa.ts");
+  assert.ok((TRAVA as readonly string[]).includes("carb"));
+  assert.ok((TRAVA as readonly string[]).includes("fat"));
+});
+
+test("revisão: refeição com soma de carboidrato acima de 2500 g (ou gordura acima de 1000 g) é recusada na prévia, com mensagem clara", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "eva");
+  const itens = Array.from({ length: 3 }, (_, i) => ({ nome: `Doce ${i + 1}`, kcal: 4000, proteina: 1, carb: 900, fonte: "estimativa", refeicao: "lanche" }));
+  const r = await mcp(env, a.token, "ciclo_comida_registrar", { texto: "lanche: doces", itens, valores: "informados", simular: true });
+  const txt = r.data.result?.content?.[0]?.text ?? r.text;
+  assert.ok(r.data.result?.isError, txt);
+  assert.match(txt, /carboidrato.*2500|2\.500/i);
+  const g = Array.from({ length: 3 }, (_, i) => ({ nome: `Óleo ${i + 1}`, kcal: 4000, proteina: 0, fat: 400, fonte: "estimativa", refeicao: "jantar" }));
+  const r2 = await mcp(env, a.token, "ciclo_comida_registrar", { texto: "jantar: óleo", itens: g, valores: "informados", simular: true });
+  const t2 = r2.data.result?.content?.[0]?.text ?? r2.text;
+  assert.ok(r2.data.result?.isError, t2);
+  assert.match(t2, /gordura.*1000|1\.000/i);
+  // nada gravado
+  assert.equal((env.DB.raw.prepare("SELECT COUNT(*) n FROM food_log").get() as { n: number }).n, 0);
+});
+
+test("revisão: editar um registro com a soma acima do teto é recusado na prévia (nada muda)", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "fabi");
+  const r = await a.c("POST", "/api/food", { date: hoje(), text: "150 g de arroz", meal: "almoco" });
+  const itens = Array.from({ length: 3 }, (_, i) => ({ nome: `Doce ${i + 1}`, kcal: 4000, proteina: 1, carb: 900, fonte: "estimativa" }));
+  const e = await mcp(env, a.token, "ciclo_comida_editar", { edicoes: [{ id: r.data.id, descricao: "doces", itens }], simular: true });
+  const txt = e.data.result?.content?.[0]?.text ?? e.text;
+  assert.ok(e.data.result?.isError, txt);
+  assert.match(txt, /2\.700 g de carboidrato/);
+  assert.equal((env.DB.raw.prepare("SELECT carb FROM food_log WHERE id = ?1").get(r.data.id) as { carb: number }).carb, 42.2);
+});
+
+test("revisão: texto do app com estimativa acima do teto do banco grava sem o dado (nunca derruba o registro)", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "gabi");
+  const r = await a.c("POST", "/api/food", { date: hoje(), text: Array(5).fill("2000 g de arroz").join(", "), meal: "almoco" });
+  assert.equal(r.status, 201, r.text);
+  assert.equal(r.data.carb, null);
+  assert.ok(r.data.kcal > 0);
+  const p = await a.c("PUT", `/api/food/${r.data.id}`, { text: Array(6).fill("2000 g de arroz").join(", ") });
+  assert.equal(p.status, 200, p.text);
+  assert.equal(p.data.carb, null);
+});
+
+test("revisão: corrigir pelo texto com a soma acima do teto é recusado com mensagem clara", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "hana");
+  const r = await a.c("POST", "/api/food", { date: hoje(), text: "150 g de arroz", meal: "almoco" });
+  const c = await mcp(env, a.token, "ciclo_comida_corrigir", { id: r.data.id, texto: Array(5).fill("2000 g de arroz").join(", "), simular: true });
+  const txt = c.data.result?.content?.[0]?.text ?? c.text;
+  assert.ok(c.data.result?.isError, txt);
+  assert.match(txt, /de carboidrato, acima do teto de 2\.500 g/);
+});

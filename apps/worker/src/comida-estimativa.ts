@@ -29,7 +29,7 @@ export const NAO_SUBSTITUIDA = ` AND confidence IS NOT '${CONF_SUBSTITUIDA}'`;
  * #275/#339 trava otimista de toda escrita que parte de uma linha lida (PUT do app, corrigir e editar do MCP): o UPDATE só
  * vale se a linha ainda é a lida, coluna a coluna (`IS`, que iguala NULL). Nomes de coluna são do código; valores com bind.
  */
-export const TRAVA = ["raw_text", "meal", "kcal", "protein", "kcal_est", "protein_est", "source", "confidence", "manual", "bebida", "bebida_ml", "bebida_teor", "bebida_estimada", "bebida_diario", "items", "raw_original", "antes"] as const;
+export const TRAVA = ["raw_text", "meal", "kcal", "protein", "kcal_est", "protein_est", "source", "confidence", "manual", "bebida", "bebida_ml", "bebida_teor", "bebida_estimada", "bebida_diario", "items", "raw_original", "antes", /* #573 */ "carb", "fat"] as const;
 export type LinhaTravada = Record<(typeof TRAVA)[number], unknown>;
 /** As colunas da trava, para o SELECT de quem vai escrever. */
 export const TRAVA_COLS = TRAVA.join(", ");

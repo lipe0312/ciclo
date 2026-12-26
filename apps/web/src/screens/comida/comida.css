@@ -57,7 +57,8 @@
 /* #573 carboidrato e gordura: linha discreta abaixo da proteína (cartão e resumo); cada par não quebra no meio */
 .cm-mac{margin:0;color:var(--sub)}
 .cm-mac b{color:var(--txt);font-weight:600}
-.cm-mac-par,.cm-mac-inc{white-space:nowrap}
+.cm-mac{min-width:0;overflow-wrap:anywhere}
+.cm-mac-b{white-space:nowrap}
 .cm-ed{color:var(--sub);align-self:start}
 /* #529 rótulo da refeição em caixa normal ("Almoço · 12:40"), como no preview */
 .cm-ref .kicker,.cm-ed-t .kicker{margin:0;text-transform:none;letter-spacing:0}

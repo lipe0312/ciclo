@@ -4,7 +4,7 @@
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
 import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, conferirTrava, lidos, mesmaLinha, porQue, reconciliar, travaDaPrevia } from "./comida-estimativa.ts";
 import type { TravaPrevia } from "./comida-estimativa.ts";
-import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
+import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, foraDoTetoMacros, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError, date, id } from "./http.ts";
@@ -36,6 +36,9 @@ async function calcular(env: Env, uid: string, p: PayloadEditar) {
     const r = rows.find((x) => x.id === e.id);
     if (!r) return { e, r: null, plano: null };
     const plano = planejarEdicao({ id: r.id, texto: r.raw_text, itens: lerItensGravados(r.items), kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, manual: !!r.manual }, e, p.forcar);
+    // #573 o teto do banco (CHECK de food_log) recusado na prévia, com o conserto escrito, nunca como erro genérico no lote
+    const erro = plano.ok ? foraDoTetoMacros(plano.depois, r.meal ? MEAL_NM[r.meal] : undefined) : null;
+    if (erro) throw new HttpError(400, erro);
     return { e, r, plano };
   });
 }

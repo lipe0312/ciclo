@@ -51,6 +51,18 @@ export function macrosPorRefeicao<T extends LinhaComida & MacrosOpc>(rows: reado
   return out;
 }
 
+/** Teto de carboidrato e gordura de UMA refeição (g), o mesmo CHECK de `food_log` (0573_573_carb_gordura.sql). */
+export const TETO_MACROS_REFEICAO = { carb: 2500, gord: 1000 } as const;
+const milhar = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+/** Refeição acima do teto: a mensagem que explica o conserto (recusa na prévia, antes do banco); dentro = null. */
+export function foraDoTetoMacros(m: MacrosOpc, nome = "A refeição"): string | null {
+  for (const [k, rot] of [["carb", "carboidrato"], ["gord", "gordura"]] as const) {
+    const v = m[k], teto = TETO_MACROS_REFEICAO[k];
+    if (tem(v) && v > teto) return `${nome} soma ${milhar(v)} g de ${rot}, acima do teto de ${milhar(teto)} g por refeição: confira os itens (valor por porção, não por pacote) ou divida em refeições`;
+  }
+  return null;
+}
+
 // ---------- meta personalizada (opcional, desligada por padrão) ----------
 /** Limites da meta personalizada em g/dia. No perfil: `diet.carbMeta`/`diet.gordMeta`, 0 = desligada. */
 export const META_CARB = { min: 20, max: 1000, inicio: 200 } as const, META_GORD = { min: 10, max: 400, inicio: 60 } as const;

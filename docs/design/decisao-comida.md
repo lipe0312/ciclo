@@ -211,5 +211,5 @@ Rodada 2: 390 (Reishi escuro, Enoki claro ontem, Lume pelo `publicar/index.html`
 2. Resumo com por refeição e faixa compacta.
 3. Sheet Metas e métricas (junta Metas, Métricas e Ajustes de hoje).
 4. Anel da proporção da proteína no cartão (`propProt` em `packages/core` com teste; front desenha o anel e o rótulo).
-5. Carboidrato e gordura: entrou na #573 (migration `0573_573_carb_gordura.sql`, core `comida-macros.ts`, MCP 1.10.0).
+5. Carboidrato e gordura: entrou na #573 (migration `0573_573_carb_gordura.sql`, core `comida-macros.ts`, MCP 1.11.0).
 6. Cartão de comida na tela Hoje e no Chat com o mesmo componente.
