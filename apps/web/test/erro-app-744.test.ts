@@ -1,0 +1,125 @@
+// #744 Limite de erro por tela e captura global: tela que lança não derruba o app; rejeição solta vira um relato; enxurrada fica
+// no teto; o que o app já trata não vira relato; o relato leva só classe, tela, versão e plataforma. Tudo fictício.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { No, instalarNavegador, texto } from "./mini-dom.ts";
+
+const nav = instalarNavegador("#treino/exercicios?nome=Maria");
+const pedidos: { path: string; init: RequestInit }[] = [];
+let responder = async () => new Response(null, { status: 204 });
+(globalThis as any).fetch = async (path: string, init: RequestInit) => { pedidos.push({ path, init }); return responder(); };
+const CANARIO = "Maria Fictícia 82,5 kg maria@exemplo.test";
+
+let M: any;
+const dir = mkdtempSync(join(tmpdir(), "ciclo-744-"));
+before(async () => {
+  const out = join(dir, "m.mjs");
+  await build({
+    stdin: {
+      contents: `export { LimiteTela } from "./src/lib/erro-app/limite.tsx";
+        export { iniciarCaptura } from "./src/lib/erro-app/captura.ts";
+        export { relatar, zerarRelatos } from "./src/lib/erro-app/relato.ts";
+        export { h, render } from "preact";`,
+      resolveDir: join(import.meta.dirname, ".."), loader: "ts",
+    },
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
+    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, define: { "import.meta.env.DEV": "false" },
+  });
+  M = await import(pathToFileURL(out).href);
+});
+const raizes: No[] = [];
+after(() => { for (const r of raizes) M.render(null, r); rmSync(dir, { recursive: true, force: true }); });
+const tick = () => new Promise((r) => setTimeout(r, 5));
+async function ate(ok: () => boolean) { for (let i = 0; i < 300 && !ok(); i++) await tick(); }
+const zerar = () => { pedidos.length = 0; M.zerarRelatos(); nav.loc.hash = "#treino/exercicios?nome=Maria"; };
+const corpos = () => pedidos.map((p) => JSON.parse(p.init.body as string));
+const nova = () => { const r = document.createElement("div") as unknown as No; raizes.push(r); return r; };
+
+test("tela que lança: o resto do app fica de pé, há 'Tentar de novo' e caminho para o início, e sai um relato sem a mensagem", async () => {
+  zerar();
+  let quebra = true;
+  const Tela = () => { if (quebra) throw new RangeError(CANARIO); return M.h("p", {}, "tela ok"); };
+  const r = nova();
+  M.render(M.h("div", {}, M.h("nav", {}, "navegação"), M.h(M.LimiteTela, { chave: "a" }, M.h(Tela, {}))), r);
+  await ate(() => /Tentar de novo/.test(texto(r)) && pedidos.length > 0);
+  const t = texto(r);
+  assert.match(t, /navegação/); assert.match(t, /Tentar de novo/); assert.match(t, /Ir para o início/);
+  assert.doesNotMatch(t, /Maria|82,5/);
+  assert.ok(r.todos().some((n) => n.localName === "a" && n.getAttribute("href") === "#hoje"));
+  assert.deepEqual(corpos(), [{ classe: "RangeError", tela: "treino", versao: "dev", plataforma: "web" }]);
+  assert.equal(pedidos[0]!.path, "/api/erro-app");
+  quebra = false;
+  r.todos().find((n) => n.localName === "button" && /Tentar de novo/.test(texto(n)))!.click();
+  await tick();
+  assert.match(texto(r), /tela ok/);
+});
+
+test("trocar de rota limpa o erro, inclusive quando a própria troca é que quebra (sem laço)", async () => {
+  zerar();
+  const Tela = ({ q }: { q: boolean }) => { if (q) throw new TypeError("x"); return M.h("p", {}, "outra rota ok"); };
+  const r = nova();
+  const pintar = (chave: string, q: boolean) => M.render(M.h(M.LimiteTela, { chave }, M.h(Tela, { q })), r);
+  pintar("a", false); assert.match(texto(r), /ok/);
+  pintar("b", true); await ate(() => /Tentar de novo/.test(texto(r)));
+  assert.match(texto(r), /Tentar de novo/);
+  pintar("c", false); await tick();
+  assert.match(texto(r), /outra rota ok/);
+});
+
+test("captura global: rejeição solta vira um relato; repetida não; enxurrada fica no teto", async () => {
+  zerar();
+  const alvo = new EventTarget();
+  M.iniciarCaptura(alvo);
+  const rejeitar = (reason: unknown) => alvo.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+  const e = new TypeError(CANARIO);
+  rejeitar(e); rejeitar(e);
+  await ate(() => pedidos.length > 0); await tick();
+  assert.deepEqual(corpos(), [{ classe: "TypeError", tela: "treino", versao: "dev", plataforma: "web" }]);
+  for (let i = 0; i < 50; i++) { nav.loc.hash = `#${["hoje", "comida", "diario", "corpo", "perfil", "vida", "semana", "conta", "mais", "chat"][i % 10]}`; rejeitar(new RangeError(String(i))); }
+  await tick(); await tick();
+  assert.equal(pedidos.length, 5, "teto da sessão");
+  assert.ok(!JSON.stringify(corpos()).includes("Maria"));
+});
+
+test("evento 'error': vira relato; recurso sem exceção e script de fora (extensão) não", async () => {
+  zerar();
+  const alvo = new EventTarget();
+  M.iniciarCaptura(alvo);
+  const lancar = (extra: object) => alvo.dispatchEvent(Object.assign(new Event("error"), extra));
+  lancar({}); // imagem que não carregou, "Script error." de outra origem
+  lancar({ error: new TypeError("x"), filename: "chrome-extension://abc/c.js" });
+  await tick();
+  assert.equal(pedidos.length, 0);
+  lancar({ error: new SyntaxError("x"), filename: `${nav.loc.origin}/assets/a.js` });
+  await ate(() => pedidos.length > 0);
+  assert.equal(corpos()[0].classe, "SyntaxError");
+});
+
+test("não vira relato: HttpError já mostrado, cancelamento, chunk que sumiu, sem rede e rota sem sessão", async () => {
+  zerar();
+  M.relatar(Object.assign(new Error("recusa"), { status: 400, data: {} }));
+  M.relatar(Object.assign(new Error("x"), { name: "AbortError" }));
+  M.relatar(new TypeError("Failed to fetch dynamically imported module: x"));
+  (navigator as any).onLine = false; M.relatar(new TypeError("y")); (navigator as any).onLine = true;
+  for (const h of ["#entrar?volta=x", "#convite/CODIGO", "#termos"]) { nav.loc.hash = h; M.relatar(new TypeError("z")); }
+  await tick();
+  assert.equal(pedidos.length, 0);
+});
+
+test("relato que falha é descartado: sem nova tentativa, sem fila e sem erro novo", async () => {
+  zerar();
+  responder = async () => { throw new TypeError("Failed to fetch"); };
+  M.relatar(new TypeError("x"));
+  await tick(); await tick();
+  assert.equal(pedidos.length, 1);
+  assert.ok(!(localStorage.getItem("ciclo:v1:queue") ?? "").includes("erro-app"));
+  responder = async () => new Response(null, { status: 500 });
+  M.relatar(new RangeError("x")); await tick();
+  assert.equal(pedidos.length, 2);
+  responder = async () => new Response(null, { status: 204 });
+});

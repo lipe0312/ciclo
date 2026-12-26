@@ -19,6 +19,9 @@ import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
 import { saidaPendente } from "./lib/saida/marca.ts";
 import { carregarClipes } from "./lib/clipe/dados.ts";
+import { iniciarCaptura } from "./lib/erro-app/captura.ts";
+
+iniciarCaptura(); // #744 antes de tudo: o que o boot() soltar também é visto
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 // #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
