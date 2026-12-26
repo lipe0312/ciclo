@@ -19,6 +19,6 @@ Manter só os músculos de antes e gravar um valor especial em `set_log.muscle`,
 - Lista nova que percorre músculos precisa escolher entre as duas. Na dúvida, `MUSCULOS_DO_PLANO`: não cria meta nem opção por acidente.
 - Num dia de treino, a semana só se reorganiza depois que a sessão de hoje termina (ou passa de 2 h aberta): punho antes do treino não remonta nada nem troca o treino do dia. Se o treino vier depois, em outra sessão, a semana é refeita contando com ele: o bíceps volta ao de quem treinou, mas os exercícios dos dias seguintes podem mudar, como em qualquer semana refeita. Descartar a sessão de punho devolve a semana de antes.
 - A duração média dos treinos ignora a sessão que só tem músculo fora do plano, mesmo no dia de um treino.
-- Ao terminar um treino com série de antebraço, o app pergunta o pump só do que teve série. Sem antebraço, pergunta o de todos os músculos do treino, como antes.
+- Ao terminar, o app pergunta o pump só dos músculos com série registrada, com ou sem antebraço (a regra para todos veio na #704).
 - Exercício criado pela pessoa ainda não pode ser de antebraço: o `CHECK` da migration 0020 não aceita o valor.
 - Planejar antebraço no futuro é dar a ele um volume-base e exercícios sem `planOff`, com novo ADR.

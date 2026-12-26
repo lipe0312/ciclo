@@ -5,7 +5,6 @@ import { useState } from "preact/hooks";
 import { trocarNaSessao } from "@ciclo/core/sessao-dia";
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, activePlan, dayInput, gymById, jaFeitos, mName, profileChanged } from "../../lib/store/regras.ts";
-import { send } from "../../lib/api/index.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -14,18 +13,17 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import "./folhas.css";
 import { goEx, loadRefs, running } from "./sessao.ts";
 import { desfazerNaoFiz } from "./sessao-tirar.ts";
+import { guardarPlanoEditado } from "./plano-servidor.ts";
 
-/** #636 A troca na sessão aberta: aplica a regra do core, leva para o exercício novo e guarda o plano no servidor. */
+/** #636 A troca na sessão aberta: aplica a regra do core, leva para o exercício novo e guarda o plano no servidor (#638 com versão). */
 function trocarNoTreino(idx: number, novo: C.PlanItem): boolean {
   const s = S.session, velho = s.plan.items[idx].exerciseId;
   s.plan.doDia ??= S.ui.treinoVisto ?? C.assinaturaTreino(s.plan); // #122 sem isto o treino do dia desfaria a troca
   const r = trocarNaSessao(s, idx, novo);
   if (!r) return false;
   if (s.skipped[velho]) desfazerNaoFiz(velho);
-  S.session = r.sessao;
+  guardarPlanoEditado(r.sessao); // #638 versão nova; recusada pelo servidor volta ao plano de lá com aviso
   if (location.hash.startsWith("#treino/ativo/")) goEx(r.idx);
-  void send("PUT", `/api/sessions/${encodeURIComponent(s.id)}/plan`, { plan: r.sessao.plan })
-    .catch(() => toast("A troca não foi salva no servidor: vale só neste aparelho", "erro"));
   void loadRefs(); // o "último treino" do exercício novo
   return true;
 }

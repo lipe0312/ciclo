@@ -6,13 +6,43 @@ import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, MUSCUL
 import type { Exercise, Group, Joint, Kind, MuscleId, SubMuscleId } from "./catalog.ts";
 import { parearItens } from "./superserie.ts";
 import type { Format } from "./semana.ts";
+import { norm } from "./search.ts";
 import { ENFASE_MAIS, ENFASE_MENOS, CANSADO, TIPO_NM, ajusteVariacao, rotuloDia } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 
 
 export type Mode = "normal" | "compensatorio" | "expresso";
 export type Pref = "livre" | "maquina" | "cabo" | "tanto_faz";
-export interface Pain { region: string; intensity: 1 | 2 | 3 }
+/** `exercicios`: #443 os apontados pela pessoa em "Em qual exercício?" (saem em qualquer intensidade). */
+export interface Pain { region: string; intensity: 1 | 2 | 3; exercicios?: string[] }
+
+// #443 O exercício apontado vai no texto do contexto ("quando · exercício · nota"), que passa pelo filtro de dado pessoal, e o id
+// do catálogo é guardado à parte (`pain.exercicios`): é ele que a regra usa. No texto, vale o nome inteiro do catálogo num trecho.
+const ID_PELO_NOME = new Map(EXERCISES.map((e) => [norm(e.nm), e.id]));
+export function exerciciosDaDor(context: unknown): string[] {
+  if (typeof context !== "string") return [];
+  return [...new Set(context.split("·").flatMap((t) => ID_PELO_NOME.get(norm(t)) ?? []))];
+}
+/** `exercicios` como veio: o JSON da coluna `pain.exercicios` ou a lista; só ids do catálogo passam. */
+function idsGuardados(v: unknown): string[] {
+  let x = v;
+  if (typeof x === "string") try { x = JSON.parse(x); } catch { return []; }
+  return Array.isArray(x) ? x.filter((id): id is string => typeof id === "string" && Object.hasOwn(EXERCISE_BY_ID, id)) : [];
+}
+/** Os apontados se somam: ids guardados e nomes no contexto de todas as linhas (a dor ativa e o registro novo). Só a dor resolvida zera. */
+export function exerciciosApontados(...linhas: { context?: unknown; exercicios?: unknown }[]): string[] {
+  return [...new Set(linhas.flatMap((l) => [...idsGuardados(l.exercicios), ...exerciciosDaDor(l.context)]))];
+}
+/** Linha da dor → o que o treino usa. O texto livre do contexto não segue adiante. */
+export function dorDaLinha(l: { region: string; intensity: number; context?: unknown; exercicios?: unknown }): Pain {
+  const exercicios = exerciciosApontados(l);
+  return { region: l.region, intensity: l.intensity as Pain["intensity"], ...(exercicios.length ? { exercicios } : {}) };
+}
+/** Contexto com o exercício apontado por id (MCP), no mesmo formato do app; até 300 caracteres. */
+export function contextoDaDor(exerciseId: string | undefined, context?: string | null): string | null {
+  const partes = [exerciseId ? EXERCISE_BY_ID[exerciseId]?.nm : undefined, context].filter(Boolean);
+  return partes.length ? partes.join(" · ").slice(0, 300) : null;
+}
 
 export interface DayInput {
   targets: Partial<Record<MuscleId, number>>;   // alvo semanal (séries)
@@ -181,11 +211,14 @@ export function notaAlvo(ex: Exercise, m: MuscleId, alvo?: SubMuscleId | null): 
 }
 
 /** Exercício é permitido com estas dores? intensidade 3 bloqueia qualquer estresse; 1 só o alto.
- * Porção de músculo (#416): a partir da intensidade 2 também tira os exercícios do próprio músculo (`musculo`), que o `joint` não pega. */
+ * Porção de músculo (#416): a partir da intensidade 2 também tira os exercícios do próprio músculo (`musculo`), que o `joint` não pega.
+ * #443 Em qualquer intensidade tira o exercício que mira a `parte` dolorida (ex.: cadeira adutora na dor em adutores) e o que
+ * a pessoa apontou. */
 export function painBlocks(ex: Exercise, pains: Pain[]): boolean {
   for (const p of pains) {
+    if (p.exercicios?.includes(ex.id)) return true;
     const r = REGION_BY_ID[p.region];
-    if (r?.musculo && p.intensity >= 2 && ex.m === r.musculo) return true;
+    if (r?.musculo && ex.m === r.musculo && (p.intensity >= 2 || (r.parte && ex.eficiencia?.[r.parte] === 3))) return true;
     const j = r?.joint as Joint | undefined;
     if (!j) continue;
     const s = ex.joints[j] ?? 0;

@@ -112,7 +112,7 @@ test("conta de administração → recusada em toda rota de treino (gerado do ro
   const tok = await newMcpToken();
   env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, adminId, tok.hash, Date.now());
   const r = await mcp(env, tok.token, "ciclo_estado");
-  assert.equal(r.status, 403, r.text); assert.equal(r.data.code, "conta_admin");
+  assert.equal(r.status, 403, r.text); assert.equal(r.data.error.data.code, "conta_admin");
   const up = await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" });
   assert.equal(up.status, 403);
   // OAuth: a conta de administração não autoriza conexão (antes de consumir o pedido)

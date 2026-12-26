@@ -39,6 +39,7 @@ Rode `npm run dev:cenario -- vazio --tela primeiros-passos/0` e confira em 390 e
 npm run e2e:primeiro-acesso   # cenário vazio, roteiro acima (Chrome headless, sobe e derruba o servidor sozinho, porta 8793)
 npm run e2e:pular             # cenário vazio, Pular por agora no passo 1
 npm run e2e:convite-novo      # convite novo: cadastro pelo convite
+npm run e2e:convite-tema      # convite: escolher o tema ou pular
 npm run e2e:convite-app       # convite aberto no app
 npm run e2e:instalar          # tela de instalar o app
 npm run e2e:treino-atual      # treino do dia
@@ -48,8 +49,15 @@ npm run e2e:sem-academia      # treino sem academia cadastrada
 npm run e2e:teclado           # teclado e foco
 npm run e2e:diario            # Diário
 npm run e2e:mcp               # MCP (scripts/e2e-mcp.mjs)
+npm run e2e:treino-cartao     # cartão do exercício: corrigir e desfazer série, trocar e sair salvando
+npm run e2e:treino-abas       # abas do Treino: gerar, biblioteca e cardio
+npm run e2e:comida            # Comida: registrar, ajustar, desfazer e apagar
+npm run e2e:dores             # mapa de dores
+npm run e2e:evolucao          # gráficos da Evolução
+npm run e2e:conta             # Conta: tema e exportação
+npm run e2e:transicao         # transição entre telas
 ```
-Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Os 10 roteiros do `gate` (`primeiro-acesso`, `convite-novo`, `convite-app`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`, `diario`, `sem-academia`) rodam no `npm run gate` (= `npm run check` + eles) e, no CI, um a um no job `e2e` (depois do `build`); o `check` roda em outro job. `instalar` e `teclado` existem como `npm run e2e:<nome>`, fora do `gate` e do CI. O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
+Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Os 11 roteiros do `gate` (`primeiro-acesso`, `convite-novo`, `convite-tema`, `convite-app`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`, `diario`, `sem-academia`) rodam no `npm run gate` (= `npm run check` + eles) e, no CI, um a um no job `e2e` (depois do `build`); o `check` roda em outro job. `instalar`, `teclado`, `treino-cartao`, `treino-abas`, `comida`, `dores`, `evolucao`, `conta` e `transicao` existem como `npm run e2e:<nome>`, fora do `gate` e do CI. O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
 
 ## O caminho de uma mudança (#164, D17 e N8)
 ```

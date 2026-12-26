@@ -26,7 +26,7 @@ export const demo = (() => {
       weekStart: monday, today, sets, attendance: S.week.attendance as C.WeekInput["attendance"],
       profile: { daysUsual: p.daysUsual, daysTarget: p.daysTarget, minutes: p.minutes, priorities: p.priorities, dayGym: p.dayGym,
         gyms: S.gyms.map((g) => ({ id: g.id, equipment: g.equipment })), equipamentos: S.profile.equipamentos ?? null, prefs: p.prefs, pinned: p.pinned, avoid: p.avoid,
-        pains: S.pains.map((x) => ({ region: x.region, intensity: x.intensity })), goalId: S.profile.goal?.id ?? null,
+        pains: S.pains.map(C.dorDaLinha), goalId: S.profile.goal?.id ?? null,
         ...C.entradaTreinoAtual(S.profile), formato: C.formatoDe(S.profile.dynamics) },
       targets: prog().targets, overrides, prev, cardioLog: S.week.cardio, fixed,
     };
@@ -47,7 +47,7 @@ export const demo = (() => {
     const p = calc(), dow = C.DOWS[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7];
     const gym = S.gyms.find((g) => g.id === p.dayGym?.[dow]) ?? S.gyms[0];
     const g = G.gerarTreinoDia({ sexo: S.profile.sex ?? null, nivel: p.level, prioridades: p.priorities, equipamentos: gym ? gym.equipment : C.equipamentoSemAcademia(S.profile), dias: p.daysUsual, diasMeta: p.daysTarget,
-      minutos: p.minutes, dores: S.pains.map((x) => ({ region: x.region, intensity: x.intensity })), evitar: p.avoid, prefs: p.prefs, pinned: p.pinned }, dow);
+      minutos: p.minutes, dores: S.pains.map(C.dorDaLinha), evitar: p.avoid, prefs: p.prefs, pinned: p.pinned }, dow);
     return g ? G.planoDoDiaGerado(g.dia, "pendente") : null;
   };
   /** #108 demonstração: o 1º dia de folga depois de hoje já vem com um treino gerado, revisão da IA pendente. */

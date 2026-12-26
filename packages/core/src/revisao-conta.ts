@@ -31,7 +31,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (typeof v === "objec
 
 /** Patch ou perfil inteiro que chega ao servidor declara menor de idade? `confirmado` = a pessoa respondeu "Sim" na tela: vale
  *  sempre. Sem ele, o mesmo valor que já está salvo não é declaração nova: o app reenvia o perfil inteiro, e conta antiga com
- *  idade de menor é decisão à parte (#344); quem chama também não grava esse valor. */
+ *  idade de menor é marcada pela migration 0344 (#344), não aqui; quem chama também não grava esse valor. */
 export function declaraMenorPerfil(patch: unknown, atual: unknown, confirmado = false): boolean {
   const p = obj(patch);
   return !!p && idadeDeMenor(p.age) && (confirmado || Number(p.age) !== Number(obj(atual)?.age));

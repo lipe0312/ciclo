@@ -516,7 +516,7 @@ a.sec{color:inherit;text-decoration:none}
 @media (max-width:480px){.conta-list li.pp-pessoa{flex-wrap:wrap}.conta-list li.pp-pessoa>div{flex:1 1 100%}.conta-list li.pp-pessoa .botao{flex:1 1 auto}}
 .conta-list li.rv-item{flex-wrap:wrap}.conta-list li>.rv-pergunta{flex:1 1 100%}
 .conta-form{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-1)}
-.conta-convite{align-items:flex-start}
+.conta-convite{align-items:flex-start;margin-top:var(--sp-3)}
 .conta-convite .mono{word-break:break-all}
 /* #55 conectar meu Claude */
 .cn-campo{display:flex;flex-direction:column;gap:var(--sp-1)}

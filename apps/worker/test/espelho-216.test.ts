@@ -5,7 +5,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
-import { call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, relogioParado } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
 import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
@@ -15,7 +15,8 @@ import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
 // sob carga) fazia o Face ID de `producao()`/`staging()` vencer no meio do teste (403 de reauth) e os 61 pedidos cruzarem a virada da
 // janela (401 em vez de 429). A janela de produção não muda; o teste só para de depender de quanto tempo ele leva.
 const AGORA = Date.now();
-mock.method(Date, "now", () => AGORA);
+let adiantado = 0; // um teste adianta o relógio para vencer a carga
+mock.method(Date, "now", () => AGORA + adiantado);
 
 const W = (await import("../src/index.ts")).default as any;
 const ORIGEM = "https://ciclo.exemplo-ficticio.workers.dev";
@@ -104,10 +105,11 @@ async function cron(env: any, cronStr = ESPELHO_CRON, when = DOMINGO) {
   await Promise.all(ps);
 }
 const rodadas = (env: any) => env.DB.raw.prepare("SELECT status, codigo, contagens, gerado_em, avisado_at FROM espelho_rodada ORDER BY id").all();
+const comCarga = (carga?: string): Record<string, string> => (carga ? { "X-Espelho-Carga": carga } : {});
 const lotes = async (env: any, token: string) => {
-  const out = [];
+  const out: Awaited<ReturnType<typeof call>>[] = [];
   for (let n = 1; ; n++) {
-    const r = await call(env, "GET", `${EXP}?lote=${n}`, { bearer: token });
+    const r = await call(env, "GET", `${EXP}?lote=${n}`, { bearer: token, headers: comCarga(out[0]?.data.carga) }); // #272 a carga do lote 1
     assert.equal(r.status, 200, r.text);
     out.push(r);
     if (n >= r.data.de) return out;
@@ -224,7 +226,7 @@ test("export paginado por tabela quando passa do limite do corpo: lotes com a me
   assert.ok(ls.every((l) => l.text.length < 2 * 1024 * 1024), "cada lote cabe no limite");
   assert.equal(ls.slice(1).filter((l) => l.data.espelho.profile != null).length, 0);
   assert.equal(ls.reduce((n, l) => n + l.data.espelho.week_plan.length, 0), 400);
-  assert.equal((await call(env, "GET", `${EXP}?lote=${ls.length + 1}`, { bearer: token })).status, 400);
+  assert.equal((await call(env, "GET", `${EXP}?lote=${ls.length + 1}`, { bearer: token, headers: comCarga(ls[0].data.carga) })).status, 400);
   assert.equal((await call(env, "GET", `${EXP}?lote=abc`, { bearer: token })).status, 400);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM espelho_uso").get().n, ls.length, "um registro por lote");
 });
@@ -379,7 +381,8 @@ test("revisão: token e export só na produção (404 no staging e no local)", a
   assert.equal((await call(dev, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${"1".repeat(64)}` })).status, 404);
 });
 
-test("revisão: limite por origem vale antes do 401 (token inválido repetido → 429)", async () => {
+test("revisão: limite por origem vale antes do 401 (token inválido repetido → 429)", async (t) => {
+  relogioParado(t);
   const { env } = await producao();
   let ultimo = 0;
   for (let i = 0; i < 61; i++) ultimo = (await call(env, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${String(i).padStart(64, "1")}` })).status;
@@ -481,4 +484,98 @@ test("#565 cron no staging: marcada durante o download → nada gravado (conferi
     assert.equal(rodadas(st)[0].status, "erro");
     assert.equal(dump(st, uidD), antes);
   } finally { net.restaurar(); }
+});
+
+// ---------------- #272 custo do export: cada lote lê só o que leva ----------------
+
+/** Linhas lidas do banco por tabela do espelho (o que os SELECT do batch devolveram). */
+function contarLeituras(env: any) {
+  const orig = env.DB.batch, lidas: Record<string, number> = {};
+  env.DB.batch = async (st: any[]) => {
+    const r = await orig(st);
+    st.forEach((s, i) => {
+      const t = /^SELECT [\s\S]*? FROM (\w+) WHERE user_id = \?1/.exec(s.sql)?.[1];
+      if (t && (ESPELHO_TABELAS as readonly string[]).includes(t)) lidas[t] = (lidas[t] ?? 0) + r[i].results.length;
+    });
+    return r;
+  };
+  return { zerar: () => { const x = { ...lidas }; for (const k of Object.keys(lidas)) delete lidas[k]; return x; }, parar: () => { env.DB.batch = orig; } };
+}
+const soma = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+const pedir = (env: any, token: string, n: number, carga?: string) => call(env, "GET", `${EXP}?lote=${n}`, { bearer: token, headers: comCarga(carga) });
+
+test("#272 o lote 1 lê a conta uma vez; do 2 em diante só as tabelas do lote, na faixa do lote", async () => {
+  const { env, uidA, token } = await producao();
+  encher(env, uidA);
+  const total = soma(contar(env, uidA)) + 1; // + perfil
+  const leituras = contarLeituras(env);
+  const um = await pedir(env, token, 1);
+  const lido1 = leituras.zerar();
+  assert.ok(um.data.de >= 3, `vários lotes (${um.data.de})`);
+  assert.ok(soma(lido1) >= total - 1, `o lote 1 lê tudo (${soma(lido1)} de ${total})`);
+  for (let n = 2; n <= um.data.de; n++) {
+    const r = await pedir(env, token, n, um.data.carga);
+    assert.equal(r.status, 200, r.text);
+    const lido = leituras.zerar(), e = r.data.espelho;
+    assert.equal(lido.week_plan, e.week_plan.length, `lote ${n}: week_plan só na faixa do lote`);
+    for (const t of Object.keys(lido)) if (lido[t]) assert.ok(t === "gym" || e[t].length > 0, `lote ${n}: ${t} lida sem ir no lote`);
+    assert.ok(soma(lido) < soma(lido1) / 2, `lote ${n}: ${soma(lido)} linhas, o lote 1 leu ${soma(lido1)}`);
+    assert.equal(r.data.versao, um.data.versao);
+    assert.equal(r.data.impressao, um.data.impressao);
+  }
+  leituras.parar();
+});
+
+test("#272 séries partidas entre lotes: as sessões entram só pelos IDs e a numeração bate, até com sessão descartada", async () => {
+  const { env, uidA, token } = await producao();
+  const db = env.DB.raw;
+  const sessao = db.prepare("INSERT INTO session (id, user_id, date, plan, started_at) VALUES (?, ?, '2026-09-10', ?, ?)");
+  const serie = db.prepare("INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, created_at) VALUES (?, ?, ?, ?, ?, 20, 10, ?)");
+  const sid = (i: number) => `e${String(i).padStart(7, "0")}-0000-4000-8000-000000000001`;
+  db.exec("BEGIN");
+  sessao.run(sid(0), uidA, "isto não é um plano", T0 - 1); // a allowlist descarta: a numeração das outras não pode contar esta
+  for (let i = 1; i <= 300; i++) {
+    sessao.run(sid(i), uidA, "{\"items\":[]}", T0 + i);
+    for (let n = 1; n <= 45; n++) serie.run(uidA, sid(i), EX.id, EX.m, n, T0 + i * 100 + n);
+  }
+  db.exec("COMMIT");
+  const ls = await lotes(env, token); // qualquer diferença da leitura completa daria 409
+  assert.ok(ls.length >= 2, `vários lotes (${ls.length})`);
+  const ultimo = ls[ls.length - 1].data.espelho;
+  assert.equal(ultimo.session.length, 0, "as sessões foram no lote 1");
+  assert.ok(ultimo.set_log.length > 0);
+  const ids = new Set(ls[0].data.espelho.session.map((s: any) => s.id));
+  assert.ok(ls.every((l) => l.data.espelho.set_log.every((x: any) => ids.has(x.session_id))), "toda série aponta para uma sessão do espelho");
+  assert.equal(ls.reduce((n, l) => n + l.data.espelho.set_log.length, 0), 300 * 45 + 3);
+});
+
+test("#272 carga vale 15 minutos a partir do lote 1: no prazo passa; vencida → 400", async () => {
+  const { env, uidA, token } = await producao();
+  encher(env, uidA);
+  const um = await pedir(env, token, 1);
+  try {
+    adiantado = 15 * 60_000;
+    assert.equal((await pedir(env, token, 2, um.data.carga)).status, 200, "no limite do prazo");
+    adiantado += 1;
+    const r = await pedir(env, token, 2, um.data.carga);
+    assert.equal(r.status, 400);
+    assert.equal(r.data.code, "lote");
+  } finally { adiantado = 0; }
+});
+
+test("#272 carga: sem ela, mexida ou de outro token não há lote 2; conta que mudou → 409", async () => {
+  const { env, a, uidA, token } = await producao();
+  encher(env, uidA);
+  const um = await pedir(env, token, 1);
+  const carga = um.data.carga as string;
+  assert.match(carga, /^[A-Za-z0-9_-]+\.[0-9a-f]{64}$/);
+  assert.equal((await pedir(env, token, 2)).status, 400, "sem carga");
+  assert.equal((await pedir(env, token, 2, `${carga.slice(0, -1)}${carga.endsWith("0") ? "1" : "0"}`)).status, 400, "assinatura mexida");
+  assert.equal((await pedir(env, token, 2, `A${carga}`)).status, 400, "conteúdo mexido");
+  const outro = (await call(env, "POST", TOK, { user: a.cookie, body: {} })).data.token as string;
+  assert.equal((await pedir(env, outro, 2, carga)).status, 400, "carga de outro token");
+  const nova = (await pedir(env, outro, 1)).data.carga as string;
+  assert.equal((await pedir(env, outro, 2, nova)).status, 200);
+  env.DB.raw.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?, 99) ON CONFLICT(user_id) DO UPDATE SET versao = versao + 1").run(uidA);
+  assert.equal((await pedir(env, outro, 2, nova)).status, 409, "a versão da conta mudou");
 });

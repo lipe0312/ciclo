@@ -235,3 +235,22 @@ export function separarDias(texto: string, hoje: string): { dias: DiaTexto[]; ma
   }
   return { dias: dias.map(({ data, rotulo, texto: t }) => ({ data, rotulo, texto: t })), marcado: true, suposicoes, duvidas };
 }
+
+// ---------- #367 trava entre a prévia e o confirmar ----------
+/** Chave determinística dos valores lidos de uma linha (as colunas da trava, na ordem): undefined vira null; tipos contam. */
+export const chaveTrava = (valores: readonly unknown[]) => JSON.stringify(valores.map((v) => (v === undefined ? null : v)));
+/**
+ * #367 A prévia guarda, por id, a chave do que leu; o confirmar compara com o que lê agora. `mudou` = a linha está lá mas
+ * não é a que a pessoa aprovou (ou não estava na prévia): o confirmar recusa e pede prévia nova. `sumiu` = estava na prévia e
+ * não está mais (apagada, trocada pelo real, saiu do lote): quem chama decide. Prévia sem trava (antiga) não trava nada;
+ * trava que não é um objeto de textos (adulterada) não passa como igual.
+ */
+export function mudouDesdeAPrevia(previa: Readonly<Record<string, string>> | null | undefined, atual: ReadonlyArray<{ id: string; chave: string }>): { mudou: string[]; sumiu: string[] } {
+  if (previa == null) return { mudou: [], sumiu: [] };
+  const p: Readonly<Record<string, unknown>> = typeof previa === "object" && !Array.isArray(previa) ? previa : {};
+  const vistos = new Set(atual.map((r) => r.id));
+  return {
+    mudou: atual.filter((r) => !Object.hasOwn(p, r.id) || typeof p[r.id] !== "string" || p[r.id] !== r.chave).map((r) => r.id),
+    sumiu: Object.keys(p).filter((id) => !vistos.has(id)),
+  };
+}

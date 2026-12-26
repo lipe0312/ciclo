@@ -21,7 +21,8 @@ import { basePessoal } from "./comida.ts";
 import { contextoMedias, marcarNaoComi } from "./comida-medias.ts";
 import { refeicoesACompletar } from "@ciclo/core/comida-medias";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
-import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, porQue, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, PREVIA_VELHA, alterou, conferirTrava, lidos, mesmaLinha, porQue, reconciliar, travaDaPrevia } from "./comida-estimativa.ts";
+import type { TravaPrevia } from "./comida-estimativa.ts";
 import { AVISO_DADO, S, addDays, dado, hhmm, horaSP, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
 
@@ -354,7 +355,8 @@ async function registrar(a: Args, env: Env, uid: string) {
 }
 
 // ---------- corrigir ----------
-interface PayloadCorrecao { ids: string[]; mudanca: Mudanca & { texto?: string }; forcar: boolean }
+/** #367 `trava`: o que a prévia leu de cada linha (hash); ausente = sem prévia (preferência nunca) ou prévia antiga. */
+interface PayloadCorrecao { ids: string[]; mudanca: Mudanca & { texto?: string }; forcar: boolean; trava?: TravaPrevia }
 
 export async function linhas(env: Env, uid: string, ids: string[]) {
   if (!ids.length) return [];
@@ -363,6 +365,8 @@ export async function linhas(env: Env, uid: string, ids: string[]) {
 }
 async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const rows = await linhas(env, uid, p.ids);
+  // #367 a linha mudou desde a prévia (PUT do app só de texto, ajuste à mão): o fator não vai sobre um valor que ninguém aprovou
+  await conferirTrava(p.trava, rows);
   const base = p.mudanca.texto ? await basePessoal(env, uid) : [];
   return rows.map((r) => {
     if (p.mudanca.texto) {
@@ -438,7 +442,7 @@ async function corrigir(a: Args, env: Env, uid: string) {
   if (!calc.length) throw new HttpError(404, "registro não encontrado");
   const pref = await aprovacaoDe(env, uid);
   if (a.simular === true || pref !== "nunca") {
-    const token = await criarPrevia(env, uid, "comida_corrigir", p);
+    const token = await criarPrevia(env, uid, "comida_corrigir", { ...p, trava: await travaDaPrevia(calc.map((c) => c.r)) } satisfies PayloadCorrecao);
     return {
       previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO,
       mudancas: calc.map((c) => c.ok
@@ -452,29 +456,38 @@ async function corrigir(a: Args, env: Env, uid: string) {
 
 // ---------- desfazer o último lote ----------
 // #87 o lote pode ter registros novos (saem) e registros corrigidos pelo Chat (voltam à foto `antes`). Edição manual fica.
-interface PayloadDesfazer { lote: string }
+// #367 trava própria: a prévia guarda o que leu de cada linha do lote; o confirmar recusa se alguma mudou ou saiu do lote
+// (PUT do app tira a linha do lote) e cada DELETE/UPDATE só vale se a linha ainda é a lida (corrida entre a leitura e o lote).
+interface PayloadDesfazer { lote: string; trava?: TravaPrevia }
+const linhasDoLote = async (env: Env, uid: string, lote: string) =>
+  (await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 ORDER BY created_at LIMIT 50`).bind(uid, lote).all<Row>()).results;
 async function ultimoLote(env: Env, uid: string) {
   const l = await env.DB.prepare("SELECT lote FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote IS NOT NULL ORDER BY COALESCE(corrigido_at, created_at) DESC LIMIT 1").bind(uid).first<{ lote: string }>();
   if (!l) return null;
-  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 ORDER BY created_at LIMIT 50`).bind(uid, l.lote).all<Row>();
-  return { lote: l.lote, rows: results };
+  return { lote: l.lote, rows: await linhasDoLote(env, uid, l.lote) };
 }
 const textoAntes = (r: Row) => { try { return String(JSON.parse(r.antes!).raw_text ?? ""); } catch { return ""; } };
+// colunas e condições são constantes do código; valores com bind (?3 = lote, a trava a partir de ?4)
+const SAI = `DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND lote = ?3 AND manual = 0 AND antes IS NULL${mesmaLinha(3)}`;
+// json_extract lê a foto guardada; tudo no mesmo UPDATE (o SQLite usa os valores antigos da linha em todas as colunas)
+const VOLTA = `UPDATE food_log SET raw_text = json_extract(antes, '$.raw_text'), items = json_extract(antes, '$.items'), kcal = json_extract(antes, '$.kcal'),
+  protein = json_extract(antes, '$.protein'), source = json_extract(antes, '$.source'), via = json_extract(antes, '$.via'), confidence = json_extract(antes, '$.confidence'),
+  manual = json_extract(antes, '$.manual'), lote = json_extract(antes, '$.lote'), corrigido_at = json_extract(antes, '$.corrigido_at'),
+  raw_original = CASE WHEN json_extract(antes, '$.ro') = 1 THEN raw_original ELSE NULL END, antes = NULL
+  WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND lote = ?3 AND manual = 0 AND antes IS NOT NULL${mesmaLinha(3)}`;
 async function desfazer(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadDesfazer, unknown>(env, uid, "comida_desfazer", a.confirmar, async (p) => {
-    const { results: rs } = await env.DB.prepare("SELECT antes IS NOT NULL AS corrigido, date FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0").bind(uid, p.lote).all<{ corrigido: 0 | 1; date: string }>();
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NULL").bind(uid, p.lote),
-      // json_extract lê a foto guardada; tudo no mesmo UPDATE (o SQLite usa os valores antigos da linha em todas as colunas)
-      env.DB.prepare(`UPDATE food_log SET raw_text = json_extract(antes, '$.raw_text'), items = json_extract(antes, '$.items'), kcal = json_extract(antes, '$.kcal'),
-        protein = json_extract(antes, '$.protein'), source = json_extract(antes, '$.source'), via = json_extract(antes, '$.via'), confidence = json_extract(antes, '$.confidence'),
-        manual = json_extract(antes, '$.manual'), lote = json_extract(antes, '$.lote'), corrigido_at = json_extract(antes, '$.corrigido_at'),
-        raw_original = CASE WHEN json_extract(antes, '$.ro') = 1 THEN raw_original ELSE NULL END, antes = NULL
-        WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NOT NULL`).bind(uid, p.lote),
+    const rows = await linhasDoLote(env, uid, p.lote);
+    // no desfazer, linha que saiu do lote também é mudança: a prévia mostrou que ela ia sair ou voltar
+    if (p.trava && (await conferirTrava(p.trava, rows)).sumiu.length) throw new HttpError(409, PREVIA_VELHA);
+    const vivos = rows.filter((r) => !r.manual);
+    const res = vivos.length ? await env.DB.batch([
+      ...vivos.map((r) => env.DB.prepare(r.antes == null ? SAI : VOLTA).bind(uid, r.id, p.lote, ...lidos(r))),
       // #247 o que voltou a ser estimativa numa refeição que tem registro real sai da conta de novo
-      ...[...new Set(rs.map((r) => r.date))].flatMap((d) => reconciliar(env, uid, { date: d })),
-    ]);
-    const voltou = rs.filter((r) => r.corrigido).length, saiu = rs.length - voltou;
+      ...[...new Set(vivos.map((r) => r.date))].flatMap((d) => reconciliar(env, uid, { date: d })),
+    ]) : [];
+    const feitos = vivos.filter((_, i) => alterou(res[i]));
+    const voltou = feitos.filter((r) => r.antes != null).length, saiu = feitos.length - voltou;
     return {
       desfeito: saiu + voltou, sairam: saiu, voltaram: voltou,
       mensagem: saiu + voltou ? `Desfiz o último envio: ${saiu} registro(s) saíram e ${voltou} voltaram ao que eram. O que a pessoa editou à mão ficou.` : "Nada para desfazer: o que restou foi editado à mão pela pessoa.",
@@ -482,7 +495,7 @@ async function desfazer(a: Args, env: Env, uid: string) {
   });
   const u = await ultimoLote(env, uid);
   if (!u) return { nadaParaDesfazer: true, mensagem: "Nenhum envio pela conversa para desfazer." };
-  const token = await criarPrevia(env, uid, "comida_desfazer", { lote: u.lote } satisfies PayloadDesfazer);
+  const token = await criarPrevia(env, uid, "comida_desfazer", { lote: u.lote, trava: await travaDaPrevia(u.rows) } satisfies PayloadDesfazer);
   const vivos = u.rows.filter((r) => !r.manual);
   return {
     previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO, enviadoAs: hhmm(Math.max(...u.rows.map((r) => r.corrigido_at ?? r.created_at), 0) || Date.now()),

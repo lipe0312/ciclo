@@ -28,11 +28,9 @@ export function pumpPorMusculo(feedbacks: readonly unknown[]): Partial<Record<Mu
   return out;
 }
 
-/** #692 De quais músculos perguntar o pump ao terminar: os do treino. Se houve série de músculo fora do plano (rosca de punho, pelo app ou pelo
- *  Chat), só os que têm série registrada: o pump do bíceps que não foi treinado mudaria a semana seguinte. */
-export function musculosDoPump(itens: readonly { muscle: MuscleId }[], feitos: Partial<Record<MuscleId, number>>): MuscleId[] {
-  const comSerie = MUSCLE_IDS.filter((m) => (feitos[m] ?? 0) > 0);
-  return comSerie.some((m) => !doPlano(m)) ? comSerie : [...new Set(itens.map((i) => i.muscle))];
+/** #704 De quais músculos perguntar o pump ao terminar: só os que têm série registrada (o do plano pulado mudaria a semana seguinte). */
+export function musculosDoPump(feitos: Partial<Record<MuscleId, number>>): MuscleId[] {
+  return MUSCLE_IDS.filter((m) => (feitos[m] ?? 0) > 0);
 }
 
 /** #279 Para o MCP e a revisão: por músculo, quantos treinos em cada nível, em rótulo ("fraco ×2 · normal ×1"; nunca o valor),

@@ -46,6 +46,7 @@ export async function presencaDosDias(env: Env, uid: string, dias: readonly stri
 
 // As guardas do core repetidas no SQL: a presença pode mudar entre a leitura e o lote (ex.: o app termina o treino enquanto o
 // Chat registra "não fui"). Treino gravado ('inicio'/'fim') nunca vira "não" nem é desfeito; folga não vira "não fui".
+// #701 o "Treinei" da pessoa sobre o treino gravado troca só a origem (o dia passa a valer o maior entre o planejado e o registrado).
 const PROTEGIDA = "(attendance.status = 'fui' AND attendance.source IN ('inicio', 'fim'))";
 
 /**
@@ -59,7 +60,7 @@ export function responderTreinou(env: Env, uid: string, d: string, atual: LinhaP
   if (acao === "apagar") st.push(env.DB.prepare(`DELETE FROM attendance WHERE user_id = ?1 AND date = ?2 AND NOT ${PROTEGIDA}`).bind(uid, d));
   else if (acao) st.push(env.DB.prepare(`INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
     ON CONFLICT(user_id, date) DO ${modo === "completar" ? "NOTHING" : `UPDATE SET status = excluded.status, reason = NULL, source = excluded.source, updated_at = excluded.updated_at
-      WHERE attendance.status <> excluded.status AND NOT (excluded.status = 'nao_fui' AND (attendance.status = 'folga' OR ${PROTEGIDA}))`}`)
+      WHERE (attendance.status <> excluded.status OR (excluded.status = 'fui' AND attendance.source IN ('inicio', 'fim'))) AND NOT (excluded.status = 'nao_fui' AND (attendance.status = 'folga' OR ${PROTEGIDA}))`}`)
     .bind(uid, d, acao, source, now));
   const final = acao === "apagar" ? null : acao ?? atual?.status ?? null;
   return { st, treinou: treinouDaPresenca(final), quer: { date: d, treinou, modo } };

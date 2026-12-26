@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_SESSION_MS, assinaturaTreino, nextPending, sessionProgress, trocarTreinoLocal } from "../src/index.ts";
 import type { DayPlan, PlanItem } from "../src/index.ts";
-import { acaoComecar, sessaoAberta, seguirTreinoDoDia, terminadaVence } from "../src/sessao-dia.ts";
+import { acaoComecar, planoDaSessao, sessaoAberta, seguirTreinoDoDia, terminadaVence } from "../src/sessao-dia.ts";
 import type { PlanoSessao, SessaoViva } from "../src/sessao-dia.ts";
 
 const item = (exerciseId: string, sets = 3): PlanItem => ({ exerciseId, nm: exerciseId, muscle: "ombro", kind: "cabo", sets, reps: [10, 15], rest: 60, alts: [] });
@@ -101,4 +101,23 @@ test("6) terminar → recarregar → cronômetro parado e sem descanso (local te
   assert.deepEqual([b.terminada, b.sessao!.finishedAt, b.sessao!.rest, b.reenviarFim], [true, T0 + 100, null, false]);
   // aberta nos dois: segue aberta
   assert.equal(terminadaVence({ finishedAt: null }, { finishedAt: null }).terminada, false);
+});
+
+// #706 sessão aberta pelo Chat num dia sem plano (`{}`): o plano é montado aqui com o que foi registrado
+test("#706 sessão sem plano vira um plano válido com os exercícios registrados, na ordem em que entraram", () => {
+  const serie = (exerciseId: string, setNo: number, muscle = "biceps") => ({ exerciseId, setNo, muscle });
+  const vazio = planoDaSessao({}, []) as PlanoSessao;
+  assert.deepEqual([vazio.items, vazio.prehab, vazio.why, vazio.setsTotal], [[], [], [], 0]);
+  assert.ok(vazio.name);
+  const p = planoDaSessao({}, [serie("Incline_Dumbbell_Curl", 1), serie("Incline_Dumbbell_Curl", 2), serie("cus_meu", 1, "ombro"), serie("cus_apagado", 1, "peito")],
+    { cus_meu: { id: "cus_meu", nome: "Elevação inventada", musculo: "ombro", aparelho: null } as never }) as PlanoSessao;
+  assert.deepEqual(p.items.map((i) => [i.exerciseId, i.sets, i.muscle]), [["Incline_Dumbbell_Curl", 2, "biceps"], ["cus_meu", 1, "ombro"], ["cus_apagado", 1, "peito"]]);
+  assert.equal(p.items[1].nm, "Elevação inventada");
+  assert.equal(p.setsTotal, 4);
+  // guardado de volta (troca no app) e o Chat registra mais: o novo entra no fim, sem repetir os que já estavam
+  const depois = planoDaSessao(p, [serie("Incline_Dumbbell_Curl", 3), serie("Barbell_Curl", 1)]) as PlanoSessao;
+  assert.deepEqual(depois.items.map((i) => `${i.exerciseId} ${i.sets}`), ["Incline_Dumbbell_Curl 3", "cus_meu 1", "cus_apagado 1", "Barbell_Curl 1"]);
+  // sessão com plano de verdade não é tocada
+  const doDia = dia("Sup", ["a"]);
+  assert.equal(planoDaSessao(doDia, [serie("Barbell_Curl", 1)]), doDia);
 });

@@ -19,10 +19,12 @@ nunca fura uma de cima.
    dos compostos (`ordem`: "prioridade" ou "carga", em que o mais pesado vem antes). O sexo ajusta por cima.
 2. **Cadastro.** Academia do dia e aparelhos, dias, minutos, nível e sexo. Os mesmos filtros e a mesma régua do #65
    (`faixasSemana`).
-3. **Cuidados (filtros duros).** Dor de **qualquer intensidade** tira todo exercício que carrega a região (`carregaDor`:
-   carga > 0 na articulação da região no mapa `joints` do catálogo, ou o músculo da porção dolorida); fica uma variação
-   segura ou o músculo sai com o motivo "dor". Com dor leve no ombro, nem a elevação lateral entra. O validador recusa o
-   mesmo. Lista de evitar e aparelho que falta também saem antes de qualquer preferência; o histórico nunca devolve um
+3. **Cuidados (filtros duros).** Dor em **articulação**, em qualquer intensidade, tira todo exercício que carrega a região
+   (`carregaDor`: carga > 0 na articulação no mapa `joints` do catálogo): com dor leve no ombro, nem a elevação lateral
+   entra. Dor num **músculo** (#443): média ou forte tira o músculo inteiro; leve tira só o exercício que usa a região
+   (`painBlocks`: carga alta na articulação próxima ou que mira a parte dolorida, como a cadeira adutora na dor em
+   adutores). O exercício que a pessoa apontou na dor ("Em qual exercício?" no app, `exerciseId` no MCP) sai em qualquer
+   intensidade. Fica uma variação segura ou o músculo sai com o motivo "dor". O validador recusa o mesmo. Lista de evitar e aparelho que falta também saem antes de qualquer preferência; o histórico nunca devolve um
    exercício filtrado. Sinais de saúde do perfil (`saude`: gestação, pós-parto, RED-S) geram o aviso de encaminhamento e
    contam na etapa `cuidados`.
 4. **O que a pessoa já faz (base).** Exercícios dos `day_plan` das últimas 4 semanas com `source` claude ou manual. Peso

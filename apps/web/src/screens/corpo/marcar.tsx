@@ -68,7 +68,8 @@ export const passandoPorRegiao = new Map<string, () => void>();
 export function gravarDor(p: { region: string; intensity: number; kind?: string; context?: string }) {
   passandoPorRegiao.get(p.region)?.();
   const at = S.pains.find((x) => x.region === p.region), antes = at ? { ...at } : null;
-  const row = at ? Object.assign(at, p) : { id: uid(), created_at: Date.now(), ...p };
+  const exercicios = C.exerciciosApontados(antes ?? {}, p); // #443 somam aos já apontados na dor ativa
+  const row = at ? Object.assign(at, p, { exercicios }) : { id: uid(), created_at: Date.now(), ...p, exercicios };
   if (!at) S.pains = S.pains.concat(row);
   S.ui.locked = false;
   const pr = send<{ id: string }>("POST", "/api/pains", { region: p.region, intensity: p.intensity, kind: p.kind, context: p.context })
