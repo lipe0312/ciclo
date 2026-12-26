@@ -122,6 +122,7 @@ class Cena:
         c = s.c; b = s.m["base"]; tr = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("spine", "pelvis", "root", "clavicle"))]].sum(1) > .8
         v = c.v; sel = tr & (np.abs(v[:, 0]) < .10) & (v[:, 2] > 1.425) & (v[:, 2] < 1.455); s.trap = np.array([0, v[sel, 1].max() + .013, 1.446])
         sel = tr & (np.abs(v[:, 0]) < .10) & (v[:, 2] > 1.415) & (v[:, 2] < 1.445); s.clav = np.array([0, v[sel, 1].min() - .0145, 1.430])  # na frente, em cima das claviculas
+        if s.outro: s.outro.trap, s.outro.clav = s.trap, s.clav
         s.tr = tr; s.sobe = 0; s.raiz_z = 0
         if b == "leg_press": s.raiz_z = .42
         elif "rola" in s.m: s.sobe = s.m["assento_altura"] - c.malha(s.pose(0))[:, 2].min() - .010
@@ -172,7 +173,7 @@ class Cena:
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
                     for lado in [x < 0 if so == ["outro"] else x > 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
                 for k, p in enumerate(prims):
-                    if "trilho" in p: a, d = p["trilho"]; x = (p["a"] + p["b"]) / 2 - a; r["trilho_mm"] = max(r["trilho_mm"], round(1000 * float(np.linalg.norm(x - d * (x @ d))), 1))  # roldana fora do trilho dela
+                    if "trilho" in p: a, b = p["trilho"]; d = b - a; x = (p["a"] + p["b"]) / 2 - a; r["trilho_mm"] = max(r["trilho_mm"], round(1000 * float(np.linalg.norm(x - d * np.clip(x @ d / (d @ d), 0, 1))), 1))  # roldana fora do trilho dela, ou alem da ponta
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
             r["erro_contato_mm"] = max(r["erro_contato_mm"], round(P["erro"] * 1000, 2))

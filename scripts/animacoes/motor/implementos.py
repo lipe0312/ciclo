@@ -177,10 +177,10 @@ def carrinho(s, P, op):
         om = np.array([sg * .15, S[1], S[2]]) + up * h; o.cx(om + tras * .01, T, [.048, .085, .030], "estofado", apoio=1)
         tb = np.array([sg * .15, 0, 0]) + (P["raiz"] + tras * fundo) * [0, 1, 1]; alto = tb + up * ((om - tb) @ up); o.cil(om + tras * .06, alto, .018, "estrutura"); o.cil(tb - up * .06, alto, .022, "estrutura")
         al = P["alca"] * [sg, 1, 1]; e = P["eixo_mao"] * [sg, 1, 1]; o.cil(al - e * .075, al + e * .075, .0135, "metal", mao=1); o.cil(al - e * .07, om - tras * .06, .012, "metal", mao=1)
-        x = sg * .29; p0 = (r0 + T0 @ Y * fundo) * [0, 1, 1] + X * x
+        x = sg * .29; p0 = (r0 + T0 @ Y * fundo) * [0, 1, 1] + X * x; a, b = p0 + corre * ((.04 - p0[2]) / corre[2]), p0 + corre * .66
         for k in (.02, .46):
-            eixo = p0 + corre * k + P["raiz"] - r0; o.cil(eixo - X * .03, eixo + X * .03, .045, "borracha", trilho=(p0, corre)); o.cil(eixo - X * sg * .03, eixo - X * sg * .14, .018, "estrutura")
-        a, b = p0 + corre * ((.04 - p0[2]) / corre[2]), p0 + corre * .66; o.cil(a, b, .022, "metal"); o.poste(x, b[1], b[2], .022)
+            eixo = p0 + corre * k + P["raiz"] - r0; o.cil(eixo - X * .03, eixo + X * .03, .045, "borracha", trilho=(a, b)); o.cil(eixo - X * sg * .03, eixo - X * sg * .14, .018, "estrutura")
+        o.cil(a, b, .022, "metal"); o.poste(x, b[1], b[2], .022)
         o.cx([x, (a[1] + b[1]) / 2, .022], I, [.026, abs(b[1] - a[1]) / 2 + .03, .022], "estrutura")
     a = s.P0["pe"]; cima, fre = a["cima"] * [0, 1, 1], nrm(a["frente"] * [0, 1, 1]); c = a["tor"] * [0, 1, 1] - cima * s.c.tor[2] + fre * .06 - cima * .016; o.cx(c, np.stack([X, fre, cima], 1), [.34, .21, .016], "estrutura", apoio=1)
     b = (r0 + T0 @ Y * fundo) + corre * ((.04 - (r0 + T0 @ Y * fundo)[2]) / corre[2])
