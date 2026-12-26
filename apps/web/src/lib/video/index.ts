@@ -59,8 +59,11 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
     enc.configure(config);
     await Promise.race([quando(v, "loadeddata"), new Promise((_, rej) => setTimeout(() => rej(new Error("tempo")), 8000))]);
     const total = v.duration || 1;
-    // limite de tempo: o vídeo roda a 2× (≤ 30 s → ~15 s) + folga
-    const limite = setTimeout(() => { falha = new Error("demorou demais"); v.pause(); v.dispatchEvent(new Event("ended")); }, (total / 2 + 25) * 1000);
+    // limite de tempo: o vídeo roda a 2× (≤ 30 s → ~15 s) + folga. #743 só conta com o app na frente: bloqueado, pausa e retoma da posição.
+    let limite: ReturnType<typeof setTimeout> | undefined;
+    const contar = () => { clearTimeout(limite); limite = setTimeout(() => { falha = new Error("demorou demais"); v.pause(); v.dispatchEvent(new Event("ended")); }, (total / 2 + 25) * 1000); };
+    const aoMudar = () => { if (document.hidden) { clearTimeout(limite); v.pause(); } else if (!v.ended) { contar(); void v.play()?.catch(() => {}); } };
+    contar(); document.addEventListener("visibilitychange", aoMudar);
     try {
       await new Promise<void>((resolve, reject) => {
         let n = 0, ultimo = -1;
@@ -78,7 +81,7 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
               onProgress(Math.min(99, Math.round((meta.mediaTime / total) * 100)));
             }
             const espera = fila();
-            if (espera) { v.pause(); await espera; await v.play(); }
+            if (espera) { v.pause(); await espera; if (!document.hidden) await v.play().catch((e) => { if (e?.name !== "AbortError") throw e; }); }
           } catch (e) { return reject(e); }
           if (!v.ended) (v as any).requestVideoFrameCallback(quadro);
         };
@@ -88,7 +91,7 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
         v.playbackRate = 2;
         v.play().catch(reject);
       });
-    } finally { clearTimeout(limite); }
+    } finally { clearTimeout(limite); document.removeEventListener("visibilitychange", aoMudar); }
     if (falha) throw falha;
     await enc.flush();
     if (falha) throw falha;

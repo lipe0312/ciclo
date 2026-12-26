@@ -253,3 +253,28 @@ test("o que muda é texto, nunca HTML", async () => {
   M.render(M.h(M.OQueMuda, {}), r);
   assert.equal(r.todos().length, 0);
 });
+
+test("#743 app fora da tela pausa o clipe; na volta toca de novo; play recusado vira botão", async () => {
+  const M = await app(), r = raiz();
+  const ouvintes = new Set<() => void>(), doc = g.document, antes = [doc.addEventListener, doc.removeEventListener];
+  doc.addEventListener = (t: string, f: () => void) => { if (t === "visibilitychange") ouvintes.add(f); };
+  doc.removeEventListener = (t: string, f: () => void) => { ouvintes.delete(f); };
+  const ocultar = async (v: boolean) => { doc.hidden = v; for (const f of [...ouvintes]) f(); await assentar(); };
+  await M.carregarClipes();
+  await montar(M, r, { id: ID }); await ver(true);
+  const p0 = pausados, t0 = tocados;
+  await ocultar(true);
+  assert.ok(pausados > p0, "pausou ao sair");
+  assert.equal(tocados, t0, "nada toca escondido");
+  const play = (No.prototype as any).play;
+  (No.prototype as any).play = () => Promise.reject(Object.assign(new Error("não"), { name: "NotAllowedError" }));
+  await ocultar(false);
+  assert.ok(r.todos().some((e) => e.getAttribute("aria-label") === "Tocar o clipe"), "dá para tocar à mão");
+  (No.prototype as any).play = play;
+  const t1 = tocados;
+  r.todos().find((e) => e.getAttribute("aria-label") === "Tocar o clipe")!.click(); await assentar();
+  assert.ok(tocados > t1);
+  limpar(M, r);
+  assert.equal(ouvintes.size, 0, "não sobra ouvinte");
+  [doc.addEventListener, doc.removeEventListener] = antes; doc.hidden = false;
+});

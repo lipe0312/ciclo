@@ -31,9 +31,16 @@ const dentro = (el: HTMLElement, p: Ponto) => {
 export function criaSegurar(confirma: () => void, o: { reduzir?: () => boolean; agora?: () => number; pode?: () => boolean } = {}): Segurador {
   const reduzir = o.reduzir ?? (() => matchMedia(REDUZ).matches), agora = o.agora ?? (() => performance.now()), pode = o.pode ?? (() => true);
   let el: HTMLElement | null = null, t0 = 0, timer: ReturnType<typeof setTimeout> | undefined, aposSoltar = false, engoleAte = 0, id: number | undefined;
-  const limpa = () => { clearTimeout(timer); timer = undefined; el?.classList.remove("segurando"); el = null; };
+  // #743 alarme ou outro app por cima sem pointercancel: o gesto cai (senão o tempo corre escondido e confirma sozinho)
+  let fora: (() => void) | null = null;
+  const vigia = (liga: boolean) => {
+    const f = fora; if (!f) return;
+    const m = liga ? "addEventListener" : "removeEventListener";
+    globalThis[m]?.("blur", f); globalThis.document?.[m]?.("visibilitychange", f);
+  };
+  const limpa = () => { clearTimeout(timer); timer = undefined; el?.classList.remove("segurando"); el = null; vigia(false); };
   const engolir = () => { engoleAte = agora() + ENGOLE_MS; };
-  return {
+  const gestos: Segurador = {
     desce(e) {
       if (e.button !== 0 || e.isPrimary === false || !pode() || !podeSegurar({ nivel: "alto", reduzir: reduzir() })) return;
       limpa(); aposSoltar = false; engoleAte = 0;
@@ -41,6 +48,7 @@ export function criaSegurar(confirma: () => void, o: { reduzir?: () => boolean; 
       // sem a captura implícita do toque, o pointerleave chega quando o dedo sai do botão
       try { if (id != null && el.hasPointerCapture?.(id)) el.releasePointerCapture(id); } catch { /* ponteiro já solto */ }
       el.classList.add("segurando");
+      fora = () => gestos.interrompe(); vigia(true);
       timer = setTimeout(() => {
         if (!pode()) { limpa(); aposSoltar = true; engoleAte = Infinity; return; } // travou no meio (carregando, disabled, motivo, desarmou): não confirma
         limpa(); aposSoltar = true; engoleAte = Infinity; confirma();
@@ -65,4 +73,5 @@ export function criaSegurar(confirma: () => void, o: { reduzir?: () => boolean; 
     },
     solta() { limpa(); aposSoltar = false; engoleAte = 0; },
   };
+  return gestos;
 }
