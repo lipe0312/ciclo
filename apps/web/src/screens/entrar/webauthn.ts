@@ -9,12 +9,13 @@ const enc = (b: ArrayBuffer) => b64urlEncode(new Uint8Array(b));
 export const temPasskey = () => typeof window !== "undefined" && "PublicKeyCredential" in window && !!navigator.credentials;
 
 /** #741 Recusas do servidor escritas para quem desenvolve ("Login recusado (rpId)", "Credencial malformada", "Desafio vencido"). */
-const TECNICO = /^(passkey|login) recusad[oa] \(|^credencial /i, VENCIDO = /^desafio /i;
+const TECNICO = /^(passkey|login) recusad[oa] \(|^credencial /i, VENCIDO = /^desafio /i, OUTRA = /^(use a passkey desta conta|passkey não reconhecida)/i;
 
 /** Mensagem curta para erro de cerimônia: o que houve e o que fazer (cancelou, demorou, sem passkey, sem suporte, servidor recusou). */
 export function erroPasskey(e: unknown): string {
   if (e instanceof HttpError) {
     if (VENCIDO.test(e.message)) return "O pedido do Face ID venceu. Toque no botão para tentar de novo.";
+    if (OUTRA.test(e.message)) return "Esta passkey não vale aqui. Escolha a da sua conta ou use outro jeito de entrar."; // #741 a mesma frase nos dois casos: não diz se é de outra conta
     return TECNICO.test(e.message) ? "Não deu para confirmar esta passkey. Tente de novo ou use outro jeito de entrar." : e.message;
   }
   const n = (e as { name?: string })?.name;
@@ -60,12 +61,12 @@ export async function criarPasskey(body: Record<string, unknown>): Promise<{ cod
 /** #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: o servidor gira o
  *  token (cookie novo). #237: perder a corrida para outro Face ID desta aba, com o cookie ainda da mesma conta, vale como feito
  *  (lib/api confere); senão o 409 sobe como "tente de novo" e a ação sensível não segue. */
-export async function faceIdDeNovo(): Promise<void> {
+export async function faceIdDeNovo(): Promise<{ conta?: string }> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const op = o.options;
   const cred = await cerimonia("get", { ...op, challenge: buf(op.challenge), allowCredentials: (op.allowCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })) });
   const r = cred.response as AuthenticatorAssertionResponse;
-  await api("POST", "/auth/reauth", {
+  return api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
   });
@@ -93,12 +94,12 @@ export async function comFaceId<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Login com a passkey deste aparelho (ou de um iPhone por perto, pelo QR do próprio sistema). */
-export async function entrarComPasskey(extra: Record<string, unknown> = {}): Promise<void> {
+/** Login com a passkey deste aparelho (ou de um iPhone por perto, pelo QR do próprio sistema). `conta`: quem entrou. */
+export async function entrarComPasskey(extra: Record<string, unknown> = {}): Promise<{ conta?: string }> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/login/options", extra);
   const cred = await cerimonia("get", { ...o.options, challenge: buf(o.options.challenge) });
   const r = cred.response as AuthenticatorAssertionResponse;
-  await api("POST", "/auth/login", {
+  return api("POST", "/auth/login", {
     challengeId: o.challengeId,
     credential: {
       id: cred.id, type: cred.type,
