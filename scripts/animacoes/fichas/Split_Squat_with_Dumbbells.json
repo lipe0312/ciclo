@@ -1,0 +1,15 @@
+{
+  "molde": "afundo_parado",
+  "pegada": {
+    "polegar": "fechado"
+  },
+  "adaptacao": "A fonte não dá o comprimento do passo nem o ângulo do joelho: os tornozelos ficaram a uns 65 cm, o joelho da frente vai a 108° e o de trás a uns 3 cm do chão.",
+  "fontes": [
+    {
+      "titulo": "Split Squat (Your PT)",
+      "url": "https://your-pt.com/exercises/split-squat/",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "pés parados um à frente do outro na largura do quadril, descida reta até o joelho de trás quase tocar o chão, calcanhar da frente no chão, tronco em pé, erros"
+    }
+  ]
+}
