@@ -13,6 +13,7 @@ import {
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
+import { destinoInterno } from "@ciclo/core/entrar-retomar";
 import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
@@ -30,6 +31,7 @@ interface DadosGoogle {
   intencao: IntencaoGoogle; verifier: string;
   uid?: string; sid?: string;                                         // vincular: a conta e a sessão que pediram
   invite?: string; email?: string; nome?: string; cadastro?: Cadastro; // criar: hash do convite, e-mail do convite e o cadastro
+  volta?: string;                                                     // #741 entrar: a tela onde a pessoa estava (só rota interna)
   ts?: boolean;                                                       // #172 o início passou num Turnstile de verdade
 }
 
@@ -46,7 +48,7 @@ function voltar(rota: string, cookies: string[] = []): Response {
   for (const c of cookies) h.append("Set-Cookie", c);
   return new Response(null, { status: 302, headers: h });
 }
-const comCodigo = (base: string, c: CodigoGoogle) => `${base}?google=${c}`;
+const comCodigo = (base: string, c: CodigoGoogle) => `${base}${base.includes("?") ? "&" : "?"}google=${c}`;
 const telaDe = (i: IntencaoGoogle | undefined) => (i === "vincular" ? "#conta/seguranca" : "#entrar");
 
 /** Grava state (128 bits), nonce e code_verifier; devolve a URL do Google e o cookie que prende o state a este navegador. */
@@ -83,7 +85,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
   const intencao = intencaoGoogle(b.intencao);
   if (!intencao) throw new HttpError(400, "intencao deve ser entrar|criar|vincular");
   let d: Omit<DadosGoogle, "verifier">;
-  if (intencao === "entrar") d = { intencao, ts };
+  if (intencao === "entrar") d = { intencao, volta: destinoInterno(b.volta), ts };
   else if (intencao === "vincular") d = { intencao, ...await quemVincula(req, env, now) };
   else {
     // mesmo caminho do convite da passkey: convite de conta nova, e-mail do convite, cadastro, teto da fase e cota global
@@ -141,7 +143,9 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (!row || row.expires_at <= now) return falha("#entrar", "state");
   let d: DadosGoogle;
   try { d = JSON.parse(row.data) as DadosGoogle; } catch { return falha("#entrar", "state"); }
-  const tela = telaDe(d.intencao);
+  // #741 conferido de novo na leitura; no erro, o #entrar também guarda o destino
+  const volta = destinoInterno(d.volta);
+  const tela = telaDe(d.intencao) + (d.intencao === "entrar" && volta !== "#hoje" ? `?volta=${encodeURIComponent(volta)}` : "");
   if (glob === "turnstile" && !(d.ts && turnstileLigado(env)) && d.intencao !== "vincular") return voltar(comCodigo(tela, "limite"), [LIMPA_COOKIE]);
   const doNavegador = cookie(req, GOOGLE_COOKIE) ?? "";
   if (!STATE_RE.test(doNavegador) || !timingSafeEqualHex(doNavegador, state)) return falha(tela, "state");
@@ -158,7 +162,7 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (!v.ok) return voltar(comCodigo(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token"), [LIMPA_COOKIE]);
   const id = v.valor;
 
-  if (d.intencao === "entrar") return await entrar(req, env, id, now, falha);
+  if (d.intencao === "entrar") return await entrar(req, env, id, now, falha, tela, volta);
   if (d.intencao === "criar") return await criar(req, env, d, id, now, falha);
   return await vincular(req, env, d, id, now);
 }
@@ -184,11 +188,11 @@ async function trocarCodigo(req: Request, env: Env, code: string, verifier: stri
 type Falha = (tela: string, c: CodigoGoogle) => Promise<Response>;
 
 /** entrar: procura SÓ pelo sub. sub desconhecido → recusa; e-mail igual ao de uma conta sem Google → recusa (nunca vincula sozinho). */
-async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number, falha: Falha): Promise<Response> {
+async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number, falha: Falha, tela: string, volta: string): Promise<Response> {
   // #234 só conta de treino (role=user): a de administração entra só com passkey
   const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL AND u.role = 'user'")
     .bind(id.sub).first<{ user_id: string }>();
-  if (!g) return falha("#entrar", "desconhecido"); // #172 a mesma resposta tenha ou não conta com este e-mail (não revela quem é cliente)
+  if (!g) return falha(tela, "desconhecido"); // #172 a mesma resposta tenha ou não conta com este e-mail (não revela quem é cliente)
   const uid = g.user_id;
   const s = await sessionStmt(env, uid, req, "google", now, {
     cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL AND u.role = 'user')", condArgs: [uid, id.sub],
@@ -198,7 +202,7 @@ async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number,
     env.DB.prepare("UPDATE user_google SET last_used_at = ?3 WHERE user_id = ?1 AND sub = ?2").bind(uid, id.sub, now),
     s.stmt,
   ]);
-  return voltar("#hoje", [LIMPA_COOKIE, s.cookie]);
+  return voltar(volta, [LIMPA_COOKIE, s.cookie]);
 }
 
 /** criar: convite válido + e-mail do Google = e-mail do convite. Mesmo caminho atômico da passkey (teto da fase, convite gasto no batch). */

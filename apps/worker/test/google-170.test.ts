@@ -466,3 +466,28 @@ test("vincular: conta que entrou em revisão antes do retorno não vincula", asy
   assert.match(r.loc, /google=sessao/);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0);
 });
+
+test("#741 a sessão acabou no meio: o Google devolve à tela em que a pessoa estava, no acerto e no erro", async () => {
+  const { env, corpo, inv } = await base();
+  await retorno(env, await inicio(env, "criar", { body: corpo }), { sub: "g-ana", email: inv.data.email });
+  const volta = "#treino/exercicio/Face_Pull?q=a%20b", enc = encodeURIComponent(volta);
+  const ok = await retorno(env, await inicio(env, "entrar", { body: { volta } }), { sub: "g-ana" });
+  assert.equal(ok.loc, `/${volta}`); assert.ok(ok.cookie);
+  assert.equal((await retorno(env, await inicio(env, "entrar", { body: { volta } }), {}, { extra: "&error=access_denied" })).loc, `/#entrar?volta=${enc}&google=cancelado`);
+  assert.equal((await retorno(env, await inicio(env, "entrar", { body: { volta } }), { sub: "g-ninguem" })).loc, `/#entrar?volta=${enc}&google=desconhecido`);
+});
+
+test("#741 volta de fora, script ou cabeçalho injetado: nada disso chega ao Location nem ao banco", async () => {
+  const { env, corpo, inv } = await base();
+  await retorno(env, await inicio(env, "criar", { body: corpo }), { sub: "g-ana", email: inv.data.email });
+  const noBanco = (state: string) => JSON.parse(env.DB.raw.prepare("SELECT data FROM auth_challenge WHERE id = ?").get(state).data).volta;
+  for (const volta of ["https://mau.exemplo/", "//mau.exemplo", "#//mau.exemplo", "javascript:alert(1)", "#javascript:alert(1)", "#hoje\r\nSet-Cookie: a=b", "#entrar?volta=%23treino", "#convite/ABCD", 7, ["#treino"]]) {
+    const ini = await inicio(env, "entrar", { body: { volta } });
+    assert.equal(noBanco(ini.state), "#hoje", JSON.stringify(volta));
+    assert.equal((await retorno(env, ini, { sub: "g-ana" })).loc, "/#hoje");
+  }
+  // linha gravada por outra versão (ou adulterada): conferida de novo na volta
+  const ini = await inicio(env, "entrar", { body: { volta: "#treino" } });
+  env.DB.raw.prepare("UPDATE auth_challenge SET data = json_set(data, '$.volta', '//mau.exemplo') WHERE id = ?").run(ini.state);
+  assert.equal((await retorno(env, ini, { sub: "g-ana" })).loc, "/#hoje");
+});
