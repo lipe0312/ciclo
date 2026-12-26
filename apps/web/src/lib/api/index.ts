@@ -1,14 +1,18 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
 import { IDADE_MINIMA } from "@ciclo/core";
+import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
-import { lsGet, lsSet } from "../util.ts";
+import { lsGet, lsSet, uid } from "../util.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 import { saidaPendente } from "../saida/marca.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
 /** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
-export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number };
+export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number;
+  /** #740 chave do envio (a mesma em todo reenvio) */ chave?: string; /** falhas do servidor seguidas */ tentativas?: number;
+  /** não tentar antes de (recuo) */ depois?: number; /** o servidor pediu espera (Retry-After) até */ aguarda?: number;
+  /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -32,7 +36,16 @@ for (const q of queue) {
 if (limpou) lsSet(QK, queue);
 const listeners = new Set<() => void>();
 export const onQueue = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
-const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
+/** #740 Escritas no ar (envio → promessa do fim). Ficam gravadas no aparelho junto da fila: o app morto no meio as acha ao reabrir. */
+const noAr = new Map<Q, Promise<void>>();
+const gravarFila = () => lsSet(QK, noAr.size ? [...queue, ...noAr.keys()] : queue);
+const changed = () => { gravarFila(); listeners.forEach((f) => f()); };
+/** #740 Falhou vezes demais para tentar sozinho: espera a rede, o app voltar ou o toque. */
+export const parado = (q: Q) => (q.tentativas ?? 0) >= ENVIO_TENTATIVAS;
+let enviando = false;
+export const marcarEnviando = (v: boolean) => { if (v !== enviando) { enviando = v; listeners.forEach((f) => f()); } };
+/** #740 Para a peça de conexão: a fila está saindo agora? Quantos itens precisam da pessoa? */
+export const estadoDaFila = () => ({ enviando, falhas: queue.filter((q) => q.falha || parado(q)).length });
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
 let ouveEscrita: () => void = () => {};
@@ -40,12 +53,13 @@ export const onEscrita = (f: () => void) => { ouveEscrita = f; };
 
 /** Erro HTTP do servidor. `message` já é a frase para a pessoa (mapa único em lib/aviso/mapa.ts, #452); em 5xx ela traz o "código ABC123" do log do Worker. */
 export class HttpError extends Error {
-  status: number; data: unknown;
+  status: number; data: unknown; /** #740 Retry-After, em ms */ espera = 0;
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
 }
 
-export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
-  const ir = () => requisitar<T>(method, path, body, raw, conta);
+export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual(), chave?: string): Promise<T> {
+  // #740 a foto leva a chave do próprio conteúdo: tentar de novo depois de uma resposta perdida não duplica
+  const ir = async () => requisitar<T>(method, path, body, raw, conta, false, raw && path.startsWith("/api/media") ? await import("./fila.ts").then((m) => m.chaveDoArquivo(path, raw)) : chave);
   // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
   if (saidaPendente()) return import("../saida/concluir.ts").then((m) => m.depoisDaSaida(path, ir, HttpError));
   if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, body, ir));
@@ -76,22 +90,25 @@ async function mesmaConta() {
 /** #322 Texto do pedido recusado porque outra aba girou o cookie desta sessão (ele segue válido): não repete, não vai para #entrar. */
 export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false): Promise<T> {
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false, chave?: string): Promise<T> {
   const g0 = giros;
   lembrarConta(conta);
   // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
   const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
+  if (chave) quem[ENVIO_HEADER] = chave; // #740
+  const semRede = () => erroHumano(new TypeError(SEM_REDE));
   const pedido = fetch(path, {
     method, credentials: "same-origin",
     headers: raw ? { "Content-Type": raw.type, ...quem } : body ? { "Content-Type": "application/json", ...quem } : quem,
-    body: raw ?? (body ? JSON.stringify(body) : undefined),
+    body: raw ?? (body ? JSON.stringify(body) : undefined), signal: AbortSignal.timeout?.(prazoDoPedido(path, !!raw)), // #740 rede morta tem prazo
   });
   if (path === "/auth/reauth") {
     const fim: Promise<void> = pedido.then((x) => { if (x.ok) giros++; }, () => {}).finally(() => girando.delete(fim));
     girando.add(fim);
   }
-  const r = await pedido.catch(() => { throw erroHumano(new TypeError(SEM_REDE)); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
-  const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
+  const r = await pedido.catch(() => { throw semRede(); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
+  const data = r.headers.get("Content-Type")?.includes("json") ? await r.json().catch(() => { throw semRede(); }) : null; // #740 resposta cortada no meio = não sabemos: vale como sem rede
+  if (r.ok && !data && method !== "GET" && path.startsWith("/api/")) throw semRede(); // #740 a página de login do Wi-Fi responde 200: não é o nosso servidor
   // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
   // cookie novo, já chegou ou é esperada aqui) E o cookie atual é da mesma conta aberta no app; senão, "tente de novo".
   if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0) && await mesmaConta()) return data as T;
@@ -104,6 +121,7 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (r.status === 423 && data?.code === "conta_revisao") { marcarLocal(true); if (!quieto) paraEntrar("revisao"); } // #565
   if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false))) marcarLocal(false); // #565 liberada
+  if (r.ok && queue.length && path.startsWith("/api/state")) void import("./fila.ts").then((m) => m.contaPronta(queue, changed), () => {}); // #740
   if (r.status === 403 && data?.code === "conta_admin") { marcarPapel(true); paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
   if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) { marcarPapel(data?.papel === "owner"); marcarLocal(false); } // #268 sessão nova (ou saída): a revisão se descobre de novo; #311 o papel vem junto
   if (r.ok && data?.account?.role && (path === "/api/account" || path.startsWith("/api/state"))) marcarPapel(data.account.role === "owner"); // #311
@@ -113,7 +131,7 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (!r.ok) {
     // #452 o mapa baixa só quando um pedido falha; se nem ele baixar, é falta de sinal
     const m = await import("../aviso/mapa.ts").catch(() => null);
-    throw new HttpError(m ? m.mensagem(r.status, data) : SEM_REDE, r.status, data);
+    throw Object.assign(new HttpError(m ? m.mensagem(r.status, data) : SEM_REDE, r.status, data), { espera: retryAfterMs(r.headers.get("Retry-After")) });
   }
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
@@ -170,30 +188,44 @@ export function paraAdministracao() {
 
 let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem curta na tela (toast): erro HTTP (com `e`) e aviso de dado pessoal removido
 export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
+/** #740 Recusa de um item da fila: a pessoa fica sabendo pelo mesmo aviso. */
+export const avisarRecusa = (e: HttpError) => onHttpError(e.message, e);
 
-/** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
+/** Grava no servidor; sem rede (ou com o servidor fora, #740), entra na fila e sai quando voltar: devolve null. No demo, não faz nada.
+ *  #740 A escrita vai para o aparelho ANTES de sair, com a chave do envio: interromper em qualquer ponto não perde nem duplica. */
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual(), em = Date.now()): Promise<T | null> {
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
+  // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
+  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: conta ?? ultimaConta ?? undefined, em, ...(perfil ? {} : { chave: uid() }) };
+  let fim = () => {}, fila: typeof import("./fila.ts") | undefined;
+  // o perfil não é gravado antes: tem rascunho próprio, e a idade de um menor não pode ficar no aparelho (#565)
+  if (!perfil) { noAr.set(item, new Promise((r) => { fim = r; })); gravarFila(); }
+  const pousou = () => { if (noAr.delete(item) && lsGet(QK, null)) gravarFila(); fim(); }; // sem a chave no aparelho, a pessoa saiu: nada volta
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
+    fila = await import("./fila.ts");
     await flush();
-    return await api<T>(method, path, body, undefined, conta);
+    await fila.minhaVez(item, queue, noAr);
+    const r = await api<T>(method, path, body, undefined, conta, item.chave);
+    pousou();
+    if (fila.superar(item, queue)) changed();
+    return r;
   } catch (e) {
-    if (e instanceof HttpError) {
+    if (e instanceof HttpError && !fila?.guardar(item, e)) {
+      pousou();
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
       // #638 plano da sessão recusado (mudou em outro aparelho): o aviso fica só no treino (`planoQueVence`), sem o toast com "Recarregar"
       const code = (e.data as { code?: string } | null)?.code, planoMudou = code === "plano_mudou" && /^\/api\/sessions\/[^/]+\/plan$/.test(path);
       if (!ehContaEmRevisao(e) && !planoMudou && !(path === "/api/preferencias" && code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
-    const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono, em }); changed(); return null;
+    noAr.delete(item); queue.push(item); changed(); fim(); fila?.agendar(queue, changed); return null;
   }
 }
 /** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
-  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
+  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined, em: Date.now(), chave: uid() }); changed();
 }
 /** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
 export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
@@ -206,5 +238,7 @@ export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<stri
 export function flush(soPerfilDaConta?: string | null): Promise<void> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));
 }
-addEventListener("online", () => { flush().catch(() => {}); changed(); });
+/** #740 "Tentar de novo": tudo o que espera sai agora, inclusive o recusado. */
+export const tentarDeNovo = (): Promise<void> => import("./fila.ts").then((m) => m.insistir(queue, changed)).catch(() => {});
+addEventListener("online", () => { if (queue.length) import("./fila.ts").then((m) => m.retomar(queue, changed)).catch(() => {}); changed(); });
 addEventListener("offline", changed);
