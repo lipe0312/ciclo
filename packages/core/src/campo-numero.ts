@@ -41,6 +41,9 @@ export const TIPOS_CAMPO = {
   // metas da Comida (folha "Metas e métricas")
   comidaProteina: { unidade: "g/kg", fala: ["grama por quilo", "gramas por quilo"], passo: 0.1, min: 1, max: 3, casas: 1, fixas: 1, inicio: 1.6 },
   comidaKcal: { unidade: "kcal", fala: ["quilocaloria", "quilocalorias"], passo: 50, min: 1200, max: 6000, casas: 0, inicio: 2000, milhar: true },
+  // #573 meta personalizada opcional de carboidrato e gordura (g/dia); os limites são os de comida-macros (META_CARB/META_GORD)
+  comidaCarb: { unidade: "g", fala: ["grama", "gramas"], passo: 10, min: 20, max: 1000, casas: 0, inicio: 200, milhar: true },
+  comidaGord: { unidade: "g", fala: ["grama", "gramas"], passo: 5, min: 10, max: 400, casas: 0, inicio: 60 },
   comidaAgua: { unidade: "L", fala: ["litro", "litros"], passo: 0.25, min: 0.5, max: 8, casas: 2, fixas: 2, inicio: 2 },
   horaCheia: { unidade: "h", junto: true, fala: ["hora", "horas"], passo: 1, min: 0, max: 23, casas: 0, inicio: 12 }, // janela de jejum
   horario: { unidade: "", fala: ["", ""], passo: 15, min: 0, max: 23 * 60 + 59, casas: 0, inicio: 18 * 60, horario: true },

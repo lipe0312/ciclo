@@ -4,6 +4,7 @@ import type { AlcoolDia } from "./alcool.ts";
 // reconhecimento "3 ovos e 2 pães", o que falta hoje com 2 sugestões e o resumo da semana. Funções puras, sem dependências.
 import { foodParts, registrosQueContam } from "./comida.ts";
 import type { FoodEntry } from "./comida.ts";
+import { macrosDosItens } from "./comida-macros.ts";
 
 export interface Unidade { nome: string; g: number; /** plural, quando não é nome + "s" */ pl?: string }
 /** Macros por 100 g (ou 100 ml). `unidades[0]` é a porção padrão (quando o texto não diz a unidade). */
@@ -117,9 +118,11 @@ export function reconhecerAlimentos(text: string, pessoal: readonly Alimento[]):
   return out;
 }
 
-export function estimarComBase(text: string, pessoal: readonly Alimento[]): { kcal: number; prot: number; partes: ParteReconhecida[] } {
+/** #573 carb/gord: só leitura a mais (o kcal é o da base, nunca recalculado); parte da estimativa antiga não tem o dado → null. */
+export function estimarComBase(text: string, pessoal: readonly Alimento[]): { kcal: number; prot: number; carb: number | null; gord: number | null; partes: ParteReconhecida[] } {
   const partes = reconhecerAlimentos(text, pessoal);
-  return { kcal: Math.round(partes.reduce((s, p) => s + p.kcal, 0)), prot: r1(partes.reduce((s, p) => s + p.prot, 0)), partes };
+  const m = macrosDosItens(partes.map((p) => (p.fonte === "estimativa" ? {} : p)));
+  return { kcal: Math.round(partes.reduce((s, p) => s + p.kcal, 0)), prot: r1(partes.reduce((s, p) => s + p.prot, 0)), carb: m.carb, gord: m.gord, partes };
 }
 
 export interface Macros { kcal: number; prot: number; carb: number; gord: number }

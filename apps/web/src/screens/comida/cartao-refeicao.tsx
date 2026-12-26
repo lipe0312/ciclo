@@ -17,6 +17,7 @@ import { fmt } from "../../lib/util.ts";
 import "./comida.css";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { LinhaMacros } from "./macros.tsx";
 
 // ---------- porções (#80): dicionário sob demanda, porção pessoal e ajuste ----------
 type Porc = typeof import("@ciclo/core/porcoes");
@@ -103,6 +104,7 @@ export interface PropsCartao {
   /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
   /** prévia de repetição: o total já registrado daquela refeição; vale enquanto o texto e as porções não mudam (o estimador pode não reconhecer o prato) */ totalFixo?: { kcal: number; prot: number };
   /** prévia: o texto do botão que registra (padrão "Registrar"; a repetição de refeição usa "Adicionar") */ rotuloRegistrar?: string;
+  /** #573 carboidrato e gordura do registro (null = sem o dado, "—"); ausente = a linha não aparece (prévia, bebida ou escondida) */ macros?: { carb: number | null; gord: number | null };
 }
 
 /** Uma proposta usa a apresentação do cartão, com edição e ações do seu próprio fluxo. */
@@ -195,6 +197,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
         <h3>{titulo}</h3>
         <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
         <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
+        {p.macros && <LinhaMacros carb={p.macros.carb} gord={p.macros.gord} />}
       </div>
       {!proposta && <BotaoIcone rotulo={`Editar: ${p.texto}`} icone="edit" cls="cm-ed" disabled={p.travado} onClick={p.onEditarBebida ?? abrir} />}
     </div>

@@ -144,7 +144,8 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 // ---------- comida (#28) ----------
 // A estimativa local é a do core (a mesma do servidor); o Claude confere com a TACO depois (fonte "claude").
 export const estimateFood = C.estimateFood;
-export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean }
+export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
+  /** #573 carboidrato e gordura (g): só leitura a mais; null/ausente = sem o dado ("—"). O kcal nunca sai deles. */ carb?: number | null; gord?: number | null }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
 export interface DietHist { date: string; before: number; after: number; adjust: number; tdee: number | null; trendKgWeek: number | null; code: string; reason: string }
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
@@ -281,9 +282,11 @@ export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: numbe
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
   const e = estimarTexto(text), kcal = over ? over.kcal : e.kcal || null, prot = over ? over.prot : e.prot || null;
   lembrarLocal(e.partes);
-  const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null };
+  // #573 carb/gordura da mesma estimativa (com kcal/proteína dados, a estimativa do texto pode não ser o prato: fica sem o dado, como no servidor)
+  const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null, carb: over ? null : e.carb, gord: over ? null : e.gord };
   S.food.push(row);
-  send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); }).catch(() => {});
+  send<{ id: string; carb?: number | null; gord?: number | null }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) })
+    .then((r) => { if (r?.id) { row.id = r.id; if (r.carb !== undefined) row.carb = r.carb; if (r.gord !== undefined) row.gord = r.gord; } commit(); }).catch(() => {});
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -322,7 +325,7 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
   const row = foodRows().find((f) => f.id === id); if (!row) return Promise.resolve(false);
   const antes = { ...row }, body: Record<string, unknown> = {};
   if (patch.text !== undefined && patch.text !== row.text) {
-    row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.source = "local"; row.confidence = null; body.text = patch.text;
+    row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.carb = e.carb; row.gord = e.gord; row.source = "local"; row.confidence = null; body.text = patch.text;
   }
   if (patch.meal !== undefined) { row.meal = patch.meal; body.meal = patch.meal; }
   if ((patch.kcal !== undefined && patch.kcal !== row.kcal) || (patch.prot !== undefined && patch.prot !== row.prot)) {
@@ -392,7 +395,8 @@ function seedDemoComida() {
     if (skip) continue;
     for (const [text, kcal, prot] of DEMO_DAYS[i % 3]) {
       const m = /^(café|almoço|lanche|jantar)/.exec(text)?.[1];
-      rows.push({ id: `demo-${i}-${rows.length}`, date, text, kcal: Math.round(kcal * 1.45) + (i % 4) * 25, prot, meal: m === "café" ? "cafe" : m === "almoço" ? "almoco" : m === "lanche" ? "lanche" : m === "jantar" ? "jantar" : null, source: i % 2 ? "claude" : "local", confidence: i % 2 ? "media" : null });
+      const mac = C.estimarComBase(text, FOODBASE.itens); // #573 carb/gordura fictícios da base (o kcal da demo é o de sempre)
+      rows.push({ id: `demo-${i}-${rows.length}`, date, text, kcal: Math.round(kcal * 1.45) + (i % 4) * 25, prot, carb: mac.carb, gord: mac.gord, meal: m === "café" ? "cafe" : m === "almoço" ? "almoco" : m === "lanche" ? "lanche" : m === "jantar" ? "jantar" : null, source: i % 2 ? "claude" : "local", confidence: i % 2 ? "media" : null });
     }
   }
   // Uma quantidade medida e um registro histórico estimado (ambos fictícios).

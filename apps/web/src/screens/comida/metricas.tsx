@@ -15,6 +15,7 @@ const OPCOES_RESUMO: [keyof MostrarResumo, string, string][] = [
   ["kcal", "Calorias", "Linha com a meta do dia"],
   ["porRef", "Por refeição", "Proteína e calorias de cada refeição"],
   ["agua", "Água", "Soma 250 ml por toque, no mesmo registro de água do Diário"],
+  ["macros", "Carboidrato e gordura", "Só para ver, também no cartão da refeição. A meta é opcional, logo acima"],
 ];
 
 export function Metricas() {
