@@ -146,7 +146,7 @@ function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
 }
 
 // ---------- a conversa ----------
-type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean; /** #572 produto do código de barras: os valores são do rótulo (sem itens estimados nem "não reconheci") */ produto?: boolean };
 /** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
 const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 let seq = 0;
@@ -239,6 +239,11 @@ export function Conversa({ dia }: { dia: string }) {
     registrar(texto, null, est?.itens.length ? somaItens(est.itens) : undefined);
   };
 
+  /** #572 Código de barras: a folha do leitor (baixa só no toque) devolve o produto com a porção; ele entra como prévia (Adicionar), nunca direto. */
+  const lerCodigo = () => void import("./leitor-codigo.tsx").then((m) => m.abrirLeitor((p) => {
+    setFalas((l) => [...l, { k: "previa", id: novoId(), texto: p.texto, kcal: p.kcal, prot: p.prot, adicionar: true, produto: true }]); descer();
+  })).catch(() => toast("Não deu para abrir o leitor. Confira a conexão e tente de novo."));
+
   /** #577 "Ideias com o que você costuma comer": combinações das refeições salvas e das que se repetem que cobrem a proteína que falta (core, sem IA). Escolher abre a prévia. */
   const ideias = () => {
     const { f } = faltaDoDia(dia);
@@ -305,7 +310,7 @@ export function Conversa({ dia }: { dia: string }) {
   };
   const baseDe = (t: string) => { const e = PORC ? PORC.estimarItens(t, FOODBASE.itens, PESSOAIS) : null; return e?.itens.length ? somaItens(e.itens) : { kcal: estimarTexto(t).kcal || null, prot: estimarTexto(t).prot || null }; };
   const cartaoPrevia = (fa: Extract<Fala, { k: "previa" }>) => {
-    const est = PORC ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
+    const est = PORC && !fa.produto ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
     return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos}
       onSalvar={(r) => {
         quitar(fa.id);
@@ -335,8 +340,9 @@ export function Conversa({ dia }: { dia: string }) {
   // com texto no composer as sugestões saem da frente, mas o "Não comi" já marcado fica para desfazer (#545); com um cartão em edição, nada fica (um foco por vez)
   const noFim = modo.sugestoes ? fileira : modo.composer ? fileira.filter((x) => x.on) : [];
   const composer = <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
-        rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
+        rotuloAtalhos="Mais: código de barras, refeições salvas, bebida, dia típico"
         atalhos={[
+          { id: "codigo", rotulo: "Ler código de barras", icone: "scan-barcode", onEscolher: lerCodigo },
           { id: "salvas", rotulo: "Refeições salvas", icone: "food", onEscolher: () => abrirSalvas((t) => entrou(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, `${t.name} registrada`)) },
           { id: "bebida", rotulo: "Registrar bebida", icone: "plus", onEscolher: () => registrarBebida() },
           { id: "tipico", rotulo: "Igual ao típico", icone: "cal", onEscolher: igualAoTipico },

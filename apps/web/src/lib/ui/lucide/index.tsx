@@ -24,6 +24,7 @@ export const LUCIDE: Record<string, JSX.Element> = {
   minus: <path d="M5 12h14" />,
   plus: <path d="M5 12h14m-7-7v14" />,
   "sliders-horizontal": <><path d="M10 5H3m9 14H3m11-7H3m18-7h-7m7 14h-5m5-7h-3M10 3v4m2 10v4m2-11v4" /></>,
+  "scan-barcode": <path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10m4-10v10m5-10v10" />, // #572 leitor de código de barras
   "circle-dashed": <><path d="M10.1 2.182a10 10 0 0 1 3.8 0" /><path d="M13.9 21.818a10 10 0 0 1-3.8 0" /><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" /><path d="M2.182 13.9a10 10 0 0 1 0-3.8" /><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" /><path d="M21.818 10.1a10 10 0 0 1 0 3.8" /><path d="M3.721 6.391a10 10 0 0 1 2.7-2.7" /><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" /></>,
   /* #559 o resto do sprite antigo (index.html) passou para Lucide; ALIAS leva o id antigo do <Icon> ao nome Lucide */
   house: <><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></>,

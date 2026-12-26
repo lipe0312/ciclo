@@ -19,6 +19,8 @@ import { contarJanela, usoGlobal } from "./limites.ts";
 import { EnvioNegado, buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
 import type { OperadorEnvio } from "@ciclo/core/envio-terceiros";
 import { searchTacoIdx } from "./taco.ts";
+import { buscarPorCodigo } from "./alimento-codigo.ts";
+import { codigoDoTexto, porcaoInicial } from "@ciclo/core/comida-codigo";
 
 export const MAX_PORCOES_PESSOAIS = 200;
 const IA_TIMEOUT_MS = 8_000;
@@ -92,8 +94,17 @@ export async function buscarOpenFoodFacts(env: Env, uid: string, nome: string, n
     .bind(chave, JSON.stringify(out), now).run();
   return out;
 }
-/** Candidatos de um trecho que a regra não reconheceu: TACO primeiro; sem nada na TACO, Open Food Facts. */
-async function buscarAlimento(env: Env, uid: string, nome: string): Promise<Candidato[]> {
+/** Candidatos de um trecho que a regra não reconheceu: TACO primeiro; sem nada na TACO, Open Food Facts. #572 `codigo` (ou um
+ *  código de barras válido sozinho no trecho) busca o produto pelo código; sem autorização, fora do ar ou não achado: lista vazia. */
+export async function buscarAlimento(env: Env, uid: string, busca: string | { codigo: string }): Promise<Candidato[]> {
+  const codigo = typeof busca === "string" ? codigoDoTexto(busca) : busca.codigo;
+  if (codigo) {
+    const r = await buscarPorCodigo(env, uid, codigo).catch(() => null);
+    const p = r?.achado ? r.produto : null, ini = p ? porcaoInicial(p) : undefined;
+    if (!p || p.por100.kcal == null || p.por100.prot == null) return [];
+    return [{ id: `off:${p.codigo}`, nome: p.nome, kcal: p.por100.kcal, prot: p.por100.prot, gTipico: Math.min(ini?.g ?? 100, 1000), gMax: 1000 }];
+  }
+  const nome = busca as string;
   const taco = searchTacoIdx(nome, 3).map((t): Candidato => ({ id: `taco:${t.idx}`, nome: t.nome, kcal: t.kcal, prot: t.prot, gTipico: 150, gMax: 1000 }));
   return taco.length ? taco : buscarOpenFoodFacts(env, uid, nome);
 }
