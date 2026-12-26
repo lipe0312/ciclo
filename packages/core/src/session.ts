@@ -105,6 +105,9 @@ export const avisoDoDescanso = (a: { oculta: boolean; podeNotificar: boolean; ja
   a.jaNoSistema ? "nada" : a.oculta && a.podeNotificar ? "sistema" : "som";
 /** #743 Um descanso = uma hora de término: é o que impede duas abas (ou a volta ao app) de avisar o mesmo fim duas vezes. */
 export const chaveDoAviso = (sessaoId: string, until: number) => `${sessaoId}:${until}`;
+/** #743 O aviso da bandeja é deste descanso? Só se apareceu quando ele já devia ter acabado (o push atrasado do anterior não conta).
+ *  Folga de 5 s entre relógios; sem carimbo não dá para saber, e então não conta (melhor avisar de novo que calar). */
+export const avisoEhDoDescanso = (quando: number | null | undefined, until: number) => quando != null && quando >= until - 5000;
 /** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
   if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }

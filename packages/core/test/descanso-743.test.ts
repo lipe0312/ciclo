@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avisoDoDescanso, chaveDoAviso, restLeftMs, descansoAcabou } from "../src/index.ts";
+import { avisoDoDescanso, avisoEhDoDescanso, chaveDoAviso, restLeftMs, descansoAcabou } from "../src/index.ts";
 
 test("#743 o fim do descanso avisa por um canal só", () => {
   assert.equal(avisoDoDescanso({ oculta: false, podeNotificar: true, jaNoSistema: false }), "som", "na tela: apita");
@@ -21,4 +21,12 @@ test("#743 bloquear e voltar: o que falta sai da hora de término", () => {
   assert.equal(restLeftMs(r, t0 + 60_000), 30_000);
   assert.equal(restLeftMs(r, t0 + 600_000), 0);
   assert.equal(descansoAcabou(r, t0 + 600_000), true);
+});
+
+test("#743 aviso da bandeja só vale para o descanso que já devia ter acabado quando ele apareceu", () => {
+  const until = 500_000;
+  assert.equal(avisoEhDoDescanso(until + 30_000, until), true);
+  assert.equal(avisoEhDoDescanso(until - 1000, until), true, "folga de relógio");
+  assert.equal(avisoEhDoDescanso(until - 60_000, until), false, "push do descanso anterior");
+  assert.equal(avisoEhDoDescanso(undefined, until), false, "sem carimbo não se sabe de qual é: avisa");
 });

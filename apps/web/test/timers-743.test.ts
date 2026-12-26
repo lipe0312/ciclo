@@ -2,7 +2,7 @@
 // economia alternada, wake lock recusado e solto pelo sistema, segurar com alarme por cima. Dados fictícios.
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +29,7 @@ g.window = g;
 g.AudioContext = class {
   currentTime = 0; destination = {};
   get state() { return estadoSom; }
-  resume() { return Promise.resolve(); }
+  resume() { return Promise.resolve(); } // suspenso continua suspenso (ligação, alarme, sem toque)
   createOscillator() { return { frequency: {}, connect() {}, start() { apitos++; }, stop() {} }; }
   createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
 };
@@ -46,10 +46,11 @@ const novaTrava = (): Trava => {
 const vivas = () => travas.filter((t) => !t.solta).length;
 
 // notificações
-let bandeja: { close(): void }[] = [], mostradas = 0;
+let bandeja: { close(): void; data?: { em: number }; timestamp?: number }[] = [], mostradas = 0, consulta: Promise<void> = Promise.resolve();
+const aviso = (em?: number) => ({ data: em == null ? undefined : { em }, close() { bandeja = bandeja.filter((x) => x !== this); } });
 const sw = { getRegistration: async () => ({
-  getNotifications: async () => bandeja,
-  showNotification: async () => { mostradas++; bandeja = [{ close: () => { bandeja = []; } }]; },
+  getNotifications: async () => { await consulta; return [...bandeja]; },
+  showNotification: async (_t: string, o: { data?: { em: number } }) => { mostradas++; bandeja = [aviso(o.data?.em)]; },
 }) };
 Object.assign(g.navigator, {
   userActivation: { hasBeenActive: true }, serviceWorker: sw,
@@ -78,7 +79,7 @@ const tela = async (oculta: boolean) => { doc.hidden = oculta; if (oculta) trava
 beforeEach(async () => {
   if (!M) return;
   M.S.session = null; doc.hidden = false; await tique();
-  apitos = 0; mostradas = 0; bandeja = []; recusa = false; estadoSom = "running"; travas.length = 0; g.Notification.permission = "granted";
+  apitos = 0; mostradas = 0; bandeja = []; recusa = false; estadoSom = "running"; consulta = Promise.resolve(); mem.clear(); travas.length = 0; g.Notification.permission = "granted";
 });
 
 test("bloquear no meio e voltar antes do fim: falta o tempo real, sem aviso", async () => {
@@ -103,7 +104,7 @@ test("voltar depois do fim: concluído na hora, um aviso só (e outra aba não r
 
 test("o push já avisou com o app bloqueado: a volta não apita", async () => {
   sessao(); M.startRest(60); await assentar(20);
-  await tela(true); agora += 120_000; bandeja = [{ close: () => { bandeja = []; } }];
+  await tela(true); agora += 120_000; bandeja = [aviso(agora - 50_000)];
   await tela(false);
   assert.equal(apitos, 0);
   assert.equal(bandeja.length, 0, "a notificação sai da bandeja");
@@ -178,4 +179,68 @@ test("segurar para confirmar: app por cima cancela o gesto, mesmo sem pointercan
   assert.equal(confirmou, 0);
   assert.equal(ouvir.size, 0);
   [doc.addEventListener, doc.removeEventListener] = antes;
+});
+
+const semSom = () => new Promise((r) => setTimeout(r, 1200));
+
+test("push atrasado do descanso anterior (ou sem carimbo) não cala o atual", async () => {
+  sessao(); M.startRest(60); const a = agora;
+  await assentar(20); agora += 70_000; await tique(); assert.equal(apitos, 3);
+  M.startRest(90); await assentar(20); agora += 5_000;
+  bandeja = [aviso(a + 75_000)]; // o push de A chega depois de B começar
+  await tela(true); g.Notification.permission = "default"; agora += 120_000; await tela(false);
+  assert.equal(apitos, 6);
+  g.Notification.permission = "granted";
+  M.startRest(60); await assentar(20); bandeja = [aviso()]; agora += 61_000; await tique();
+  assert.equal(apitos, 9);
+});
+
+test("som suspenso e sem notificação: não consome o aviso; apita quando o som volta", async () => {
+  g.Notification.permission = "denied";
+  const s = sessao(); M.startRest(30); estadoSom = "suspended"; agora += 31_000; await tique(); await semSom();
+  assert.equal(apitos, 0);
+  assert.equal(s.rest.fired, false, "segue pendente");
+  estadoSom = "running"; await tique(); await tique();
+  assert.equal(apitos, 3);
+});
+
+test("som suspenso com o app na frente e permissão: avisa pela notificação", async () => {
+  sessao(); M.startRest(30); estadoSom = "suspended"; agora += 31_000; await tique(); await semSom();
+  assert.deepEqual([mostradas, apitos], [1, 0]);
+  await tique(); assert.equal(mostradas, 1);
+});
+
+test("+15 enquanto a bandeja é consultada: o vencimento antigo não apita", async () => {
+  const s = sessao(); M.startRest(30); await assentar(20);
+  let soltar = () => {}; consulta = new Promise((r) => (soltar = r));
+  agora += 31_000; await tique();
+  M.adjustRest(15_000); soltar(); consulta = Promise.resolve(); await assentar(40);
+  assert.equal(apitos, 0);
+  agora += 16_000; await tique();
+  assert.equal(apitos, 3);
+  assert.ok(s.rest.fired);
+});
+
+test("aba congelada volta depois de A e B avisados: não repete A", async () => {
+  const s = sessao(); M.startRest(30); const copiaA = JSON.parse(JSON.stringify(s));
+  agora += 31_000; await tique(); M.startRest(30); agora += 31_000; await tique();
+  assert.equal(apitos, 6);
+  M.S.session = copiaA; await tique();
+  assert.equal(apitos, 6);
+});
+
+test("sw: o aviso leva o carimbo; com o app na frente o push não soa de novo", async () => {
+  const fonte = readFileSync(join(WEB, "public/sw.js"), "utf8");
+  for (const [visivel, silencioso] of [["visible", true], ["hidden", false]] as const) {
+    const ouvir: Record<string, (e: unknown) => void> = {}, vistos: any[] = [];
+    const self = { addEventListener: (t: string, f: (e: unknown) => void) => { ouvir[t] = f; }, clients: { matchAll: async () => [{ visibilityState: visivel }] }, registration: { showNotification: async (_t: string, o: unknown) => { vistos.push(o); } } };
+    new Function("self", "location", "fetch", "caches", fonte)(self, { hostname: "ciclo.exemplo", origin: "https://ciclo.exemplo" }, g.fetch, {});
+    let fim: Promise<unknown> = Promise.resolve();
+    ouvir.push({ waitUntil: (p: Promise<unknown>) => { fim = p; } });
+    await fim;
+    assert.equal(vistos[0].tag, "rest");
+    assert.equal(vistos[0].data.em, agora);
+    assert.equal(vistos[0].silent, silencioso);
+    assert.equal(vistos[0].renotify, !silencioso);
+  }
 });

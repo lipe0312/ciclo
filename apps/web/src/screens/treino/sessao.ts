@@ -1,6 +1,6 @@
 // Sessão de treino: começar, séries (concluir, editar, desfazer), descanso (vibra/apita/notifica e agenda o push),
 // posição na timeline, médias, wake lock e fechamento automático (2 h). O estado vive em S.session e é salvo a cada commit().
-import { C, S, commit, restoreSession, today } from "../../lib/store/index.ts";
+import { C, S, commit, restoreSession, saveLocal, today } from "../../lib/store/index.ts";
 import { computePlan, historicoNaAcademia, suggestFor } from "../../lib/store/regras.ts";
 import type { PlanoSessao } from "@ciclo/core/sessao-dia";
 import { SERVER, api, send } from "../../lib/api/index.ts";
@@ -33,47 +33,61 @@ function soltarTela() {
 
 let audioCtx: AudioContext | null = null;
 export function unlockAudio() { if (!navigator.userActivation?.hasBeenActive) return; /* sem nenhum toque na página o navegador recusa o som e avisa no console */ try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); void audioCtx!.resume?.()?.catch?.(() => {}); } catch { /* ok */ } }
-function beep() {
+/** Apita e diz se apitou: sem som (ligação, alarme, página sem toque) o aviso não pode contar como dado. */
+async function beep(vale: () => boolean): Promise<boolean> {
   try {
-    unlockAudio(); const a = audioCtx; if (!a) return;
-    const tocar = () => { const t0 = a.currentTime; [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); }); };
-    // #743 som suspenso (ligação, alarme): agendar agora faria o apito sair muito depois, do nada. Só toca se voltar em 1 s.
-    if (a.state && a.state !== "running") { const t = Date.now(); void a.resume?.()?.then(() => { if (Date.now() - t < 1000) tocar(); })?.catch(() => {}); } else tocar();
-  } catch { /* ok */ }
+    unlockAudio(); const a = audioCtx; if (!a) return false;
+    const mudo = () => !!a.state && a.state !== "running";
+    // #743 espera só 1 s: agendar com o som suspenso faria o apito sair muito depois, do nada
+    if (mudo()) await Promise.race([a.resume?.()?.catch?.(() => {}), new Promise((ok) => setTimeout(ok, 1000))]);
+    if (mudo() || !vale()) return false;
+    const t0 = a.currentTime;
+    [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); });
+    return true;
+  } catch { return false; }
 }
 const AVISADO = "ciclo.descanso.avisado";
+/** Os últimos fins de descanso já avisados (uma aba que ficou congelada pode voltar vários descansos atrás). */
+const avisados = (): string[] => { try { const l = JSON.parse(localStorage.getItem(AVISADO) ?? "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+const guardarAvisados = (l: string[]) => { try { localStorage.setItem(AVISADO, JSON.stringify(l.slice(-40))); } catch { /* sem armazenamento: avisa */ } };
+const sozinha = async <T>(f: () => T): Promise<T> => { try { return navigator.locks ? await navigator.locks.request("ciclo-descanso", f) : f(); } catch { return f(); } };
 /** #743 Só uma aba (e uma vez, mesmo recarregando) avisa cada fim de descanso. */
-async function reivindicar(chave: string): Promise<boolean> {
-  const marca = () => { try { if (localStorage.getItem(AVISADO) === chave) return false; localStorage.setItem(AVISADO, chave); } catch { /* sem armazenamento: avisa */ } return true; };
-  try { return navigator.locks ? await navigator.locks.request("ciclo-descanso", marca) : marca(); } catch { return marca(); }
-}
+const reivindicar = (chave: string) => sozinha(() => { const l = avisados(); if (l.includes(chave)) return false; guardarAvisados([...l, chave]); return true; });
+const devolver = (chave: string) => sozinha(() => guardarAvisados(avisados().filter((x) => x !== chave)));
 /** Os avisos de descanso que estão na bandeja do sistema (do push do servidor ou do próprio app: mesma tag). */
 async function avisosNoSistema(): Promise<Notification[]> {
   try { return (await (await navigator.serviceWorker?.getRegistration?.())?.getNotifications?.({ tag: "rest" })) ?? []; } catch { return []; }
 }
-/** Descanso novo: o aviso do anterior sai da bandeja, senão calaria o deste. */
+/** Descanso novo: o aviso do anterior sai da bandeja. */
 const limparAvisos = () => { void avisosNoSistema().then((ns) => ns.forEach((n) => n.close())); };
 /** Fim do descanso no aparelho, por um canal só (na web nada vibra: D-02 §13 dica 10, #417): apita com o app na frente; escondido e com
- *  permissão, notifica pelo service worker (mesma tag do push, não duplica); se o push já avisou, a volta não apita. */
+ *  permissão, notifica pelo service worker (mesma tag do push, não duplica); se o push já avisou, a volta não apita. Nada saiu (som
+ *  suspenso, sem notificação): o aviso segue pendente e o relógio tenta de novo. */
 export async function fireRest() {
   const s = S.session, r = s?.rest; if (!r) return;
-  const oculta = document.hidden, chave = C.chaveDoAviso(s.id, r.until), until = r.until;
-  if (!oculta) cancelRestPush(); // já avisamos aqui; o servidor não precisa mandar o push
-  if (!(await reivindicar(chave))) return;
-  const ja = await avisosNoSistema();
-  const canal = C.avisoDoDescanso({ oculta, podeNotificar: typeof Notification !== "undefined" && Notification.permission === "granted", jaNoSistema: ja.length > 0 });
-  if (canal === "nada") { if (!oculta) ja.forEach((n) => n.close()); return; }
-  if (canal === "sistema") {
+  const oculta = document.hidden, until = r.until, chave = C.chaveDoAviso(s.id, until);
+  const vale = () => S.session?.id === s.id && S.session.rest?.until === until && S.session.rest.pausa == null; // +15, pular ou pausar no meio
+  if (!(await reivindicar(chave))) { if (!oculta && vale()) cancelRestPush(); return; }
+  const ja = (await avisosNoSistema()).filter((n) => C.avisoEhDoDescanso(n.data?.em ?? (n as Notification & { timestamp?: number }).timestamp, until));
+  if (!vale()) return;
+  const podeNotificar = typeof Notification !== "undefined" && Notification.permission === "granted";
+  const canal = C.avisoDoDescanso({ oculta, podeNotificar, jaNoSistema: ja.length > 0 });
+  if (canal === "nada") { if (!oculta) { ja.forEach((n) => n.close()); cancelRestPush(); } return; }
+  const notificar = async () => {
     try {
       const reg = await navigator.serviceWorker?.getRegistration?.();
-      if (reg) {
-        await reg.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest" });
-        if (S.session?.rest?.until === until) cancelRestPush(); // senão o push repetiria o alerta (renotify no sw.js)
-        return;
-      }
-    } catch { /* sem notificação: cai no apito */ }
-  }
-  beep();
+      if (!reg || !vale()) return false;
+      await reg.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest", data: { em: Date.now() } });
+      return true;
+    } catch { return false; }
+  };
+  let notificou = canal === "sistema" && (await notificar());
+  const apitou = !notificou && (await beep(vale));
+  if (!notificou && !apitou && !oculta && podeNotificar) notificou = await notificar();
+  if (!vale()) return;
+  // o push do servidor só é dispensado depois que o aviso saiu (escondido e só com apito, ele continua de reserva)
+  if (notificou || (apitou && !oculta)) cancelRestPush();
+  else if (!apitou) { await devolver(chave); if (vale()) { S.session.rest.fired = false; saveLocal(); } }
 }
 
 /** Rótulos em pt-BR (com acento) dos resultados do exercício e dos motivos de "não fiz". */

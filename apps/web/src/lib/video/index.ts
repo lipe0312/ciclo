@@ -59,11 +59,16 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
     enc.configure(config);
     await Promise.race([quando(v, "loadeddata"), new Promise((_, rej) => setTimeout(() => rej(new Error("tempo")), 8000))]);
     const total = v.duration || 1;
-    // limite de tempo: o vídeo roda a 2× (≤ 30 s → ~15 s) + folga. #743 só conta com o app na frente: bloqueado, pausa e retoma da posição.
-    let limite: ReturnType<typeof setTimeout> | undefined;
+    // limite de tempo: o vídeo roda a 2× (≤ 30 s → ~15 s) + folga. #743 só toca e conta com o app na frente: bloqueado, pausa e
+    // retoma da posição. O play() que a nossa pausa interrompe (AbortError) não é falha.
+    let limite: ReturnType<typeof setTimeout> | undefined, pausas = 0, aoMudar = () => {};
     const contar = () => { clearTimeout(limite); limite = setTimeout(() => { falha = new Error("demorou demais"); v.pause(); v.dispatchEvent(new Event("ended")); }, (total / 2 + 25) * 1000); };
-    const aoMudar = () => { if (document.hidden) { clearTimeout(limite); v.pause(); } else if (!v.ended) { contar(); void v.play()?.catch(() => {}); } };
-    contar(); document.addEventListener("visibilitychange", aoMudar);
+    const pausar = () => { pausas++; v.pause(); };
+    const tocar = async () => {
+      if (document.hidden) return;
+      const antes = pausas;
+      try { await v.play(); } catch (e) { if (!((e as Error)?.name === "AbortError" && pausas !== antes)) throw e; }
+    };
     try {
       await new Promise<void>((resolve, reject) => {
         let n = 0, ultimo = -1;
@@ -81,7 +86,7 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
               onProgress(Math.min(99, Math.round((meta.mediaTime / total) * 100)));
             }
             const espera = fila();
-            if (espera) { v.pause(); await espera; if (!document.hidden) await v.play().catch((e) => { if (e?.name !== "AbortError") throw e; }); }
+            if (espera) { pausar(); await espera; await tocar(); }
           } catch (e) { return reject(e); }
           if (!v.ended) (v as any).requestVideoFrameCallback(quadro);
         };
@@ -89,7 +94,10 @@ export async function comprimirVideo(file: Blob, plan: EncPlan, onProgress: (pct
         v.addEventListener("error", () => reject(new Error("erro ao decodificar")), { once: true });
         (v as any).requestVideoFrameCallback(quadro);
         v.playbackRate = 2;
-        v.play().catch(reject);
+        aoMudar = () => { if (document.hidden) { clearTimeout(limite); pausar(); } else if (!v.ended) { contar(); tocar().catch(reject); } };
+        document.addEventListener("visibilitychange", aoMudar);
+        if (!document.hidden) contar();
+        tocar().catch(reject);
       });
     } finally { clearTimeout(limite); document.removeEventListener("visibilitychange", aoMudar); }
     if (falha) throw falha;

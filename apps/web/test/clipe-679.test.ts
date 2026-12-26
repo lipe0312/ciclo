@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
+import { assentar as emVoltas } from "./ate.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const { loc } = instalarNavegador("#treino");
@@ -64,7 +65,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Cópia nova do app: a lista guardada começa vazia. */
 const app = async () => import(`${pathToFileURL(saida).href}?c=${++n}`) as Promise<any>;
-const assentar = async (ms = 90) => { await new Promise((ok) => setTimeout(ok, ms)); };
+const assentar = (ms = 90) => emVoltas(ms);
 const raiz = () => g.document.createElement("div") as No;
 const tags = (r: No, t: string) => r.todos().filter((e) => e.localName === t);
 const ver = async (v: boolean) => { for (const f of [...telas]) f([{ isIntersecting: v }]); await assentar(); };
@@ -262,10 +263,19 @@ test("#743 app fora da tela pausa o clipe; na volta toca de novo; play recusado 
   const ocultar = async (v: boolean) => { doc.hidden = v; for (const f of [...ouvintes]) f(); await assentar(); };
   await M.carregarClipes();
   await montar(M, r, { id: ID }); await ver(true);
-  const p0 = pausados, t0 = tocados;
+  const [video] = tags(r, "video") as any[];
+  video.currentTime = 4.2;
+  let p0 = pausados, t0 = tocados;
   await ocultar(true);
   assert.ok(pausados > p0, "pausou ao sair");
   assert.equal(tocados, t0, "nada toca escondido");
+  await ocultar(false);
+  assert.equal(tocados, t0 + 1, "a volta retoma sozinha");
+  assert.equal(tags(r, "video")[0], video, "o mesmo vídeo, sem recarregar");
+  assert.equal(video.currentTime, 4.2, "na mesma posição");
+  assert.equal(tags(r, "button").length, 0);
+  await ocultar(true);
+  t0 = tocados;
   const play = (No.prototype as any).play;
   (No.prototype as any).play = () => Promise.reject(Object.assign(new Error("não"), { name: "NotAllowedError" }));
   await ocultar(false);
