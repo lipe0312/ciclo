@@ -8,6 +8,8 @@ import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
+import { jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
@@ -310,7 +312,7 @@ on("GET", "/api/diario", async (req, env, _p, u) => {
   return json(await getDiary(env, u.id, date(q.get("from"), "from"), date(q.get("to"), "to")));
 });
 on("PUT", "/api/checkout/:date", async (req, env, p, u) => json(await putCheckout(env, u.id, date(p.date), await readJson(req, 8 * 1024))));
-on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024))));
+on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024), u.envio)));
 // #42: o dia do diário vem do relógio do servidor (vira às 07:00); o corpo ({ today }) é aceito e ignorado
 on("POST", "/api/diario/abrir", async (_req, env, _p, u) => json(await openDiary(env, u.id)));
 on("PUT", "/api/diario/lembrete", async (req, env, _p, u) => json(await setReminder(env, u.id, await readJson(req, 1024))));
@@ -359,6 +361,7 @@ on("POST", "/api/plan-edits", async (req, env, _p, u) => {
   await env.DB.batch([
     env.DB.prepare("UPDATE day_plan SET plan = ?2, source = 'manual' WHERE user_id = ?3 AND date = ?1").bind(d, JSON.stringify(r.plan), u.id),
     env.DB.prepare("INSERT INTO plan_edit (user_id, id, date, edit, issues, created_at) VALUES (?6, ?1, ?2, ?3, ?4, ?5)").bind(id(), d, JSON.stringify(b.edit), JSON.stringify(r.issues), Date.now(), u.id),
+    ...marcarEnvio(env, u.id, u.envio),
   ]);
   return json({ ok: true, plan: r.plan, issues: r.issues });
 });
@@ -622,8 +625,8 @@ on("POST", "/api/cardio", async (req, env, _p, u) => {
   const bad = checkCardio({ type, minutes, intensity, distanceKm: km });
   if (bad) throw new HttpError(400, bad);
   const cid = id();
-  await env.DB.prepare("INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
-    .bind(u.id, cid, date(b.date), type, minutes, intensity, km, Date.now()).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+    .bind(u.id, cid, date(b.date), type, minutes, intensity, km, Date.now()), ...marcarEnvio(env, u.id, u.envio, cid)]);
   return json({ id: cid, name: CARDIO_BY_ID[type].nm }, 201);
 });
 on("GET", "/api/cardio", async (req, env, _p, u) => {
@@ -642,7 +645,7 @@ on("DELETE", "/api/cardio/:id", async (_req, env, p, u) => {
 
 on("POST", "/api/pains", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
-  return json(await upsertPain(env, u.id, b), 201);
+  return json(await upsertPain(env, u.id, b, u.envio), 201);
 });
 on("POST", "/api/pains/:id/resolve", async (_req, env, p, u) => {
   const r = await env.DB.prepare("UPDATE pain SET resolved_at = ?2 WHERE id = ?1 AND user_id = ?3").bind(p.id, Date.now(), u.id).run();
@@ -657,8 +660,8 @@ on("POST", "/api/inbox", async (req, env, _p, u) => {
   const preset = PROMPTS.find((x) => x.id === b.promptId);
   const tier = (b.tier ? oneOf(b.tier, "tier", TIERS) : preset?.tier ?? auto.tier) as Tier;
   const iid = id();
-  await env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?6, ?1, ?2, ?3, ?4, ?5)")
-    .bind(iid, Date.now(), text, preset?.action ?? auto.action, tier, u.id).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?6, ?1, ?2, ?3, ?4, ?5)")
+    .bind(iid, Date.now(), text, preset?.action ?? auto.action, tier, u.id), ...marcarEnvio(env, u.id, u.envio, iid)]);
   // #66 Cerebro: a regra responde na hora quando dá (ex.: "qual meu treino de hoje"); a API paga, se ligada, só gera/ajusta
   // treino; senão o pedido fica na fila para o Claude (rotina na nuvem ou conector). Sem `date`, vale o dia de São Paulo.
   const hoje = isDate(b.date) ? b.date : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
@@ -699,7 +702,7 @@ registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do p
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.
 /** F-11 (#252): interruptor da mídia de aparelho. Começa na constante do core; o objeto existe só para os testes religarem. */
 export const midiaAparelho = { ativa: MIDIA_APARELHO_ATIVA };
-export async function uploadMedia(req: Request, env: Env, uid: string): Promise<Response> {
+export async function uploadMedia(req: Request, env: Env, uid: string, envio?: Envio): Promise<Response> {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const url = new URL(req.url);
   const mime = (req.headers.get("Content-Type") ?? "").split(";")[0];
@@ -736,6 +739,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
       inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
       ...somarBytesR2(env, uid, mid, now),
       somarEscritaDoUpload(env, uid, mid, now),
+      ...marcarEnvio(env, uid, envio, mid, "media"),
     ]);
     if (!inserida.results.length) {
       const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
@@ -778,7 +782,7 @@ export async function reconciliarOrfaos(env: Env): Promise<number> {
   }
   return apagados;
 }
-on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id));
+on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id, u.envio));
 on("GET", "/api/media", async (req, env, _p, u) => {
   const url = new URL(req.url);
   const ex = str(url.searchParams.get("exerciseId"), "exerciseId", 80, false);
@@ -804,6 +808,21 @@ const isWrite = (method: string) => method !== "GET" && method !== "HEAD";
 const contaDaTela = (req: Request, u: AuthUser, path: string) =>
   u.contaEsperada ?? (path === "/api/account/export" ? new URL(req.url).searchParams.get("conta") : null);
 
+/** #740 Com a chave do envio: o que já gravou responde de novo sem gravar. No erro, confere outra vez: um pedido igual pode ter gravado no
+ *  meio (o lote deste foi desfeito pela chave repetida) ou este mesmo gravou e falhou depois. */
+async function umaVez(req: Request, env: Env, u: AuthUser, rota: string, rodar: (u: AuthUser) => Promise<Response>): Promise<Response> {
+  const envio = await lerEnvio(req, rota);
+  if (!envio) return rodar(u);
+  const antes = await jaEnviado(env, u.id, envio, rota);
+  if (antes) return antes;
+  try { return await rodar({ ...u, envio }); }
+  catch (e) {
+    const gravado = await jaEnviado(env, u.id, envio, rota).catch(() => null);
+    if (gravado) return gravado;
+    throw e;
+  }
+}
+
 export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   for (const r of routes) {
@@ -828,7 +847,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
-      const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u, ctx);
+      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => r.h(req, env, (m.groups ?? {}) as Record<string, string>, quem, ctx));
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
