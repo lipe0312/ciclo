@@ -35,7 +35,7 @@ const kgReps = (kg: number, reps: number) => `${fmt(kg, kg % 1 ? 1 : 0)} kg × $
  *  Na volta ("vai") enche de novo no destaque e diz "Vai!" com a série que vem (#640). */
 function AnelDescanso({ prox, vai, plan }: { prox: string; vai: boolean; plan: number }) {
   const [, set] = useState(0);
-  useEffect(() => { const t = setInterval(() => set((x) => x + 1), 250); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) set((x) => x + 1); }, 250); return () => clearInterval(t); }, []);
   if (!S.session.rest) return null;
   if (S.session.rest.total == null) S.session.rest = C.fixarTotal(S.session.rest, Date.now(), plan);
   const r = S.session.rest;

@@ -98,6 +98,13 @@ export function resumoFundo(s: SessaoFundo, now: number): ResumoFundo {
 }
 /** #636 O descanso zerou. O aviso fica até a pessoa registrar a próxima série (começa outro descanso) ou tocar: não vence sozinho. */
 export const descansoAcabou = (r: Rest | null | undefined, now: number) => !!r && r.pausa == null && restLeftMs(r, now) <= 0;
+/** #743 Como avisar o fim do descanso, por um canal só: o aviso que já está no sistema (o push do servidor chegou com o app fora da tela)
+ *  vale pelo resto; fora da tela e com permissão, notificação; senão, o apito. */
+export type AvisoDoDescanso = "som" | "sistema" | "nada";
+export const avisoDoDescanso = (a: { oculta: boolean; podeNotificar: boolean; jaNoSistema: boolean }): AvisoDoDescanso =>
+  a.jaNoSistema ? "nada" : a.oculta && a.podeNotificar ? "sistema" : "som";
+/** #743 Um descanso = uma hora de término: é o que impede duas abas (ou a volta ao app) de avisar o mesmo fim duas vezes. */
+export const chaveDoAviso = (sessaoId: string, until: number) => `${sessaoId}:${until}`;
 /** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
   if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }

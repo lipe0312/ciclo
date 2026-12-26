@@ -9,26 +9,71 @@ import { toast } from "../../lib/ui/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
 import { clone, uid } from "../../lib/util.ts";
 
-let wakeLock: any = null;
-export async function keepAwake() {
-  try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await (navigator as any).wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); } } catch { /* sem permissão */ }
+// #743 Tela acesa: um pedido por vez, só com treino ativo e o app na frente. A recusa (economia de energia) não deixa nada preso:
+// o próximo retorno ou a próxima série pede de novo.
+let wakeLock: any = null, pedindo: Promise<void> | null = null, telaPedidaPara = "";
+const querTela = () => !!(S.session && !S.session.finishedAt) && !document.hidden;
+export function keepAwake(): Promise<void> {
+  if (pedindo) return pedindo;
+  if (wakeLock || !querTela() || !("wakeLock" in navigator)) return Promise.resolve();
+  pedindo = (async () => {
+    try {
+      const l = await (navigator as any).wakeLock.request("screen");
+      if (!querTela()) return await l.release(); // o treino acabou (ou o app saiu) enquanto o pedido estava no ar
+      wakeLock = l;
+      l.addEventListener("release", () => { if (wakeLock === l) wakeLock = null; });
+    } catch { /* recusado */ }
+  })().finally(() => { pedindo = null; });
+  return pedindo;
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.session && !S.session.finishedAt) keepAwake(); });
+function soltarTela() {
+  const l = wakeLock; wakeLock = null;
+  try { void l?.release()?.catch?.(() => {}); } catch { /* já solto */ }
+}
 
 let audioCtx: AudioContext | null = null;
-export function unlockAudio() { if (!navigator.userActivation?.hasBeenActive) return; /* sem nenhum toque na página o navegador recusa o som e avisa no console */ try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx!.resume?.(); } catch { /* ok */ } }
+export function unlockAudio() { if (!navigator.userActivation?.hasBeenActive) return; /* sem nenhum toque na página o navegador recusa o som e avisa no console */ try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); void audioCtx!.resume?.()?.catch?.(() => {}); } catch { /* ok */ } }
 function beep() {
   try {
-    unlockAudio(); const a = audioCtx!, t0 = a.currentTime;
-    [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); });
+    unlockAudio(); const a = audioCtx; if (!a) return;
+    const tocar = () => { const t0 = a.currentTime; [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); }); };
+    // #743 som suspenso (ligação, alarme): agendar agora faria o apito sair muito depois, do nada. Só toca se voltar em 1 s.
+    if (a.state && a.state !== "running") { const t = Date.now(); void a.resume?.()?.then(() => { if (Date.now() - t < 1000) tocar(); })?.catch(() => {}); } else tocar();
   } catch { /* ok */ }
 }
-/** Fim do descanso no aparelho: apita (na web nada vibra: D-02 §13 dica 10, #417); com a tela escondida e sem push, notifica pelo
- *  service worker (mesma tag do push, não duplica). */
-export function fireRest() {
+const AVISADO = "ciclo.descanso.avisado";
+/** #743 Só uma aba (e uma vez, mesmo recarregando) avisa cada fim de descanso. */
+async function reivindicar(chave: string): Promise<boolean> {
+  const marca = () => { try { if (localStorage.getItem(AVISADO) === chave) return false; localStorage.setItem(AVISADO, chave); } catch { /* sem armazenamento: avisa */ } return true; };
+  try { return navigator.locks ? await navigator.locks.request("ciclo-descanso", marca) : marca(); } catch { return marca(); }
+}
+/** Os avisos de descanso que estão na bandeja do sistema (do push do servidor ou do próprio app: mesma tag). */
+async function avisosNoSistema(): Promise<Notification[]> {
+  try { return (await (await navigator.serviceWorker?.getRegistration?.())?.getNotifications?.({ tag: "rest" })) ?? []; } catch { return []; }
+}
+/** Descanso novo: o aviso do anterior sai da bandeja, senão calaria o deste. */
+const limparAvisos = () => { void avisosNoSistema().then((ns) => ns.forEach((n) => n.close())); };
+/** Fim do descanso no aparelho, por um canal só (na web nada vibra: D-02 §13 dica 10, #417): apita com o app na frente; escondido e com
+ *  permissão, notifica pelo service worker (mesma tag do push, não duplica); se o push já avisou, a volta não apita. */
+export async function fireRest() {
+  const s = S.session, r = s?.rest; if (!r) return;
+  const oculta = document.hidden, chave = C.chaveDoAviso(s.id, r.until), until = r.until;
+  if (!oculta) cancelRestPush(); // já avisamos aqui; o servidor não precisa mandar o push
+  if (!(await reivindicar(chave))) return;
+  const ja = await avisosNoSistema();
+  const canal = C.avisoDoDescanso({ oculta, podeNotificar: typeof Notification !== "undefined" && Notification.permission === "granted", jaNoSistema: ja.length > 0 });
+  if (canal === "nada") { if (!oculta) ja.forEach((n) => n.close()); return; }
+  if (canal === "sistema") {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      if (reg) {
+        await reg.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest" });
+        if (S.session?.rest?.until === until) cancelRestPush(); // senão o push repetiria o alerta (renotify no sw.js)
+        return;
+      }
+    } catch { /* sem notificação: cai no apito */ }
+  }
   beep();
-  if (!document.hidden) cancelRestPush(); // já avisamos aqui; o servidor não precisa mandar o push
-  try { if (document.hidden && Notification.permission === "granted") navigator.serviceWorker?.ready.then((r) => r.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest" })); } catch { /* ok */ }
 }
 
 /** Rótulos em pt-BR (com acento) dos resultados do exercício e dos motivos de "não fiz". */
@@ -210,7 +255,7 @@ export function toggleSet(i: number, k: number) {
   if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
   l.done = true;
   startRest(restFor(s.plan, i), it.exerciseId, k);
-  unlockAudio();
+  unlockAudio(); void keepAwake(); // o sistema pode ter soltado a tela (economia de energia)
   void syncSet(it, k, l);
   commit(); // #420 o cartão fica aberto: o botão principal vira "Próximo exercício" (nada anda sozinho)
 }
@@ -251,10 +296,11 @@ let filaPush: Promise<unknown> = Promise.resolve();
 const naFila = (f: () => Promise<unknown>) => { filaPush = filaPush.then(f, f).catch(() => {}); };
 function scheduleRestPush(sec: number) { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("PUT", `/api/sessions/${id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) })); } }
 export function cancelRestPush() { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("DELETE", `/api/sessions/${id}/rest`)); } }
-export function startRest(sec: number, ex?: string, serie?: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000, ex, serie }; scheduleRestPush(sec); }
+export function startRest(sec: number, ex?: string, serie?: number) { limparAvisos(); S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000, ex, serie }; scheduleRestPush(sec); }
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
+  if (r) limparAvisos();
   // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (o anel sai, "Descanso acabou", foco no "Feito")
   s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
   if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
@@ -262,7 +308,7 @@ export function adjustRest(deltaMs: number) {
 /** #421 Tocar no anel: pausa (o servidor não avisa) e continua de onde parou. */
 export function pausarRest() {
   const r = S.session?.rest; if (!r) return;
-  if (r.pausa != null) { S.session.rest = C.resumeRest(r, Date.now()); scheduleRestPush(Math.ceil(r.pausa / 1000)); }
+  if (r.pausa != null) { limparAvisos(); S.session.rest = C.resumeRest(r, Date.now()); scheduleRestPush(Math.ceil(r.pausa / 1000)); }
   else { S.session.rest = C.pauseRest(r, Date.now()); if (S.session.rest.pausa != null) cancelRestPush(); }
   commit();
 }
@@ -284,8 +330,7 @@ export async function cancelarTreino() {
   const s = S.session; if (!s || s.finishedAt) return;
   const r = C.cancelarSessaoLocal(s, S.week);
   S.session = r.sessao; S.week = r.week; S.ui.avisoSessao = null;
-  try { await wakeLock?.release(); } catch { /* ok */ }
-  wakeLock = null;
+  soltarTela();
   replace("#treino"); commit(); toast("Treino cancelado · o dia voltou a pendente");
   if (SERVER) {
     await send("DELETE", `/api/sessions/${encodeURIComponent(s.id)}`).catch(() => {});
@@ -303,9 +348,13 @@ export const rotaFora = () => fora;
 // relógio global: dispara o fim do descanso e o fechamento automático mesmo fora da tela de Treino
 const tickers = new Set<() => void>();
 export const onTick = (f: () => void) => { tickers.add(f); return () => { tickers.delete(f); }; };
-setInterval(() => {
-  const s = S.session; if (!s || s.finishedAt) return;
+function bater() {
+  const s = S.session; if (!s || s.finishedAt) { if (wakeLock) soltarTela(); return; } // terminado por qualquer caminho: a tela volta a apagar
   if (C.resolveSession(s, Date.now()).status === "fechado_auto") { autoClose(); return; }
-  if (s.rest && s.rest.pausa == null && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; fireRest(); commit(); }
-  tickers.forEach((f) => f());
-}, 1000);
+  if (s.id !== telaPedidaPara) { telaPedidaPara = s.id; void keepAwake(); } // começou, retomou ou o app recarregou com o treino aberto
+  if (s.rest && s.rest.pausa == null && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; void fireRest(); commit(); }
+  if (!document.hidden) tickers.forEach((f) => f()); // #743 app fora da tela não redesenha
+}
+setInterval(bater, 1000);
+// #743 voltou (desbloqueou, trocou de app): o tempo real aparece já, sem esperar o relógio que o sistema segurou
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; bater(); void keepAwake(); });
