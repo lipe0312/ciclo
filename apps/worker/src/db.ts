@@ -806,7 +806,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number], DecisaoExport>
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
   // o endereço e as chaves do aviso deixam qualquer um mandar notificação para o aparelho: ficam
   push_subscription: { sql: "SELECT created_at FROM push_subscription WHERE user_id = ?1 ORDER BY created_at", fora: { endpoint: "endereço do aviso no aparelho: quem o tem pode mandar notificação", p256dh: "chave do aviso no aparelho", auth: "chave do aviso no aparelho" } },
-  envio_unico: { sql: "SELECT ref, criado_em FROM envio_unico WHERE user_id = ?1 ORDER BY criado_em", fora: { chave: "número aleatório do envio, sem informação sua", impressao: "código de conferência do envio (hash), sem o conteúdo" } }, // #740
+  envio_unico: { sql: "SELECT ref, criado_em FROM envio_unico WHERE user_id = ?1 ORDER BY criado_em", fora: { chave: "código calculado (hash) da chave do envio: só reconhece o reenvio", impressao: "código calculado (hash) do registro ou do arquivo, sem o conteúdo: só confere o reenvio" } }, // #740
   conta_versao: { sql: "SELECT versao FROM conta_versao WHERE user_id = ?1" },
   busca: { sql: "SELECT texto, fonte, ref, date FROM busca WHERE user_id = ?1 ORDER BY date, fonte, ref" }, // cópia para a busca da IA
   auth_challenge: { segredo: "desafio de passkey em andamento: vale minutos e serve para autenticar", colunas: ["id", "challenge", "kind", "user_id", "data", "expires_at"] },

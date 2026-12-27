@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { ENVIO_VALIDADE_MS, ROTAS_COM_CHAVE } from "@ciclo/core/envio-unico";
 import { routeSignatures } from "../src/api.ts";
 import { purgeEnvios } from "../src/envio-unico.ts";
+import { EQUIPMENT } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 
 const DIA = "2026-01-05", K = "chave-ficticia-000001", K2 = "chave-ficticia-000002";
@@ -96,12 +97,33 @@ test("foto: reenvio não duplica linha nem arquivo; apagada, a mesma foto pode s
   const c = await sobe(); assert.equal(c.status, 201); assert.notEqual(c.data.id, a.data.id);
 });
 
+test("foto: a mesma chave com outra foto do mesmo tipo e tamanho não devolve o id da primeira", async () => {
+  const env = makeEnv(), tres = (fim: number) => new Uint8Array([...png, fim]);
+  const sobe = (raw: Uint8Array) => call(env, "POST", "/api/media?exerciseId=Pushups", { user: "ana", raw, ct: "image/png", headers: { "X-Ciclo-Envio": K } });
+  const a = await sobe(tres(1)), b = await sobe(tres(2));
+  assert.equal(a.status, 201); assert.equal(b.status, 422); assert.equal(b.data.code, "chave_reusada"); assert.ok(!b.text.includes(a.data.id));
+  assert.equal(n(env, "media"), 1); assert.equal(env.MEDIA.m.size, 1);
+  assert.equal((await sobe(tres(1))).data.id, a.data.id, "a mesma foto segue reconhecida");
+});
+
+test("fotos diferentes ao mesmo tempo com a mesma chave: uma entra, a outra é recusada", async () => {
+  const env = makeEnv(); await call(env, "GET", "/api/account", { user: "ana" });
+  const rs = await comErroMudo(() => Promise.all([1, 2].map((x) => call(env, "POST", "/api/media?exerciseId=Pushups", { user: "ana", raw: new Uint8Array([...png, x]), ct: "image/png", headers: { "X-Ciclo-Envio": K } }))));
+  assert.deepEqual(rs.map((r) => r.status).sort(), [201, 422]); assert.equal(n(env, "media"), 1); assert.equal(env.MEDIA.m.size, 1);
+});
+
 test("edição do treino: reenviar não aplica duas vezes", async () => {
-  const env = makeEnv();
-  await call(env, "GET", "/api/account", { user: "ana" });
-  const uid = env.DB.raw.prepare("SELECT id FROM user WHERE email LIKE '%ana%'").get().id;
-  env.DB.raw.prepare("INSERT INTO envio_unico (user_id, chave, impressao, ref, criado_em) VALUES (?, ?, ?, NULL, 1)").run(uid, K, "0".repeat(64));
-  assert.equal((await manda(env, "/api/plan-edits", { date: DIA, edit: {} })).data.code, "chave_reusada", "a rota confere a chave antes de ler o plano");
+  const env = makeEnv(), D = "2026-11-05", c = async (m: string, p: string, b: unknown) => { const r = await manda(env, p, b, null, "ana", m); assert.ok(r.status < 300, r.text); return r.data; };
+  await c("PUT", "/api/profile", { data: { level: 1, priorities: ["ombro"], minutes: 60, daysTarget: 4, prefs: {}, pinned: {}, avoid: [] } });
+  await c("PUT", "/api/gyms/acad1", { name: "Academia fictícia", equipment: EQUIPMENT.map((e) => e.id) });
+  const { plan } = await c("POST", "/api/plan-day", { date: D, daysLeft: 3 });
+  await c("PUT", `/api/day-plan/${D}`, { plan, gymId: "acad1" });
+  const salvo = () => env.DB.raw.prepare("SELECT plan FROM day_plan WHERE date = ?").get(D).plan, edita = () => manda(env, "/api/plan-edits", { date: D, edit: { index: 0, sets: 2 } });
+  const a = await edita(); assert.equal(a.status, 200, a.text); assert.equal(n(env, "plan_edit"), 1); assert.equal(JSON.parse(salvo()).items[0].sets, 2);
+  // outro aparelho mexeu depois: o reenvio não pode desfazer
+  env.DB.raw.prepare("UPDATE day_plan SET plan = json_set(plan, '$.items[0].sets', 4) WHERE date = ?").run(D);
+  const depois = salvo(), b = await edita();
+  assert.equal(b.status, 200, b.text); assert.equal(b.data.repetido, true); assert.equal(n(env, "plan_edit"), 1); assert.equal(salvo(), depois);
 });
 
 test("rotas já idempotentes: série, sessão, check-in, recap e fim repetidos dão um registro", async () => {
@@ -119,12 +141,17 @@ test("rotas já idempotentes: série, sessão, check-in, recap e fim repetidos d
 test("a tabela não guarda o corpo; o export traz só o que é da pessoa; a limpeza apaga a chave vencida e só ela", async () => {
   const env = makeEnv();
   await manda(env, "/api/food", { date: DIA, text: "arroz secreto" }); await manda(env, "/api/food", { date: DIA, text: "outro" }, K2);
-  assert.doesNotMatch(JSON.stringify(env.DB.raw.prepare("SELECT * FROM envio_unico").all()), /arroz|secreto/);
+  const chaves = () => env.DB.raw.prepare("SELECT chave FROM envio_unico").all().map((r: any) => r.chave) as string[];
+  assert.doesNotMatch(JSON.stringify(env.DB.raw.prepare("SELECT * FROM envio_unico").all()), /arroz|secreto|chave-ficticia/, "nem o corpo nem a chave como veio");
+  for (const x of chaves()) assert.match(x, /^[0-9a-f]{64}$/);
+  await manda(env, "/api/food", { date: DIA, text: "arroz secreto" }, K, "bia"); assert.equal(new Set(chaves()).size, 3, "a mesma chave em outra conta não se liga a esta");
+  env.DB.raw.exec("DELETE FROM envio_unico WHERE user_id = (SELECT id FROM user WHERE email LIKE '%bia%')");
   const ex = (await call(env, "GET", "/api/account/export", { user: "ana" })).data;
   assert.equal(ex.envio_unico.length, 2); assert.equal("impressao" in ex.envio_unico[0], false);
-  env.DB.raw.prepare("UPDATE envio_unico SET criado_em = ? WHERE chave = ?").run(Date.now() - ENVIO_VALIDADE_MS - 1, K);
+  const [velha, nova] = chaves();
+  env.DB.raw.prepare("UPDATE envio_unico SET criado_em = ? WHERE chave = ?").run(Date.now() - ENVIO_VALIDADE_MS - 1, velha);
   await purgeEnvios(env, Date.now());
-  assert.deepEqual(env.DB.raw.prepare("SELECT chave FROM envio_unico").all().map((r: any) => r.chave), [K2]);
+  assert.deepEqual(chaves(), [nova]);
 });
 
 // Inventário: toda escrita que o app manda pela fila (send/enfileirar) ou tem chave, ou está aqui com o motivo de já ser idempotente.

@@ -8,7 +8,7 @@ import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
-import { jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
+import { imprimirArquivo, jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
@@ -727,6 +727,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string, envio?: E
   if (!body.length || body.length > MAX_MEDIA) throw new HttpError(413, "arquivo grande demais");
   if (!tipoConfere(mime, body)) throw new HttpError(415, COTA_MSG.tipo, "tipo_falso");
   const limite = await exigirCotaConta(env, uid, body.length);
+  await imprimirArquivo(envio, body); // #740
   const mid = id(), key = `${mediaPrefix(uid)}media/${new Date().toISOString().slice(0, 7)}/${mid}`;
   const obj = await env.MEDIA.put(key, body, { httpMetadata: { contentType: mime } });
   if (!obj) throw new HttpError(500, "não deu para guardar o arquivo");
@@ -811,13 +812,13 @@ const contaDaTela = (req: Request, u: AuthUser, path: string) =>
 /** #740 Com a chave do envio: o que já gravou responde de novo sem gravar. No erro, confere outra vez: um pedido igual pode ter gravado no
  *  meio (o lote deste foi desfeito pela chave repetida) ou este mesmo gravou e falhou depois. */
 async function umaVez(req: Request, env: Env, u: AuthUser, rota: string, rodar: (u: AuthUser) => Promise<Response>): Promise<Response> {
-  const envio = await lerEnvio(req, rota);
+  const envio = await lerEnvio(req, u.id, rota);
   if (!envio) return rodar(u);
-  const antes = await jaEnviado(env, u.id, envio, rota);
+  const antes = await jaEnviado(req, env, u.id, envio);
   if (antes) return antes;
   try { return await rodar({ ...u, envio }); }
   catch (e) {
-    const gravado = await jaEnviado(env, u.id, envio, rota).catch(() => null);
+    const gravado = await jaEnviado(req, env, u.id, envio).catch((x) => { if (x instanceof HttpError) throw x; return null; }); // outra foto com a mesma chave entrou no meio: 422
     if (gravado) return gravado;
     throw e;
   }

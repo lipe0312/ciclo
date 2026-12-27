@@ -16,20 +16,24 @@ export const ROTAS_COM_CHAVE: readonly string[] = [
 
 export const chaveEnvioValida = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9-]{16,64}$/.test(v);
 
-/** SHA-256 da chave + rota + corpo: reconhece "mesma chave, outro conteúdo" sem guardar o conteúdo. */
-export async function impressaoDoEnvio(chave: string, rota: string, corpo: string): Promise<string> {
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${chave}\n${rota}\n${corpo}`));
+/** SHA-256 em hexadecimal de um texto ou dos bytes de um arquivo. */
+export async function resumoSha256(dado: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", typeof dado === "string" ? new TextEncoder().encode(dado) : dado);
   return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+/** SHA-256 da chave + rota + corpo: reconhece "mesma chave, outro conteúdo" sem guardar o conteúdo. */
+export const impressaoDoEnvio = (chave: string, rota: string, corpo: string) => resumoSha256(`${chave}\n${rota}\n${corpo}`);
 
 /** feito = sai da fila; tentar = falha passageira, com recuo; esperar = nada foi gravado e depende da conta (entrar, aceitar, liberar);
  *  recusado = o servidor não vai aceitar: a pessoa precisa saber. */
 export type DestinoEnvio = "feito" | "tentar" | "esperar" | "recusado";
 const ESPERA_CONTA = ["conta_mudou", "aceite", "reauth"];
-export function destinoDoEnvio(method: string, status: number, code?: string): DestinoEnvio {
+export function destinoDoEnvio(method: string, status: number, code?: string, path = ""): DestinoEnvio {
   if (status < 400) return "feito";
   if (status >= 500 || status === 408 || status === 425 || status === 429) return "tentar";
   if (status === 401 || status === 423 || ESPERA_CONTA.includes(code ?? "")) return "esperar";
+  // proposta do Chat já resolvida: o servidor guarda o estado dela e a conversa o mostra; reenviar não acrescenta nada
+  if (status === 409 && /^\/api\/chat\/propostas\/[^/]+\/aprovar$/.test(path)) return "feito";
   return method === "DELETE" && status === 404 ? "feito" : "recusado";
 }
 
