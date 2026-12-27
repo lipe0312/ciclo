@@ -66,3 +66,21 @@ test("sem valor nenhum, usa a mesma estimativa da tela; prato desconhecido fica 
   assert.equal(enviados[0].kcal, 146);
   assert.deepEqual(enviados[1], { name: "Mistério", text: "coxinha da padaria", meal: null });
 });
+
+test("zero digitado é zero, não vira estimativa", async () => {
+  const r = await montar({ text: "2 ovos", kcal: 146, prot: 12 });
+  botao(r, "Editar").click(); await espera(3);
+  await escrever(campo(r, "ed-prot-"), "0");
+  await salvarComo(r, "Ovos");
+  assert.deepEqual([enviados[0].kcal, enviados[0].protein], [146, 0]);
+  assert.equal(M.DIET.templates[0].prot, 0);
+});
+
+test("texto trocado sem digitar valor: sai a estimativa do texto novo, não o total antigo", async () => {
+  const r = await montar({ text: "coxinha da padaria", kcal: 250, prot: 8 });
+  botao(r, "Editar").click(); await espera(3);
+  const t = r.todos().find((e) => e.localName === "textarea")! as any;
+  await escrever(t, "2 ovos");
+  await salvarComo(r, "Ovos");
+  assert.deepEqual([enviados[0].text, enviados[0].kcal], ["2 ovos", 146]);
+});

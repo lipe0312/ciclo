@@ -191,10 +191,12 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     setAj((o) => { const n = { ...o }; if (g != null && g >= 1 && g <= 2000) n[c] = { g: Math.round(g) }; else delete n[c]; return n; });
   };
 
-  /** A refeição salva leva o que está na tela: o digitado; senão, o total do cartão. Com o texto mudado, o total antigo não vale. */
+  /** A refeição salva leva o que está na tela: o digitado; senão, o total do cartão (0 e 0 = não reconhecido, sem número). Com o texto
+   *  mudado, nem o total antigo nem o campo que já veio preenchido valem: só o que a pessoa digitou agora. */
   const salvarRefeicao = () => {
-    const text = d.text.trim(), base = text === p.texto.trim() ? tot : null;
-    p.onSalvarRefeicao?.(text, d.meal, { kcal: num(d.kcal) ?? base?.kcal, prot: num(d.prot) ?? base?.prot });
+    const text = d.text.trim(), igual = text === p.texto.trim(), ini = manualIni(), base = igual && (tot.kcal || tot.prot) ? tot : null;
+    const valor = (c: "kcal" | "prot") => (igual || d[c] !== ini[c] ? num(d[c]) : null) ?? base?.[c];
+    p.onSalvarRefeicao?.(text, d.meal, { kcal: valor("kcal"), prot: valor("prot") });
   };
   const salvar = async () => {
     const text = d.text.trim();

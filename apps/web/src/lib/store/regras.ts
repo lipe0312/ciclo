@@ -380,9 +380,9 @@ export function deleteFood(id: string) {
 }
 /** `v` = o que o cartão mostrava (com a correção da pessoa). O que faltar sai da mesma estimativa da tela; prato desconhecido fica sem número. */
 export function saveTemplate(name: string, text: string, meal: C.Meal | null, v: ValoresRefeicao = {}) {
-  const e = estimarTexto(text), t: Template = { id: uid(), name, meal, text, kcal: v.kcal || e.kcal || null, prot: v.prot || e.prot || null };
+  const e = estimarTexto(text), t: Template = { id: uid(), name, meal, text, kcal: v.kcal ?? (e.kcal || null), prot: v.prot ?? (e.prot || null) };
   DIET.templates.push(t);
-  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal, ...(t.kcal ? { kcal: t.kcal } : {}), ...(t.prot ? { protein: t.prot } : {}) }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
+  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal, ...(t.kcal != null ? { kcal: t.kcal } : {}), ...(t.prot != null ? { protein: t.prot } : {}) }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
 }
 export function deleteTemplate(id: string) {
   DIET.templates = DIET.templates.filter((t) => t.id !== id);
