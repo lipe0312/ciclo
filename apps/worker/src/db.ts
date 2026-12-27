@@ -6,6 +6,8 @@ import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
 import type { CampoCopiado, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
+import { marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
@@ -652,7 +654,7 @@ export async function buildDayInput(env: Env, uid: string, a: DayArgs): Promise<
 export const muscleIds = MUSCLE_IDS;
 
 /** Uma dor aberta por região: registrar de novo atualiza intensidade/contexto (ex.: "melhorou"). #443 Os exercícios apontados se somam. */
-export async function upsertPain(env: Env, uid: string, b: Record<string, unknown>): Promise<{ id: string }> {
+export async function upsertPain(env: Env, uid: string, b: Record<string, unknown>, envio?: Envio): Promise<{ id: string }> {
   const region = oneOf(b.region, "region", PAIN_REGIONS.map((r) => r.id));
   const lp = await limpador(env, uid); // #231 contexto da dor é texto livre (app e MCP)
   const cru = str(b.context, "context", 300, false);
@@ -662,13 +664,14 @@ export async function upsertPain(env: Env, uid: string, b: Record<string, unknow
   // #443 os ids saem do texto ANTES do filtro (o nome cortado não solta o exercício); do contexto já gravado, os de dor antiga sem a coluna
   const novos = JSON.stringify(exerciciosApontados({ context: open?.context }, { context: cru, exercicios: apontado }));
   if (open) {
-    await env.DB.prepare(`UPDATE pain SET intensity = ?3, kind = COALESCE(?4, kind), context = COALESCE(?5, context),
+    await env.DB.batch([env.DB.prepare(`UPDATE pain SET intensity = ?3, kind = COALESCE(?4, kind), context = COALESCE(?5, context),
       exercicios = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(COALESCE(pain.exercicios, '[]')) UNION SELECT value FROM json_each(?6)))
-      WHERE id = ?1 AND user_id = ?2`).bind(open.id, uid, intensity, kind, context, novos).run();
+      WHERE id = ?1 AND user_id = ?2`).bind(open.id, uid, intensity, kind, context, novos), ...marcarEnvio(env, uid, envio, open.id)]);
     return { id: open.id };
   }
   const pid = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO pain (user_id, id, region, intensity, kind, context, exercicios, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)").bind(uid, pid, region, intensity, kind, context, novos, Date.now()).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO pain (user_id, id, region, intensity, kind, context, exercicios, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)").bind(uid, pid, region, intensity, kind, context, novos, Date.now()),
+    ...marcarEnvio(env, uid, envio, pid)]); // #740
   return { id: pid };
 }
 
@@ -717,7 +720,7 @@ export async function takeGeocodeSlot(env: Env, now = Date.now()): Promise<numbe
 
 // ---- direitos da conta (LGPD) ----
 /** Tabelas de dado pessoal (todas têm user_id). Ordem de apagar: filhas antes das mães. */
-export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "espelho_uso", "espelho_token", "espelho_conta"] as const;
+export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "espelho_uso", "espelho_token", "espelho_conta", "envio_unico"] as const;
 
 type DecisaoExport = { sql: string; fora?: Record<string, string> } | { segredo: string; colunas: string[] };
 const INTERNO = "número interno da linha, sem informação sua";
@@ -803,6 +806,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number], DecisaoExport>
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
   // o endereço e as chaves do aviso deixam qualquer um mandar notificação para o aparelho: ficam
   push_subscription: { sql: "SELECT created_at FROM push_subscription WHERE user_id = ?1 ORDER BY created_at", fora: { endpoint: "endereço do aviso no aparelho: quem o tem pode mandar notificação", p256dh: "chave do aviso no aparelho", auth: "chave do aviso no aparelho" } },
+  envio_unico: { sql: "SELECT ref, criado_em FROM envio_unico WHERE user_id = ?1 ORDER BY criado_em", fora: { chave: "código calculado (hash) da chave do envio: só reconhece o reenvio", impressao: "código calculado (hash) do registro ou do arquivo, sem o conteúdo: só confere o reenvio" } }, // #740
   conta_versao: { sql: "SELECT versao FROM conta_versao WHERE user_id = ?1" },
   busca: { sql: "SELECT texto, fonte, ref, date FROM busca WHERE user_id = ?1 ORDER BY date, fonte, ref" }, // cópia para a busca da IA
   auth_challenge: { segredo: "desafio de passkey em andamento: vale minutos e serve para autenticar", colunas: ["id", "challenge", "kind", "user_id", "data", "expires_at"] },

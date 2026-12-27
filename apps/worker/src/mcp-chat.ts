@@ -6,6 +6,8 @@ import { MEMORIA, configOpenai, ftsQuery, pedidoDaAcao, statusClaude, validarMem
 import { avisoPii, campoPii } from "@ciclo/core/pii";
 import { contaPii, textoLivre } from "./diario.ts";
 import type { AuthUser, Env } from "./env.ts";
+import { marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, date, id, json, oneOf, readJson, str } from "./http.ts";
 import { registerChatIa } from "./cerebro-chat.ts";
@@ -21,15 +23,15 @@ const today = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 /** Grava um fato (validado no core). Teto de MEMORIA.max fatos válidos por conta. */
-async function salvarFato(env: Env, uid: string, b: Args, source: "claude" | "app") {
+async function salvarFato(env: Env, uid: string, b: Args, source: "claude" | "app", envio?: Envio) {
   const now = Date.now();
   const v = validarMemoria({ fato: b.fato, expiraEmDias: b.expiraEmDias }, now);
   if (!v.ok) throw new HttpError(400, v.erro);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM claude_memory WHERE user_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)").bind(uid, now).first<{ n: number }>();
   if ((n?.n ?? 0) >= MEMORIA.max) throw new HttpError(409, `memória cheia (${MEMORIA.max} fatos): peça ao dono para apagar algum no app`);
   const mid = id(), f = textoLivre(v.value.fact, MEMORIA.fatoMax, await contaPii(env, uid))!; // #166 #231 dado pessoal sai antes de gravar (cortado no limite)
-  await env.DB.prepare("INSERT INTO claude_memory (user_id, id, fact, source, created_at, updated_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)")
-    .bind(uid, mid, f.texto, source, now, v.value.expiresAt).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO claude_memory (user_id, id, fact, source, created_at, updated_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)")
+    .bind(uid, mid, f.texto, source, now, v.value.expiresAt), ...marcarEnvio(env, uid, envio, mid)]);
   return { id: mid, fato: f.texto, expiraEm: v.value.expiresAt, ...campoPii(f) };
 }
 async function listarMemoria(env: Env, uid: string, now = Date.now()) {
@@ -113,7 +115,7 @@ export function registerClaude(on: (method: string, path: string, h: Handler) =>
     // #81 rotinaEm: hora da última passada da rotina (o app mostra junto do status de cada pedido)
     return json({ status: statusClaude({ agora: Date.now(), vigiaEm: at("vigia"), rotinaEm: at("rotina"), connectorEm: tok?.at ?? at("manual"), pendentes }), pendentes, memoria: mem, limite: MEMORIA.max, openai: configOpenai(env).ligado, rotinaEm: at("rotina") });
   });
-  on("POST", "/api/claude/memoria", async (req, env, _p, u) => json(await salvarFato(env, u.id, await readJson(req, 4 * 1024), "app"), 201));
+  on("POST", "/api/claude/memoria", async (req, env, _p, u) => json(await salvarFato(env, u.id, await readJson(req, 4 * 1024), "app", u.envio), 201));
   on("PUT", "/api/claude/memoria/:id", async (req, env, p, u) => {
     const b = await readJson<Args>(req, 4 * 1024);
     const now = Date.now();

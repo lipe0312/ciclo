@@ -130,12 +130,12 @@ test("send(): erro HTTP chama o aviso com a frase pronta e o HttpError; sem rede
   const vistos: [string, number | undefined][] = [];
   M.setHttpErrorHandler((m: string, e?: { status: number }) => vistos.push([m, e?.status]));
   resposta = () => f500("AAAA22");
-  await pegar(() => M.send("POST", "/api/exames", { label: "x" }, "conta-1"));
+  await pegar(() => M.send("PUT", "/api/preferencias", { tema: "lume" }, "conta-1")); // #740 a aparência sobe o 5xx para a tela dela
   assert.deepEqual(vistos, [[`Algo deu errado do nosso lado. Tente de novo. (código AAAA22)`, 500]]);
   assert.doesNotMatch(vistos[0][0].replace("AAAA22", ""), CRU);
 });
 
-test("send(): sem rede a escrita entra na fila de verdade (sem aviso); 5xx não entra na fila; ao voltar a rede, a fila sai", async () => {
+test("send(): sem rede a escrita entra na fila de verdade (sem aviso); #740 5xx também espera na fila; ao voltar a rede, a fila sai", async () => {
   const avisos: string[] = [];
   M.setHttpErrorHandler((m: string) => avisos.push(m));
   M.queue.length = 0;
@@ -151,8 +151,12 @@ test("send(): sem rede a escrita entra na fila de verdade (sem aviso); 5xx não 
   assert.equal(M.queue.length, 0, "a fila saiu");
   assert.equal(idas.filter((p) => p === "/api/food").length, 2, "o item da fila e o novo");
   resposta = () => f500("BBBB33");
+  assert.equal(await M.send("POST", "/api/food", { text: "feijão" }, "conta-1"), null);
+  assert.equal(M.queue.length, 1, "servidor fora do ar: o registro não se perde"); assert.equal(avisos.length, 0);
+  M.queue.length = 0;
+  resposta = () => Response.json({ error: "x" }, { status: 400 });
   await pegar(() => M.send("POST", "/api/food", { text: "feijão" }, "conta-1"));
-  assert.equal(M.queue.length, 0, "erro HTTP não vai para a fila");
+  assert.equal(M.queue.length, 0, "recusa definitiva não vai para a fila");
   assert.equal(avisos.length, 1);
 });
 
