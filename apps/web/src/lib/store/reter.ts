@@ -1,9 +1,16 @@
-// #739 A marca de "sessão nova neste aparelho", sem depender do app: /autorizar (página própria do build) usa sem levar o JS dele junto.
-import { lsGet, lsSet } from "../util.ts";
+// #739 A marca de "de quem é este aparelho ainda não se sabe", sem depender do app: /autorizar (página própria do build) usa sem levar
+// o JS dele junto, e a fila (lib/api) lê daqui, sem ciclo de import.
+import { lsGet, lsSet, uid } from "../util.ts";
 
 export const DONO = "ciclo:v1:cache-conta", CONFERIR = "ciclo:v1:cache-conferir";
 /** O que é de uma conta só e não traz o dono na própria chave. */
 const DA_CONTA = /^ciclo:(v1:(srv:|treinar:|rascunhos$)|pp-rascunho$)/;
+
+/** Sem poder gravar a marca (armazenamento cheio), a página a segura só em memória. */
+export const memoria = { semMarca: false };
+/** Texto = sessão nova criada aqui (a conta que o servidor disser a seguir é a de quem entrou); 1 = só passou por entrar. */
+export const marcaAtual = () => lsGet<string | number | null>(CONFERIR, null);
+export const aConfirmar = () => memoria.semMarca || !!marcaAtual();
 
 /** Apaga o que é de uma conta (o que se diz de `menosDe` fica). */
 export function apagarDaConta(menosDe?: string) {
@@ -14,14 +21,14 @@ export function apagarDaConta(menosDe?: string) {
 }
 
 /** Retém sem apagar nada. Diz se a marca ficou gravada. `conta`: a última que o aparelho abriu (#360). */
-export function marcarConferir(conta = lsGet<string | null>("ciclo:v1:conta", null)) {
+export function marcarConferir(conta = lsGet<string | null>("ciclo:v1:conta", null), marca: string | number = uid()) {
   if (!lsGet(DONO, null) && conta) lsSet(DONO, conta); // fixa de quem é ANTES de o próximo pedido regravar o ciclo:v1:conta
-  lsSet(CONFERIR, 1);
+  lsSet(CONFERIR, marca);
   return !!lsGet(CONFERIR, null);
 }
 
-/** Sessão nova ou tela de entrar: até o servidor confirmar, o guardado pode ser de outra pessoa. */
-export function reterSessaoNova(conta?: string | null) {
-  if (marcarConferir(conta)) return;
+/** Sessão nova (ou, com `marca` 1, tela de entrar): até o servidor confirmar, o guardado pode ser de outra pessoa. */
+export function reterSessaoNova(conta?: string | null, marca?: 1) {
+  if (marcarConferir(conta, marca)) return;
   apagarDaConta(); lsSet(CONFERIR, 1); // armazenamento cheio: sem poder marcar, apaga
 }

@@ -49,6 +49,9 @@ async function abrirPagina() {
         export { closeSheet, isSheetOpen, Folha } from "./src/lib/folha/index.tsx";
         export { entrarComPasskey as entrarNoAutorizar } from "./src/screens/autorizar/passkey.ts";
         export { criarPasskey } from "./src/screens/entrar/webauthn.ts";
+        export { send, flush, queue, estadoDaFila, descartarRecusados } from "./src/lib/api/index.ts";
+        export { saveCheckin } from "./src/lib/diario/estado.ts";
+        export { agendar as adiar, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
     },
@@ -183,6 +186,7 @@ const base = (date: string) => ({ date, trained: null, cardio: null, waterMl: nu
 const hoje = () => M.today;
 const chaves = () => Object.keys(Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => [localStorage.key(i)!, 1]))).sort();
 /** O aparelho como a conta A o deixou: treino, sessão aberta, Home, Semana, rascunho e um item na fila offline. */
+let item = 0;
 function aparelhoDeA() {
   localStorage.clear();
   const ls = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v));
@@ -192,7 +196,7 @@ function aparelhoDeA() {
   ls(`ciclo:v1:srv:semana:${M.monday}`, { days: [], dono: "Semana de A" });
   ls("ciclo:v1:rascunhos", { conta: "conta-a", itens: { x: { em: Date.now(), v: "de A" } } });
   ls("ciclo:pp-rascunho", { conta: "conta-a", data: { weightKg: 70 } });
-  ls("ciclo:v1:queue", [{ method: "POST", path: "/api/food", body: {}, conta: "conta-a" }]);
+  ls("ciclo:v1:queue", [{ method: "POST", path: "/api/food", body: {}, conta: "conta-a", chave: `item-${++item}` }]);
 }
 const estado = (conta: string) => ({ account: { id: conta }, profile: {}, gyms: [], week: {}, contaVersao: 1 });
 let contaDoServidor = "conta-a", semSinal = false;
@@ -351,7 +355,7 @@ test("3. a aba de A já aberta não solta a marca que protege o login de B; o su
   assert.equal(g(CONFERIR), "1");
   localStorage.removeItem(CONFERIR);
   a.reterCache(); // o que as telas de entrar chamam no sucesso
-  assert.equal(g(CONFERIR), "1");
+  assert.ok(g(CONFERIR));
 });
 
 test("4. aba sem sinal e sem conta carregada não grava o treino de A no aparelho que já é de B", async () => {
@@ -566,6 +570,9 @@ test("G. a volta do Google remarca antes de ler o cache: sem rede, B não vê na
 
 test("G2. o sinal por link não apaga o que é do dono, nem com o armazenamento cheio; com rede, tudo volta", async () => {
   aparelhoDeA(); contaDoServidor = "conta-a"; semSinal = false; ligarServidor();
+  const f0 = globalThis.fetch, pedidos: string[] = [];
+  globalThis.fetch = async (u: any, i: any = {}) => { if (i.method === "POST" && String(u) === "/api/food") pedidos.push(i.headers?.["X-Ciclo-Conta"]); return f0(u, i); };
+  const outra = await abrirNa("#hoje"); // outra aba, com o item na fila dela
   const copia = () => JSON.stringify([g(`ciclo:v1:srv:${hoje()}`), g(RK), g("ciclo:v1:queue")]);
   const antes = copia(), set = localStorage.setItem.bind(localStorage);
   localStorage.setItem = (k: string, v: string) => { if (k === CONFERIR) throw new Error("cheio"); set(k, v); };
@@ -576,10 +583,14 @@ test("G2. o sinal por link não apaga o que é do dono, nem com o armazenamento 
   } finally { localStorage.setItem = set; }
   const a = await abrirNa("#hoje?entrou=1");
   assert.equal(a.loadLocal(), false);
+  await outra.flush(); // o prazo de envio da outra aba vence agora, com o cache retido (na CI o relógio fazia isso sozinho)
+  assert.deepEqual(pedidos, [], "retido, nada da fila sai");
   assert.equal(copia(), antes);
   const b = await abrirNa("#hoje"); b.loadLocal(); await b.loadServer();
   assert.equal(b.S.plan.name, "Treino de A (fictício)");
   assert.ok(g(RK)!.includes("de A"));
+  await b.flush(); // só agora, com a conta confirmada, o item sai: uma vez e como de A
+  assert.deepEqual(pedidos, ["conta-a"]);
 });
 
 test("L. entrar com passkey no /autorizar retém o cache: sem rede, B não vê o treino de A", async () => {
@@ -597,7 +608,7 @@ test("L2. conta criada com passkey já retém, antes mesmo de sair da tela dos c
   const p = await abrirNa("#convite/x");
   localStorage.removeItem(CONFERIR);
   await p.criarPasskey({ convite: "x" });
-  assert.equal(g(CONFERIR), "1");
+  assert.ok(g(CONFERIR));
   localStorage.removeItem(CONFERIR);
   await p.criarPasskey({}); // mais uma passkey da conta logada: não é sessão nova
   assert.equal(g(CONFERIR), null);
@@ -682,4 +693,145 @@ test("check-in recusado pelo servidor: não fica como feito, e o que foi marcado
   const d = montarCom(b, b.Checkin, {}); await new Promise((ok) => setTimeout(ok, 80));
   for (const t of ["7h", "ok", "1 · leve", "baixo", "normal"]) assert.ok(["true"].includes(marcado(d, t).getAttribute("aria-pressed") ?? marcado(d, t).getAttribute("aria-checked")), t);
   assert.equal(nota(d, "ckNote").value, "nota fictícia");
+});
+
+// ---------- a fila não toma por dona a última conta enquanto o aparelho está por confirmar ----------
+const QK = "ciclo:v1:queue";
+const fila = () => JSON.parse(g(QK) ?? "[]") as any[];
+const enviados: string[] = [];
+function ligarFila() {
+  ligarServidor(); enviados.length = 0; const antes = globalThis.fetch;
+  globalThis.fetch = async (path, init = {}) => {
+    if (!semSinal && init.method && init.method !== "GET") {
+      enviados.push(`${init.method} ${String(path)} ${(init.headers as any)?.["X-Ciclo-Conta"] ?? "-"}`);
+      return Response.json(String(path) === "/api/food" ? { id: "srv-7" } : { ok: true });
+    }
+    return antes(path, init);
+  };
+}
+/** A sessão de A venceu, B entrou e a rede caiu antes de o servidor dizer a conta. */
+async function bSemRede() {
+  zerar(); ls(DONO, "conta-a"); ls("ciclo:v1:conta", "conta-a"); ligarFila();
+  (await abrirNa("#entrar")).reterCache(); // o sucesso do login (irPara)
+  contaDoServidor = "conta-b"; semSinal = true;
+  const b = await abrirNa("#hoje"); b.loadLocal(); await b.loadServer().catch(() => {});
+  return b;
+}
+const comidaDeB = (b: any) => b.send("POST", "/api/food", { text: "comida de B (fictícia)" });
+async function abrirComSinal(conta: string, hash = "#hoje") {
+  semSinal = false; contaDoServidor = conta;
+  const m = await abrirNa(hash); await m.loadServer(); await m.flush(); await tick();
+  return m;
+}
+
+test("QB. o que B registra sem rede não nasce como de A", async () => {
+  const b = await bSemRede(); await comidaDeB(b);
+  assert.deepEqual(fila().map((q) => [q.conta, typeof q.semDono]), [[undefined, "string"]]);
+  assert.deepEqual([b.estadoDaFila().total, b.estadoDaFila().falhas], [1, 0], "visível como esperando o envio");
+});
+
+test("QB2. sem login no meio, a conta que o servidor disser (mesmo em outra página) assume e envia", async () => {
+  const b = await bSemRede(); await comidaDeB(b);
+  await abrirComSinal("conta-b");
+  assert.deepEqual(enviados, ["POST /api/food conta-b"]);
+  assert.deepEqual(fila(), []);
+});
+
+test("QB3. se outra conta entrou depois, o item não vai para ela nem some: fica como não salvo até o Sair", async () => {
+  const b = await bSemRede(); await comidaDeB(b);
+  semSinal = false; (await abrirNa("#entrar")).reterCache();
+  const a = await abrirComSinal("conta-a");
+  await a.flush(); a.descartarRecusados();
+  assert.deepEqual(enviados, []);
+  assert.equal(fila().length, 1);
+  assert.deepEqual([a.estadoDaFila().total, a.estadoDaFila().falhas, a.estadoDaFila().recusados], [1, 1, 0]);
+  a.limparNavegador();
+  assert.equal(g(QK), null);
+});
+
+test("QB4. o Desfazer que sai ao fechar a aba também espera a conta", async () => {
+  const b = await bSemRede(); semSinal = false; // a rede voltou, mas o servidor ainda não disse a conta nesta página
+  b.adiar({ id: "d", texto: "registrado", efetivar: async () => {}, desfazer() {}, saida: { url: "/api/food", corpo: { text: "fictício" } } });
+  b.efetivarNaSaida(); await tick();
+  assert.deepEqual(enviados, []);
+  assert.deepEqual(fila().map((q) => typeof q.semDono), ["string"]);
+});
+
+test("QA. A sem rede, sem passar por #entrar: o item segue sendo de A", async () => {
+  zerar(); ls("ciclo:v1:conta", "conta-a"); ligarFila(); semSinal = true;
+  const a = await abrirNa("#hoje"); await a.send("POST", "/api/food", { text: "fictício" });
+  assert.deepEqual(fila().map((q) => [q.conta, q.semDono]), [["conta-a", undefined]]);
+});
+
+test("QD. B sem rede não vê nem descarta o que o servidor recusou de A", async () => {
+  zerar(); ls(DONO, "conta-a"); ls("ciclo:v1:conta", "conta-a"); ligarFila();
+  ls(QK, [{ method: "PUT", path: "/api/checkin/2026-01-05", body: { note: "nota de A (fictícia)" }, conta: "conta-a", em: Date.now(), chave: "k1", falha: "recusado" }]);
+  await abrirNa("#entrar"); contaDoServidor = "conta-b"; semSinal = true;
+  const b = await abrirNa("#hoje"); b.loadLocal(); await b.loadServer().catch(() => {});
+  assert.deepEqual([b.estadoDaFila().total, b.estadoDaFila().recusados], [0, 0]);
+  b.descartarRecusados();
+  assert.equal(fila().length, 1);
+});
+
+test("CC. armazenamento cheio e sem rede: a fila ficou só na memória, o rascunho e a prévia ficam", async () => {
+  zerar(); ls(DONO, "conta-a"); ligarFila();
+  const a = await abrirNa("#diario"); a.S.account = { id: "conta-a" }; const id = `ck:${a.today}`;
+  a.mexerCampos(id, { note: null }, { note: "nota fictícia" }); a.descarregar(); semSinal = true;
+  const set = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = (k: string, v: string) => { if (k === QK && v.length > 5) throw new Error("cheio"); set(k, v); };
+  try {
+    const envio = a.saveCheckin(a.today, { sleepH: 7, energy: 2, soreness: 0, stress: 1, food: 0, note: "nota fictícia" });
+    a.apagarDepoisDeEnviar(id, envio); assert.equal(await envio, "fila");
+    let solto = 0; a.addFood("arroz (fictício)", "almoco", undefined, a.today, () => solto++);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.ok((g(RK) ?? "").includes("nota fict"), g(RK) ?? "rascunho apagado");
+    assert.equal(solto, 0, "o registro no prazo do Desfazer segue guardado");
+  } finally { localStorage.setItem = set; }
+});
+
+test("o registro que sobe pela fila ganha o id do servidor e volta a aceitar edição, sem recarregar", async () => {
+  zerar(); ls("ciclo:v1:conta", "conta-a"); ligarFila(); semSinal = true;
+  const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const linha = a.addFood("arroz (fictício)", "almoco"); await tick();
+  semSinal = false; await a.flush(); await tick();
+  assert.equal(linha.id, "srv-7");
+  assert.equal(await a.editFood(linha.id, { text: "arroz e feijão (fictício)" }), true);
+  assert.ok(enviados.includes("PUT /api/food/srv-7 conta-a"), enviados.join());
+});
+
+test("QB5. só passou por entrar, sem login: o que foi registrado não sai para a conta que o cookie disser", async () => {
+  zerar(); ls(DONO, "conta-a"); ls("ciclo:v1:conta", "conta-a"); ligarFila();
+  await abrirNa("#convite/x"); semSinal = true;
+  const b = await abrirNa("#hoje"); await comidaDeB(b);
+  const a = await abrirComSinal("conta-a");
+  assert.deepEqual(enviados, []);
+  assert.deepEqual([fila().length, a.estadoDaFila().falhas], [1, 1]);
+});
+
+test("retido, nada da fila sai, nem pela aba que já tinha a conta; confirmado, sai uma vez", async () => {
+  zerar(); ls("ciclo:v1:conta", "conta-a"); ligarFila();
+  ls(QK, [{ method: "POST", path: "/api/food", body: { text: "de A (fictício)" }, conta: "conta-a", chave: "velho" }]);
+  const a = await abrirNa("#hoje"); a.S.account = { id: "conta-a" };
+  await abrirNa("#entrar"); // outra aba passou por entrar
+  await a.flush(); await a.send("GET", "/api/x").catch(() => {});
+  assert.ok(!enviados.some((e) => e.startsWith("POST /api/food")), enviados.join());
+  await abrirComSinal("conta-a"); await tick();
+  assert.deepEqual(enviados.filter((e) => e.startsWith("POST /api/food")), ["POST /api/food conta-a"]);
+});
+
+test("aberto sem sinal depois do login: quando a rede volta, o app pergunta a conta e a fila sai", async () => {
+  const b = await bSemRede(); await comidaDeB(b);
+  semSinal = false;
+  let sinais: any; // só esta página recebe o sinal (as "recarregadas" dos testes anteriores continuam vivas)
+  b.usarOrigem((s: unknown) => { sinais = s; return () => {}; });
+  sinais.saiu(); sinais.voltou();
+  await new Promise((r) => setTimeout(r, 200)); await b.flush(); await tick();
+  assert.deepEqual(enviados, ["POST /api/food conta-b"]);
+});
+
+test("a aba com a cópia antiga não desfaz o dono que outra aba deu ao item", async () => {
+  const b = await bSemRede(); await comidaDeB(b);
+  const [{ semDono: _, ...item }] = fila(); ls(QK, [{ ...item, conta: "conta-b" }]); // outra aba confirmou e adotou
+  await comidaDeB(b);
+  assert.deepEqual(fila().map((q) => q.conta), ["conta-b", undefined]);
 });

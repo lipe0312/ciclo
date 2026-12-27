@@ -22,6 +22,8 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 
 Quem depende de um item parado espera atrás dele (série atrás da sessão); os independentes seguem. A tela conta e o toque mexe só no que é da conta aberta. Duas abas juntam a fila pelo id do item: uma não apaga o que a outra guardou nem reenvia o que ela já mandou. Depois de Sair, nada do que estava no ar volta para o aparelho.
 
+**Dono do item quando não se sabe quem está no aparelho (#739).** Passou por entrar ou cadastro, ou nasceu sessão, e o servidor ainda não disse a conta: nada da fila sai e a última conta aberta não vira dona de registro novo. O item feito nesse intervalo sem conta na tela nasce sem dono e ganha a conta que o servidor confirmar, desde que sob a mesma sessão nova. Se só houve passagem por entrar, ou outro login depois, ele fica como "não foi salvo", sem envio nem descarte, até o Sair. A administração não faz essa confirmação (não tem treino) e segue como antes.
+
 ## Alternativas
 - **Id do registro criado no aparelho em todas as tabelas:** resolve criação, não soma (água), e mexe no contrato de cada rota.
 - **Reservar a chave antes e marcar depois:** se o Worker cai no meio, ninguém sabe se gravou.

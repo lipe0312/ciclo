@@ -9,6 +9,7 @@ import { EQ_CATS, GradeAparelhos } from "../../lib/grade-aparelhos/index.tsx";
 import { DOW, DOW_NM } from "../../lib/util.ts";
 import { S } from "../../lib/store/index.ts";
 import { kindNm, lugarDoDia, rascunhoDe, salvarLugar } from "../../lib/lugares/index.ts";
+import { filaGravada } from "../../lib/api/index.ts";
 import type { LugarRascunho } from "../../lib/lugares/index.ts";
 import { SeletorDeLocal } from "./mapa.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
@@ -80,7 +81,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const pct = Math.round(((step + 1) / PASSOS.length) * 100);
   const salvar = async () => {
     setBusy(true);
-    try { const g = await salvarLugar(id, d); r.limpar(); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
+    try { const g = await salvarLugar(id, d); if (filaGravada()) r.limpar(); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
     catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), "erro"); }
     finally { setBusy(false); }
   };

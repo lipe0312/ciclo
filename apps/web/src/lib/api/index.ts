@@ -3,6 +3,7 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
+import { CONFERIR, aConfirmar, marcaAtual } from "../store/reter.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 import { marcaDaSaida, saidaPendente, saiuDesde } from "../saida/marca.ts";
 
@@ -12,7 +13,8 @@ const QK = "ciclo:v1:queue";
 export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number;
   /** #740 chave do envio (a mesma em todo reenvio) */ chave?: string; /** falhas do servidor seguidas */ tentativas?: number;
   /** não tentar antes de (recuo) */ depois?: number; /** o servidor pediu espera (Retry-After) até */ aguarda?: number;
-  /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean };
+  /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean;
+  /** #739 nasceu sem se saber de quem era o aparelho: a marca daquele momento. Não sai enquanto não ganhar `conta`. */ semDono?: string | number };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -47,6 +49,10 @@ export function conferirFila(): Q[] {
   const disco = lsGet<Q[]>(QK, []), ids = new Set(disco.map(idDe)), foi = (q: Q) => vistos.has(idDe(q)) && !ids.has(idDe(q));
   for (let i = queue.length; i--;) if (foi(queue[i]!)) queue.splice(i, 1);
   for (const q of [...noAr.keys()]) if (foi(q)) noAr.delete(q);
+  for (const q of queue) if (q.semDono !== undefined) { // #739 outra aba já soube de quem é: a cópia daqui não desfaz
+    const d = disco.find((x) => idDe(x) === idDe(q));
+    if (d && d.semDono === undefined) { q.conta = d.conta; delete q.semDono; }
+  }
   return disco.filter((q) => !vistos.has(idDe(q)));
 }
 function gravarFila() {
@@ -63,13 +69,42 @@ export const parado = (q: Q) => (q.tentativas ?? 0) >= ENVIO_TENTATIVAS;
 let enviando = false;
 export const marcarEnviando = (v: boolean) => { if (v !== enviando) { enviando = v; listeners.forEach((f) => f()); } };
 /** #740 O item é da conta deste aparelho? O das outras fica guardado, sem contar na tela nem sair pelo toque desta. */
-export const destaConta = (q: Q) => { const c = contaDoAparelho(); return !c || (contaNaFila(q) ?? c) === c; };
+export const destaConta = (q: Q) => {
+  if (q.semDono !== undefined) return true; // #739 de quem não se sabe: fica à vista como não enviado
+  const retida = filaRetida(), c = perfilDaConta.atual() ?? (retida ? null : ultimaConta);
+  return c ? (contaNaFila(q) ?? c) === c : !retida || contaNaFila(q) === undefined; // retido sem conta na tela: o que tem dono é de outro
+};
+/** #739 Passou por entrar ou nasceu sessão e o servidor ainda não disse a conta: nada da fila sai e a última conta não vira dona de
+ *  nada. A administração não pede /api/state (nunca confirma) e não tem treino: segue como antes. */
+export const filaRetida = () => aConfirmar() && !souContaAdmin();
+/** Conta da tela; sem ela, a última deste aparelho (#360), salvo retido: aí o item nasce sem dono. */
+const donoDoItem = (conta: string | null): Pick<Q, "conta" | "semDono"> =>
+  conta ? { conta } : filaRetida() ? { semDono: marcaAtual() ?? 1 } : { conta: ultimaConta ?? undefined };
+/** #739 Sem dono e sem como ganhar um (só passou por entrar, ou houve outro login depois): não foi salvo; sai no Sair. */
+const orfao = (q: Q) => q.semDono !== undefined && (q.semDono === 1 || q.semDono !== marcaAtual());
+/** #739 O servidor disse a conta e a marca saiu: o que nasceu sob a mesma sessão nova é dela, e a fila volta a andar. */
+export function liberarFila(conta: string, marca: unknown) {
+  if (typeof marca === "string") {
+    const outros = conferirFila().filter((q) => q.semDono === marca); // gravados por outra aba depois que esta abriu
+    for (const q of outros) vistos.add(idDe(q));
+    queue.push(...outros);
+    for (const q of queue) if (q.semDono === marca) { q.conta = conta; delete q.semDono; }
+    changed();
+  }
+  if (queue.length) void import("./fila.ts").then((m) => m.contaPronta(queue, changed), () => {});
+}
+/** #739 O registro que esperou na fila chegou ao servidor: quem o pôs lá recebe a resposta (o id definitivo). */
+const entregas = new Set<(body: unknown, resposta: unknown) => void>();
+export const aoEntregar = (f: (body: unknown, resposta: unknown) => void) => { entregas.add(f); };
+export const entregue = (body: unknown, resposta: unknown) => entregas.forEach((f) => f(body, resposta));
+/** #739 Tudo o que está na fila desta aba foi mesmo gravado no aparelho (armazenamento cheio deixa só na memória). */
+export const filaGravada = () => queue.every((q) => vistos.has(idDe(q)));
 let recusou = false; // a última saída da fila foi uma recusa (aparência, plano trocado): não é "Tudo enviado"
 export const marcarRecusa = (v: boolean) => { recusou = v; };
 /** #740 Para a peça de conexão, só desta conta: a fila está saindo agora? Quantos itens há, quantos precisam da pessoa, quantos o servidor recusou? */
 export const estadoDaFila = () => {
   const q = queue.filter(destaConta);
-  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x)).length, recusados: q.filter((x) => x.falha).length };
+  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x) || orfao(x)).length, recusados: q.filter((x) => x.falha).length };
 };
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
@@ -226,7 +261,8 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: conta ?? ultimaConta ?? undefined, em, ...(perfil ? {} : { chave: uid() }) };
+  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), em, ...(perfil ? {} : { chave: uid() }) };
+  if (!perfil && item.semDono !== undefined) { if (!saidaPendente()) { queue.push(item); changed(); } return null; } // #739 sem dono não sai
   let fim = () => {}, fila: typeof import("./fila.ts") | undefined;
   const saida = marcaDaSaida(), saindo = !!saidaPendente(); // #626 com a saída pendente, nada da pessoa volta para o aparelho
   // o perfil não é gravado antes: tem rascunho próprio, e a idade de um menor não pode ficar no aparelho (#565)
@@ -261,7 +297,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
  *  #740 Devolve o item (com a chave), ou null se a pessoa está saindo. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()): Q | null {
   if (saidaPendente()) return null;
-  const item: Q = { method, path, body, conta: conta ?? ultimaConta ?? undefined, em: Date.now(), chave: uid() };
+  const item: Q = { method, path, body, ...donoDoItem(conta), em: Date.now(), chave: uid() };
   queue.push(item); changed();
   void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {});
   return item;
@@ -288,6 +324,9 @@ export function descartarRecusados() {
   queue.splice(0, queue.length, ...fica); changed(); recarga.app();
 }
 // #740 outra aba mexeu na fila
-addEventListener("storage", (e) => { if (e?.key === QK) { conferirFila(); listeners.forEach((f) => f()); } });
+addEventListener("storage", (e) => {
+  if (e?.key === QK) { conferirFila(); listeners.forEach((f) => f()); }
+  if (e?.key === CONFERIR && !e.newValue && queue.length) void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {}); // #739 outra aba soltou a marca
+});
 addEventListener("online", () => { if (queue.length) import("./fila.ts").then((m) => m.retomar(queue, changed)).catch(() => {}); changed(); });
 addEventListener("offline", changed);

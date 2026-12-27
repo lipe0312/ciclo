@@ -9,6 +9,7 @@ import type { PassoMini } from "../../lib/mini-assistente/index.tsx";
 import { toast } from "../../lib/ui/index.tsx";
 import { DOW, DOW_NM } from "../../lib/util.ts";
 import { salvarLugar } from "../../lib/lugares/index.ts";
+import { filaGravada } from "../../lib/api/index.ts";
 import { SeletorDeLocal } from "./mapa.tsx";
 import { antesDoPrimeiro } from "./refazer.tsx";
 import type { Ponto } from "./mapa.tsx";
@@ -46,7 +47,7 @@ export function AssistenteAcademias({ onManual }: { onManual: () => void }) {
     const base = DEFAULT_GYMS[TIPOS.find((t) => t[0] === tipo)![3]];
     const depois = antesDoPrimeiro(); // #139 1º lugar: a página dele oferece "Refazer a semana"
     const g = await salvarLugar(null, { name: nome, kind: tipo === "casa" ? "casa" : "academia", address: endereco.trim() || null, lat: ponto?.lat ?? null, lng: ponto?.lng ?? null, equipment: [...base.equipment], busyHours: [], weekdays: dias });
-    r.limpar(); depois(g.id); toast("Lugar criado"); go(href("academias", [g.id]));
+    if (filaGravada()) r.limpar(); depois(g.id); toast("Lugar criado"); go(href("academias", [g.id]));
   }} />
   </>;
 }

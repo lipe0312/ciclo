@@ -1,7 +1,7 @@
 // #406 Fila global do "Desfazer" por 5 s: vive fora de qualquer tela, para trocar de conversa ou de rota NÃO efetivar a ação
 // (só o prazo vencendo ou o `pagehide`, quando a aba fecha e o POST sai com keepalive). O toast de Desfazer é montado no app.
 import { ENVIO_HEADER } from "@ciclo/core/envio-unico";
-import { concluir, enfileirar, perfilDaConta } from "../api/index.ts";
+import { concluir, enfileirar, filaRetida, perfilDaConta } from "../api/index.ts";
 import { marcaDaSaida, saiuDesde } from "../saida/marca.ts";
 
 export const PRAZO_DESFAZER = 5000;
@@ -39,7 +39,7 @@ export function efetivarNaSaida() {
     const conta = it.conta !== undefined ? it.conta : perfilDaConta.atual();
     if (!it.saida || saiuDesde(it.marca)) continue; // a página fecha porque a pessoa saiu: nada volta para o aparelho
     const { url, corpo } = it.saida, item = enfileirar("POST", url, corpo, conta);
-    if (!item || (typeof navigator !== "undefined" && navigator.onLine === false)) continue;
+    if (!item || item.semDono !== undefined || filaRetida() || (typeof navigator !== "undefined" && navigator.onLine === false)) continue; // #739
     fetch(url, { method: "POST", keepalive: true, credentials: "same-origin",
       headers: { "Content-Type": "application/json", [ENVIO_HEADER]: item.chave!, ...(item.conta ? { "X-Ciclo-Conta": item.conta } : {}) }, body: JSON.stringify(corpo) })
       .then((r) => { if (r.ok && r.headers.get("Content-Type")?.includes("json")) concluir(item); }).catch(() => { /* fica na fila */ });

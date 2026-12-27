@@ -66,7 +66,10 @@ test("item da fila: 5xx, 429, 408 e 401 mantêm a série; sucesso tira", async (
     await M.flush().catch(() => {});
     assert.equal(M.queue.length, 1, `${s} ${c ?? ""}`); assert.equal(guardada().length, 1);
   }
-  rede = () => null; await M.tentarDeNovo();
+  rede = () => null;
+  // #739 o 401 levou ao #entrar: nada sai até o servidor confirmar a conta depois do login (aqui, a marca é solta como o loadServer faz)
+  localStorage.removeItem("ciclo:v1:cache-conferir");
+  await M.tentarDeNovo();
   assert.equal(M.queue.length, 0); assert.equal(registros.size, 1);
 });
 

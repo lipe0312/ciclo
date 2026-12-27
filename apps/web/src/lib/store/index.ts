@@ -3,7 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
-import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
+import { marcaAtual } from "./reter.ts";
+import { aoVoltar } from "../ciclo-vida/index.ts";
+import { SERVER, api, perfilDaConta, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
@@ -138,17 +140,28 @@ export { mesclarRascunho, rascunhoPP } from "./rascunho.ts";
 // ---------- servidor ----------
 /** #93 perfil editado no aparelho e ainda não enviado (debounce do PUT): o sync não pode trocar S.profile por baixo da tela. */
 /** #630 `de`: peso, altura e idade de onde a próxima escrita parte (o servidor só grava se o salvo ainda for isto). */
+// #739 Página aberta sem sinal depois de um login: sem a resposta do servidor a fila fica parada; quando o app ou a rede voltam,
+// pergunta a conta. Só passa a ouvir depois de um pedido que falhou retido.
+let esperaVolta: (() => void) | undefined;
+function perguntarNaVolta() {
+  esperaVolta ??= aoVoltar(() => {
+    if (cacheConfiavel() || S.account?.id || rotaPublica() || souContaAdmin() || souContaEmRevisao()) return;
+    void loadServer().then(commit).catch(() => {});
+  });
+}
+
 /** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. */
 export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[] } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
   const { revisaoIa, revisoesGuia } = perfilSync;
-  const st = await api("GET", `/api/state?date=${today}`);
+  const marca = marcaAtual(); // #739 outro login com este pedido no ar: a resposta não solta a retenção
+  const st = await api("GET", `/api/state?date=${today}`).catch((e: unknown) => { if (!cacheConfiavel()) perguntarNaVolta(); throw e; });
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
   // #739 mesma conta de antes do login: volta o que era dela. Só em página que ainda não tem nada na tela (senão a cópia velha a cobriria)
-  if (confirmarConta(st.account?.id, !S.account?.id) === "liberada" && !S.session) loadLocal();
+  if (confirmarConta(st.account?.id, !S.account?.id, marca) === "liberada" && !S.session) loadLocal();
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
   // Respostas ainda na fila offline (PATCH dos Primeiros passos) entram por cima, para recarregar sem sinal não "desfazer" o passo.

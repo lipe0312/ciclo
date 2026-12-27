@@ -13,7 +13,7 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
-import { apagarRascunho, gravarSeMexeu, lerRascunho, migrarRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { apagarEnviado, apagarRascunho, gravarSeMexeu, lerRascunho, migrarRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
 import { S } from "../../lib/store/index.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { pararRolagemAoFim } from "./rolagem.ts";
@@ -209,7 +209,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     setEd(false); setConf(false);
     const ok = await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
     if (ok === false) return setEd(true); // recusado: a edição e o rascunho ficam
-    largar(); // só depois do envio: fechado no meio, a edição volta
+    if (chaveEd) apagarEnviado(chaveEd); // só depois do envio: fechado no meio, a edição volta
     if (msg && !previa) toast(msg);
     // guarda as gramas finais (não o fator): a porção aprendida já entra nas estimativas futuras e o fator não é reaplicado (2× duas vezes ≠ 4×)
     const fixar = () => Object.fromEntries(p.itens.flatMap((i, k) => { const c = chaveItem(i, k), g = gramasFinais(i, aj[c]); return g ? [[c, { g }] as [string, Ajuste]] : []; }));

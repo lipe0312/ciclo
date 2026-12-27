@@ -7,6 +7,7 @@ import { S, commit } from "./index.ts";
 import { SERVER } from "../api/index.ts";
 import { CHAVE_RASCUNHOS, donoConfere, donoDoAparelho, limparVencidos } from "./dono.ts";
 import { aoSair, aoVoltar } from "../ciclo-vida/index.ts";
+import { filaGravada } from "../api/index.ts";
 import { CHAVE_SAIU } from "../saida/marca.ts";
 
 /** Grava pouco depois da última tecla; ao sair da frente, na hora. */
@@ -111,8 +112,10 @@ export function mexerCampos(id: string, salvo: object, mudanca: object): CamposR
 /** O rascunho só some quando o envio chegou (ou entrou na fila): fechado no meio, ele volta. Mexeu de novo enquanto isso: fica. */
 export function apagarDepoisDeEnviar(id: string, envio: Promise<unknown>) {
   const enviado = assinatura(lerRascunho(id));
-  void envio.then((r) => { if (r !== "erro" && assinatura(lerRascunho(id)) === enviado) apagarRascunho(id); }, () => {});
+  void envio.then((r) => { if (r !== "erro" && (r !== "fila" || filaGravada()) && assinatura(lerRascunho(id)) === enviado) apagarRascunho(id); }, () => {});
 }
+/** Depois de um envio aceito ou posto na fila: só apaga se a fila foi mesmo gravada no aparelho (#739). */
+export function apagarEnviado(id: string) { if (filaGravada()) apagarRascunho(id); }
 
 aoSair(descarregar);
 // voltou dias depois com a tela na memória: o vencido sai e a tela redesenha sem ele

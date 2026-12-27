@@ -9,7 +9,7 @@ import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
-import { apagarRascunho, descarregar, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { apagarEnviado, apagarRascunho, descarregar, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
 import { aoSair } from "../../lib/ciclo-vida/index.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { go } from "../../lib/roteador/index.ts";
@@ -75,7 +75,7 @@ function Texto({ value, onChange, id, label }: { value: string; onChange: (v: st
 
 async function concluir(b: RecapBody, msg: string) {
   // o rascunho só some com o envio aceito (ou na fila): fechado no meio, ele volta
-  try { await saveRecap(b); apagarRascunho(`recap:${b.from}-${b.to}`); toast(msg); go("#diario"); } catch { /* erro já avisado */ }
+  try { await saveRecap(b); apagarEnviado(`recap:${b.from}-${b.to}`); toast(msg); go("#diario"); } catch { /* erro já avisado */ }
 }
 
 /** Tudo registrado: uma tela, "Confirmar" conclui com 1 toque; tocar num dia abre aquele dia para ajustar. */

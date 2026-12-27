@@ -1,7 +1,7 @@
 import { ENVIO_TENTATIVAS, ENVIO_VALIDADE_MS, destinoDoEnvio, dependeDe, impressaoDoEnvio, recuoDoEnvio } from "@ciclo/core/envio-unico";
 import { uid } from "../util.ts";
 import { saidaPendente } from "../saida/marca.ts";
-import { api, avisarRecusa, conferirFila, conferirSerie, contaNaFila, destaConta, escritaDePerfil, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
+import { api, avisarRecusa, conferirFila, conferirSerie, contaNaFila, destaConta, entregue, escritaDePerfil, filaRetida, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
 import type { Q } from "./index.ts";
 
 const APARENCIA = "/api/preferencias";
@@ -30,7 +30,7 @@ let caiu = new WeakSet<Q>();
 /** Itens que dependem da conta (entrar, aceitar, liberar): sem relógio, senão ficariam perguntando para sempre. */
 let daConta = new WeakSet<Q>();
 /** Alguém mais velho, de quem este depende, ainda está na fila? O recusado não segura ninguém: não vai ser gravado. */
-const presoPor = (item: Q, antes: Q[]) => antes.some((a) => !a.falha && !a.precisaFaceId && dependeDe({ ...item, conta: contaNaFila(item) }, { ...a, conta: contaNaFila(a) }));
+const presoPor = (item: Q, antes: Q[]) => antes.some((a) => !a.falha && !a.precisaFaceId && a.semDono === undefined && dependeDe({ ...item, conta: contaNaFila(item) }, { ...a, conta: contaNaFila(a) }));
 /** Até quando o servidor pediu para esta conta esperar (Retry-After). */
 const esperaDaConta = (fila: Q[], conta?: string) => Math.max(0, ...fila.filter((q) => contaNaFila(q) === conta).map((q) => q.aguarda ?? 0));
 
@@ -77,7 +77,7 @@ export function agendar(fila: Q[], mudou: () => void) {
   relogio = undefined;
   if (fila.length && !ouvindo) { ouvindo = true; aoVoltarOApp(() => { retomar(fila, mudou).catch(() => {}); }); } // só quem já teve algo pendente ouve
   const agora = Date.now();
-  const horas = saidaPendente() ? [] : fila.filter((q, i) => !q.falha && !parado(q) && !q.precisaFaceId && !daConta.has(q) && destaConta(q) && !presoPor(q, fila.slice(0, i)))
+  const horas = saidaPendente() || filaRetida() ? [] : fila.filter((q, i) => q.semDono === undefined && !q.falha && !parado(q) && !q.precisaFaceId && !daConta.has(q) && destaConta(q) && !presoPor(q, fila.slice(0, i)))
     .map((q) => {
       const pedida = esperaDaConta(fila, contaNaFila(q)); // recuo já vencido não é "agora": quem não saiu espera a próxima rodada
       return Math.max((q.depois ?? 0) > agora ? q.depois! : pedida > agora ? 0 : agora + recuoDoEnvio(tropecos), pedida);
@@ -99,7 +99,7 @@ export async function retomar(fila: Q[], mudou: () => void) {
 export async function insistir(fila: Q[], mudou: () => void) {
   await ultima?.tarefa.catch(() => {});
   tropecos = 0;
-  for (const q of fila) if (destaConta(q)) { if (q.falha || parado(q)) q.insistiu = true; delete q.falha; delete q.depois; delete q.aguarda; delete q.tentativas; }
+  for (const q of fila) if (destaConta(q) && q.semDono === undefined) { if (q.falha || parado(q)) q.insistiu = true; delete q.falha; delete q.depois; delete q.aguarda; delete q.tentativas; }
   await limparFila(fila, mudou);
 }
 
@@ -115,10 +115,10 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
   marcarRecusa(false);
   const depois = new Set(fila.filter((q, i) => caiu.has(q) || presoPor(q, fila.slice(0, i).filter((a) => caiu.has(a)))));
   for (const item of [...fila.filter((q) => !depois.has(q)), ...depois]) {
-    if (saidaPendente()) return; // #626
+    if (saidaPendente() || filaRetida()) return; // #626; #739 retido, nada da fila sai
     conferirFila(); // o que outra aba já mandou não sai de novo
     const lugar = fila.indexOf(item);
-    if (lugar < 0) continue; // saiu no meio (a pessoa saiu da conta)
+    if (lugar < 0 || item.semDono !== undefined) continue; // saiu no meio (a pessoa saiu da conta); #739 sem dono não sai
     const perfil = escritaDePerfil(item.method, item.path);
     const conta = contaNaFila(item);
     const atual = perfilDaConta.atual();
@@ -144,6 +144,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       const r = await api(item.method, item.path, corpo, undefined, conta ?? atual, item.chave);
       tropecos = 0; caiu.delete(item); superar(item, fila);
       conferirSerie(item.method, item.path, r);
+      entregue(item.body, r);
     } catch (e) {
       if (!(e instanceof HttpError)) { tropecos++; caiu.add(item); anotarFalha(item); if (fila.includes(item)) mudou(); throw e; }
       caiu.delete(item);
