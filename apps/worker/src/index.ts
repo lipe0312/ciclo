@@ -12,6 +12,7 @@ import { sendDueRests } from "./push.ts";
 import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites } from "./limites.ts";
+import { purgeEnvios } from "./envio-unico.ts";
 import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
 import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, MSG_IA_CONTA_ADMIN, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
@@ -162,6 +163,7 @@ export default {
       ctx.waitUntil(reconciliarOrfaos(env).catch((e) => { console.error("r2_orfaos", e instanceof Error ? e.name : "erro"); return 0; })); // #350 arquivos que ficaram no R2 sem linha em media
       ctx.waitUntil(purgeAuth(env, c.scheduledTime).catch(() => null)); // sessões vencidas, desafios e convites velhos (#54)
       ctx.waitUntil(purgeLimites(env, c.scheduledTime).catch(() => null)); // falhas de login e uso diário antigos (#56)
+      ctx.waitUntil(purgeEnvios(env, c.scheduledTime).catch(() => null)); // chaves de envio com mais de 30 dias (#740)
       ctx.waitUntil(purgeOauth(env, c.scheduledTime).catch(() => null)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)
       ctx.waitUntil(purgePrevias(env, c.scheduledTime).catch(() => null)); // prévias do MCP vencidas há mais de 1 dia (#81)
       ctx.waitUntil(rodarRotinas(env, c.scheduledTime).catch(() => 0)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)

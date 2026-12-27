@@ -69,4 +69,6 @@ export interface AuthUser {
   escopo?: string;
   /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */
   contaEsperada?: string | null;
+  /** #740 chave de envio deste pedido (X-Ciclo-Envio), já conferida: a rota a grava no lote da escrita (envio-unico.ts). */
+  envio?: import("./envio-unico.ts").Envio;
 }

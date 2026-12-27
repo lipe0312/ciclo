@@ -2,7 +2,7 @@
 import type { ComponentChildren } from "preact";
 import type * as C from "@ciclo/core";
 import { Avatar } from "./iniciais.tsx";
-import { SERVER, queue } from "../../lib/api/index.ts";
+import { SERVER, esvaziarFila } from "../../lib/api/index.ts";
 import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
@@ -22,7 +22,7 @@ export const dia = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(
 
 /** Some tudo o que o app guardou neste navegador (fila offline, caches de tela, preferências). A origem é só do app. */
 export function limparNavegador() {
-  queue.length = 0; // a fila de quem saiu, já lida na memória
+  esvaziarFila(); // a fila de quem saiu, já lida na memória, e o que está no ar (#740)
   try {
     // #626 chave a chave: a marca "sair pendente" não some nem por um instante. A hora da saída avisa as outras abas.
     for (let i = localStorage.length; i--;) { const k = localStorage.key(i)!; if (k !== CHAVE_SAINDO) localStorage.removeItem(k); }
