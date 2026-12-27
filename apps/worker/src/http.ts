@@ -39,8 +39,9 @@ export function tipoJson(contentType: string | null | undefined): boolean {
 }
 
 /** #450 Lê o corpo em blocos e para no teto (sem Content-Length, não materializa o corpo inteiro antes do 413). */
-export async function lerCorpoLimitado(req: Request | Response, maxBytes: number): Promise<string> {
-  if (!req.body) return "";
+export const lerCorpoLimitado = async (req: Request | Response, maxBytes: number): Promise<string> => new TextDecoder().decode(await lerBytesLimitado(req, maxBytes));
+export async function lerBytesLimitado(req: Request | Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (!req.body) return new Uint8Array(0);
   const leitor = req.body.getReader();
   const blocos: Uint8Array[] = [];
   let total = 0;
@@ -54,7 +55,12 @@ export async function lerCorpoLimitado(req: Request | Response, maxBytes: number
   const todo = new Uint8Array(total);
   let pos = 0;
   for (const b of blocos) { todo.set(b, pos); pos += b.byteLength; }
-  return new TextDecoder().decode(todo);
+  return todo;
+}
+/** #740 O Content-Length de um envio de arquivo; null = ausente, zero, inválido ou acima do teto: o corpo não pode ser lido. */
+export function tamanhoDeclarado(req: Request, maxBytes: number): number | null {
+  const v = req.headers.get("Content-Length") ?? "", n = /^\d+$/.test(v) ? Number(v) : 0;
+  return n > 0 && n <= maxBytes ? n : null;
 }
 
 export async function readJson<T = Record<string, unknown>>(req: Request, maxBytes = 64 * 1024): Promise<T> {
