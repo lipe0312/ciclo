@@ -93,8 +93,23 @@ def scott(s, P, op):
     if "coluna" in op: f = c[1] - .09; o.cx([0, (y + f) / 2, z - .022], I, [.03, abs(f - y) / 2 + .02, .022], "estrutura")
     return o
 def elastico(s, P, op):
-    """pisado: passa por baixo da sola e sobe por fora do pe"""
-    o = Pecas(); v = s.v0; A = s.P0["A"] + FR * .05; fora = v[(v[:, 0] > 0) & (v[:, 2] < .03) & (np.abs(v[:, 1] - A[1]) < .03), 0].max() + .006
+    """pisado: passa por baixo da sola e sobe por fora do pe
+    entre: 1 = esticado de uma mao a outra; quando encosta no tronco, contorna o peito
+    preso: [x, y, z] = uma ponta na mao que trabalha e a outra num poste parado nesse ponto"""
+    o = Pecas(); v = s.v0
+    if op.get("preso"):
+        g, e, a = P["G"], P["eixo_mao"], np.array(op["preso"], float); o.liga(g, a, .007, "borracha"); o.cil(g - e * .055, g + e * .055, .0145, "metal", mao=1); o.poste(a[0], a[1], a[2] + .03, .025); o.cil(a - Z * .02, a + Z * .02, .034, "borracha"); return o
+    if op.get("entre"):
+        g, e = P["G"], P["eixo_mao"]; r = .007; tr = s.c.w[:, [k for k, n in enumerate(s.c.ossos) if n.startswith(("spine", "breast", "clavicle"))]].sum(1) > .6; t = v[tr & (np.abs(v[:, 2] - g[2]) < .015) & (np.abs(v[:, 0]) < .17)]
+        pts = [(-g[0], g[1]), (g[0], g[1])] + [(x, y - r - .002) for x, y in t[:, :2] if abs(x) < g[0]]; casco = []  # o elastico visto de cima: a linha reta, empurrada para a frente pelo que ela pegaria
+        for p in sorted(pts):
+            while len(casco) > 1 and (casco[-1][0] - casco[-2][0]) * (p[1] - casco[-2][1]) - (casco[-1][1] - casco[-2][1]) * (p[0] - casco[-2][0]) <= 0: casco.pop()
+            casco.append(p)
+        xs = np.array([-1, -.6, -.34, -.22, -.11, 0, .11, .22, .34, .6, 1.]) * g[0]; no = [np.array([x, y, g[2]]) for x, y in zip(xs, np.interp(xs, *np.array(casco).T))]; no[0], no[-1] = g * LADOS[1], g
+        for a, b in zip(no, no[1:]): o.liga(a, b, r, "borracha")
+        for k in LADOS: o.cil((g - e * .05) * k, (g + e * .05) * k, .0155, "borracha", mao=1)
+        return o
+    A = s.P0["A"] + FR * .05; fora = v[(v[:, 0] > 0) & (v[:, 2] < .03) & (np.abs(v[:, 1] - A[1]) < .03), 0].max() + .006
     for p, k in lados(P): b = np.array([fora, A[1], .007]); o.liga(p["G"] * k, b * k, .007, "borracha", solto=1); o.cil(b * k, b * [0, 1, 1], .007, "borracha", solto=1); g, e = p["G"], p["eixo_mao"]; o.cil((g - e * .06) * k, (g + e * .06) * k, .0145, "metal", mao=1)
     return o
 def degrau(s, P, op):
@@ -253,8 +268,8 @@ def maquina(s, P, op):
         elif b["em"] == "coxa": c = K + Z * .102 + Y * .05; R = np.linalg.norm((K0 + Z * .102 + Y * .05 - E0)[1:]); c[1] = E0[1] + np.sqrt(R * R - (c[2] - E0[2]) ** 2); o.cil(c * [0, 1, 1], c * k, .046, "estofado", apoio=1); x = .27; fim = c * [0, 1, 1] + X * x; o.cil(c * k, fim * k, .012, "metal")
         elif b["em"] == "cima":
             e = p["eixo_mao"] * np.sign(p["eixo_mao"][2] or 1); S = p["S"]; topo = np.array([G[0], G[1], eixo]); pivo = np.array([S[0], S[1], eixo]); o.cil((G - e * .075) * k, (G + e * .075) * k, .0145, "metal", mao=1)
-            o.cil((G + e * .07) * k, topo * k, .013, "metal", mao=1); o.cil(topo * k, pivo * k, **tubo); o.cil((pivo - Z * .045) * k, (pivo + Z * .045) * k, .040, "borracha"); yc = s.P0["S"][1] + .30
-            o.poste(S[0] * k[0], yc, eixo, .022); o.cx([S[0] * k[0], (S[1] + yc) / 2, eixo + .055], I, [.022, (yc - S[1]) / 2 + .022, .018], "estrutura"); continue
+            o.cil((G + e * .07) * k, topo * k, .013, "metal", mao=1); o.cil(topo * k, pivo * k, **tubo); o.cil((pivo - Z * .045) * k, (pivo + Z * .045) * k, .040, "borracha"); yc = s.P0["S"][1] + (-.80 if op["assento"] == "peito" else .30)  # de frente para a maquina (voador inverso), a coluna fica depois das maos
+            o.poste(S[0] * k[0], yc, eixo, .022); o.cx([S[0] * k[0], (S[1] + yc) / 2, eixo + .055], I, [.022, abs(yc - S[1]) / 2 + .022, .018], "estrutura"); continue
         else: e = p["eixo_mao"]; o.cil((G - e * .085) * k, (G + e * .085) * k, .0145, "metal", mao=1); G0, e0 = (s.P0 if k[0] > 0 else s.P0["D"])["G"], (s.P0 if k[0] > 0 else s.P0["D"])["eixo_mao"]; fim = G + e * (.085 if e0 @ (E0 - G0) > 0 else -.085); x = None
         ei = E0 if x is None else E0 * [0, 1, 1] + X * x; o.liga(ei * k, fim * k, **tubo); o.cil((ei - X * .02) * k, (ei + X * .02) * k, .042, "borracha"); o.poste(ei[0] * k[0], ei[1], ei[2] - .03, .02)
         if op.get("estribo"):  # apoio do pe preso no braco: acompanha a perna

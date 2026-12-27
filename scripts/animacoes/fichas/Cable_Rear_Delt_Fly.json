@@ -1,0 +1,10 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"polia": {"acessorio": "alca", "topo": [-1.05, -0.55, 1.42]}},
+  "angulos": {"ombro_abducao": 92, "ombro_plano": [91, 2], "pronacao": 0},
+  "camera": {"azimute": 160, "elevacao": 34},
+  "adaptacao": "A distância das colunas, a altura exata das roldanas e os graus são estimativa. A pegada com o polegar para cima é uma das que a fonte aceita.",
+  "fontes": [
+    {"titulo": "Cable Reverse Fly (Gravitus)", "url": "https://gravitus.com/guides/exercises/cable-reverse-fly/", "leitura": "página inteira, por resumo automático", "usado_para": "polias na altura dos ombros, cabos cruzados, um ou dois passos atrás das colunas, cotovelo pouco dobrado e parado, abrir em T até a linha do tronco, sem puxar com o tronco"}
+  ]
+}

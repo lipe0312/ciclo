@@ -1,0 +1,9 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"halteres": {}},
+  "angulos": {"ombro_abducao": [45, 92], "ombro_rotacao": [90, -30], "pronacao": [0, 30], "tronco": 45, "joelho": 24, "tornozelo": 6, "pescoco": -12},
+  "adaptacao": "A fonte não dá os graus do braço nem do joelho: ficaram estimados. A pegada (palmas de frente embaixo, polegares à frente no alto) é escolha nossa. Os halteres sobem até a linha dos ombros, como pede o catálogo.",
+  "fontes": [
+    {"titulo": "How to Do the Reverse Fly (WebMD)", "url": "https://www.webmd.com/fitness-exercise/how-to-reverse-fly", "leitura": "página inteira, por resumo automático", "usado_para": "tronco a 45°, joelhos dobrados, cotovelo pouco dobrado e parado, subir até a altura dos ombros, sem balançar"}
+  ]
+}

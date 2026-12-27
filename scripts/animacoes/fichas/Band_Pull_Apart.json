@@ -1,0 +1,10 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"elastico": {"entre": 1}},
+  "angulos": {"ombro_abducao": 83, "ombro_plano": [90, 7], "cotovelo": 4},
+  "camera": {"azimute": 112, "elevacao": 56},
+  "adaptacao": "As mãos terminam um pouco à frente da linha dos ombros, onde o elástico encosta no peito. O contorno do elástico no peito é uma aproximação, e os graus são estimativa.",
+  "fontes": [
+    {"titulo": "Band pull-apart (muscle.fyi)", "url": "https://muscle.fyi/exercise/band-pull-apart/", "leitura": "página inteira, por resumo automático", "usado_para": "pegada na largura dos ombros com as palmas para o chão, braços na altura dos ombros e quase retos, abrir até o elástico tocar o peito, ombros baixos, volta lenta"}
+  ]
+}

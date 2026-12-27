@@ -1,0 +1,9 @@
+{
+  "molde": "de_brucos",
+  "angulos": {"ombro_abducao": 90, "ombro_plano": [3, -13], "ombro_rotacao": [-80, -90], "cotovelo": 8, "pronacao": 0},
+  "camera": {"azimute": 148, "elevacao": 20},
+  "adaptacao": "A altura da subida e os graus são estimativa. A fonte segura de 2 a 3 s; o clipe segura 2 s, dentro do que o catálogo pede.",
+  "fontes": [
+    {"titulo": "Prone T raise (Reckoner)", "url": "https://reckoner.fit/exercises/prone-t-raise", "leitura": "página inteira, por resumo automático", "usado_para": "testa no chão, braços abertos na linha dos ombros, polegares para cima, cotovelos retos, juntar as escápulas, peito no chão, descida lenta"}
+  ]
+}
