@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-26 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
+**Versão:** 2026-12-27 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
 
 ## Resumo
 
@@ -33,6 +33,7 @@ O controlador opera o app sozinho e tem **acesso técnico ao banco de dados e ao
 - **Ditado por voz (só se você tocar no microfone):** o que você fala vira texto. O app não guarda o áudio.
 - **Revisão de idade:** se você informar menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada), guardamos a marca de que a conta está em revisão e, no registro do administrador, a abertura, a liberação, a manutenção e a exclusão, com a data e **sem a idade**.
 - **Uso e administração:** a data do seu último acesso e o registro do que o administrador fez na sua conta (a ação, nunca o conteúdo).
+- **Relato de erro:** quando o app quebra no seu aparelho, ele manda o tipo do erro, o nome da tela (telas de saúde aparecem como "outro"), a versão do app e se é web ou aplicativo. **Nunca** a mensagem do erro, o que você digitou nem o endereço da página. Veja [Medição e cookies](#termos/medicao).
 - **Prova do aceite:** qual documento você aceitou, a versão, o código (hash) do texto, a data e hora e o hash do IP.
 
 Parte disso, inclusive dado de saúde, também fica guardada **no seu próprio aparelho** para o app funcionar: veja [Medição e cookies](#termos/medicao).
@@ -59,6 +60,7 @@ Parte disso, inclusive dado de saúde, também fica guardada **no seu próprio a
 | Prova do aceite | Mostrar qual texto você aceitou e quando | Obrigação de provar o consentimento (art. 8º, § 2º) |
 | Marca e data da revisão de idade | Travar e revisar uma conta que pode ser de menor | Cumprir a regra de 18 anos dos Termos e proteger menores (art. 7º, V e IX) |
 | Último acesso e registro do administrador | Segurança, contagem de pessoas ativas e prestar contas do que foi feito | Legítimo interesse (art. 7º, IX), com registro |
+| Relato de erro e registros técnicos do app | Achar e corrigir defeito e conter abuso | Legítimo interesse (art. 7º, IX), com registro |
 | Medição padrão (contagens) | Saber quantas pessoas abrem o app e usam cada tela e botão. Durante o dia, um código da conta pseudonimizado (até cerca de 25 h) evita contar a mesma pessoa duas vezes; quando o dia fecha, grupos com menos de 5 pessoas não entram no total; telas e passos de saúde (Comida, Corpo, Diário, dores, como você se vê) não são medidos; nos Primeiros passos, contamos por semana, sem código de pessoa, só a abertura dos passos que não são de saúde | Legítimo interesse (art. 7º, IX), com o registro das operações: veja [Medição e cookies](#termos/medicao) |
 | Medição detalhada (opcional) | Melhorar o app | Consentimento (art. 7º, I), que você pode retirar |
 | IA conectada e lembretes (opcionais) | Funcionar a IA que você ligou e enviar os lembretes que você pediu | Consentimento (art. 7º, I e art. 11, I) |
@@ -108,14 +110,14 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **Convite não usado:** até 30 dias depois de vencer.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 11).
 - **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador.
-- **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app ficam na Cloudflare pelo prazo do serviço dela, e a nossa regra é não gravar neles dado pessoal.
+- **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app (inclusive o relato de erro) ficam na Cloudflare por até **7 dias**. O app não grava neles seu nome, e-mail, IP, o endereço da página nem o que você digitou, e o registro automático de cada pedido fica desligado. A Cloudflare pode juntar dados técnicos do pedido a cada linha. Para se opor ao relato de erro, escreva para {{CONTATO}}.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, sem grupos com menos de 5 pessoas.
 - **Medição padrão:** o código do dia some quando o dia fecha (até cerca de 25 horas); ficam só os totais (pessoas e vezes), sem nada que ligue o número à sua conta. As cópias de segurança seguem a seção 8.
 - **Registro do pedido de apagar** (sem nome, e-mail ou conteúdo): 90 dias, para provar que cumprimos o pedido. Isso é uma **prática do projeto**, não uma exigência de lei.
 - **Registro de incidentes de segurança:** guardamos o registro de todo incidente por **5 anos**.
 - **Exigência legal:** se uma obrigação legal ou ordem judicial mandar guardar algum dado, guardamos só ele, pelo tempo exigido, mesmo depois de um pedido de exclusão (seção 8).
 
-<!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Prazo do log do Worker: a definir. -->
+<!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Log do Worker: 7 dias é o da documentação da Cloudflare; confirmar no painel. -->
 <!-- [advogado] Prazo de 90 dias do registro do pedido: confirmar. Retenção da prova do aceite depois que a conta é apagada: ver README.md ("Perguntas para um advogado no futuro"). -->
 <!-- [advogado] Bases legais do convite (art. 7º, IX) e da marca de revisão de idade (art. 7º, V e IX; ECA Digital). -->
 
@@ -181,6 +183,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-27:** entra o relato de erro do app (seções 2 e 3) e o prazo de até 7 dias dos registros técnicos, sem o registro automático de cada pedido (seção 6).
 - **2026-12-26:** entra o controle de reenvio, guardado por 30 dias (seção 6).
 - **2026-12-23:** entram as respostas opcionais dos Primeiros passos (o que atrapalha o treino, o que você quer cuidar e se você usa IA) e quais delas a IA lê (seções 2, 3 e 4); o aviso de uso grátis passa a valer também para assistentes (seção 4); a marca, só no aparelho, de idade sem resposta (seção 12); e qual empresa recebe cada pedido feito com a chave do app (seção 4).
 - **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5), e a seção 4 lista os dados de saúde que a IA que você ligar pode receber.

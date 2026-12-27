@@ -10,9 +10,9 @@
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-26 | `4938acc1c1adaee372e4c8127223b427f6741b1fc1555fe5bb21532480a304b8` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-27 | `f38c0f6d3e2793582c3387b3baa923c8fd2afed3c36507cf6a863a0fbbde8592` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-26 | `69431509c3b36e2ef2dd5c4ecd83333c275800ed42a86dd4876039a9989fdfcf` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-27 | `c6abf90da3aa16464e01d14c7721422229e06d0c1ab3a07d3b20f71c65c60c90` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; as telas legais só mostram o que foi publicado) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
@@ -63,7 +63,7 @@ O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data
 - Conferir quais chaves de IA do controlador estão definidas em produção (a Política diz que o provedor é operador dele).
 - Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).
 - Definir `CONTATO_EMAIL` (canal do titular) no ambiente.
-- Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker está **a definir**.
+- Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker é o da documentação da Cloudflare (até 7 dias, plano grátis e pago), **a confirmar no painel**.
 - Conferir a lista de regiões da Cloudflare citada na Política e o provedor de IA usado no Chat do app (a Política diz que o provedor é operador do controlador).
 
 ## Perguntas para um advogado no futuro
