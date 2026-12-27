@@ -1,0 +1,77 @@
+{
+  "molde": "agachamento",
+  "montagem": {
+    "maos": "barra_frente",
+    "pes_meia_largura": 0.18,
+    "pes_giro": 16
+  },
+  "pegada": {
+    "meia_largura": 0.36,
+    "polegar": "fechado"
+  },
+  "angulos": {
+    "joelho": [
+      8,
+      66,
+      118
+    ],
+    "tornozelo": [
+      4,
+      20,
+      31
+    ],
+    "tronco": [
+      3,
+      12,
+      22
+    ],
+    "lombar": [
+      -4,
+      -4,
+      -3
+    ],
+    "pescoco": [
+      0,
+      -5,
+      -10
+    ],
+    "punho": -20,
+    "quadril_recuo": [
+      0.04,
+      -0.01,
+      0.015
+    ],
+    "polo": [
+      [
+        -0.3,
+        1,
+        0
+      ],
+      [
+        -0.3,
+        1,
+        0.15
+      ],
+      [
+        -0.3,
+        1,
+        0.3
+      ]
+    ],
+    "escapula_retracao": -20,
+    "escapula_elevacao": 14
+  },
+  "adaptacao": "Os cotovelos ficam na altura dos ombros. A pegada é a mão fechada na barra, por fora dos ombros, para o punho não passar de 70°; a pegada limpa de verdade apoia só as pontas dos dedos. O tronco vai de 3° a 22° e o joelho a 118°, por geometria.",
+  "fontes": [
+    {
+      "titulo": "Front Squat (Your PT)",
+      "url": "https://your-pt.com/exercises/front-squat/",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "barra na frente dos ombros junto às clavículas, cotovelos altos, tronco o mais em pé possível, paralelo ou abaixo, calcanhares no chão, erros"
+    }
+  ],
+  "camera": {
+    "azimute": 55,
+    "elevacao": 10
+  }
+}

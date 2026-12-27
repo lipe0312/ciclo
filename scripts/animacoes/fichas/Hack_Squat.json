@@ -1,0 +1,12 @@
+{
+  "molde": "hack",
+  "adaptacao": "A fonte não dá a inclinação do trilho nem da plataforma: o trilho ficou a 50°, a plataforma a 35° e o tronco a 40° da vertical, por geometria. O joelho vai a 108°, além dos 90° do catálogo.",
+  "fontes": [
+    {
+      "titulo": "Machine Hack Squat (Your PT)",
+      "url": "https://your-pt.com/exercises/hack-squat/",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "ombros sob as almofadas, costas no encosto, pés na largura dos ombros com a ponta um pouco para fora, 90° de joelho ou mais, calcanhares apoiados, erros"
+    }
+  ]
+}

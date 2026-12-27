@@ -1,0 +1,18 @@
+{
+  "molde": "afundo_parado",
+  "implemento": {
+    "halteres": null
+  },
+  "pegada": {
+    "dedos": "aberta"
+  },
+  "adaptacao": "Mesmo movimento do afundo parado com halteres, com os braços soltos ao lado do corpo. A fonte não dá o comprimento do passo nem o ângulo do joelho.",
+  "fontes": [
+    {
+      "titulo": "Split Squat (Your PT)",
+      "url": "https://your-pt.com/exercises/split-squat/",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "pés parados um à frente do outro na largura do quadril, descida reta até o joelho de trás quase tocar o chão, calcanhar da frente no chão, tronco em pé, erros"
+    }
+  ]
+}
