@@ -45,7 +45,8 @@
     // (o desktop usa cursor:// e o loopback http://localhost, que já é aceito).
     "OAUTH_REDIRECT_HOSTS": "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback,https://chatgpt.com/connector_platform_oauth_redirect,https://chatgpt.com/connector/oauth/,https://www.cursor.com/agents/mcp/oauth/callback" },
   // PUBLIC_ORIGIN (#58, não é segredo): origem https do WebAuthn em produção; o predeploy exige. Ajuste se o workers.dev da sua conta for outro.
-  "observability": { "enabled": true },
+  // #744 (LGPD) sem o log automático de invocação (URL, cabeçalhos, IP): só as linhas que o código escreve (ADR-0027)
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "upload_source_maps": false,
   // #58 Ambiente de testes OPCIONAL (`npm run staging`): Worker, D1 e R2 próprios, nunca os de produção (teste em deploy.test.ts).
   // Nada é herdado do topo: bindings e vars são redeclarados aqui. O database_id é gravado por `npm run staging`.
@@ -77,7 +78,7 @@
       // #216 ESPELHO_ORIGEM = a produção (pública, a mesma do PUBLIC_ORIGIN do topo). O token vai por secret:
       // `npx wrangler secret put ESPELHO_TOKEN --env staging --config apps/worker/wrangler.jsonc` (docs/05).
       "vars": { "APP_VERSION": "dev", "ENVIRONMENT": "staging", "ESPELHO_ORIGEM": "https://ciclo.ciclo-worker.workers.dev" },
-      "observability": { "enabled": true },
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }, // #744 como na produção
       "upload_source_maps": false
     }
   }
