@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { registrarSw } from "../src/lib/atualizar/sw.ts";
 
 type F = () => void;
-let assume: F, voltas: F[] = [], recargas: number, avisos: number, treino: boolean;
-const doc: any = { hidden: false, activeElement: null, campos: [] as object[], querySelectorAll: () => doc.campos, addEventListener: (t: string, f: F) => { if (t === "visibilitychange") voltas.push(f); } };
+let toque: (e: { target: object }) => void, assume: F, voltas: F[] = [], recargas: number, avisos: number, treino: boolean;
+const doc: any = { hidden: false, activeElement: null, campos: [] as object[], querySelectorAll: () => doc.campos, addEventListener: (t: string, f: F) => { if (t === "visibilitychange") voltas.push(f); if (t === "click") toque = f as typeof toque; } };
 const volta = () => voltas.forEach((f) => f());
 function abrir(tinhaVersao = true) {
   const sw = { controller: tinhaVersao ? {} : null, addEventListener: (_t: string, f: F) => { assume = f; }, register: async () => ({ update: async () => {} }) };
@@ -46,5 +46,12 @@ test("no meio do treino: silêncio, e atualiza na volta depois que ele termina",
   treino = false; doc.hidden = true; volta();
   assert.equal(recargas, 0, "escondido não recarrega");
   doc.hidden = false; volta();
+  assert.equal(recargas, 1);
+});
+test("escolhendo foto ou arquivo: a volta da câmera não recarrega antes de o arquivo chegar", () => {
+  abrir(); treino = true; assume(); treino = false;
+  toque({ target: { type: "file" } }); volta();
+  assert.equal(recargas, 0);
+  toque({ target: { type: "button" } }); volta();
   assert.equal(recargas, 1);
 });

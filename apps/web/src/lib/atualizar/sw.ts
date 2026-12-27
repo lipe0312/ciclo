@@ -7,12 +7,14 @@ import { editando } from "../tela-lenta/recarga.ts";
 
 export function registrarSw(treinando: () => boolean, avisar: () => void) {
   const tinha = !!navigator.serviceWorker.controller;
-  let nova = false, avisou = false, recarregou = false;
+  let nova = false, avisou = false, recarregou = false, arquivo = false;
   const atualizar = () => {
-    if (!nova || recarregou || treinando()) return;
+    if (!nova || recarregou || arquivo || treinando()) return;
     if (editando()) { if (!avisou) { avisou = true; avisar(); } return; }
     recarregou = true; location.reload();
   };
+  // a volta da câmera ou da galeria também é "voltar ao app", e chega antes do arquivo: espera o próximo toque noutro lugar
+  document.addEventListener("click", (e) => { arquivo = (e.target as { type?: string } | null)?.type === "file"; }, true);
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinha) { nova = true; atualizar(); } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizar(); });
   navigator.serviceWorker.register("/sw.js").then((reg) => {
