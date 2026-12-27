@@ -37,6 +37,18 @@ function useReduzir() {
   return reduz;
 }
 
+/** #743 App na tela? Bloqueado ou em outro app, o clipe para (o sistema nem sempre o retoma sozinho). */
+function useNaFrente() {
+  const [v, set] = useState(() => !document.hidden);
+  useEffect(() => {
+    const f = () => set(!document.hidden);
+    document.addEventListener("visibilitychange", f);
+    f();
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
+  return v;
+}
+
 /** Texto alternativo: o exercício e a porção em destaque (a cabeça, quando a porção ainda não a diz). */
 export function descricaoDoClipe(id: string) {
   const it = C.CATALOG_BY_ID[id];
@@ -67,7 +79,7 @@ export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
 
 function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: boolean; onErro: () => void }) {
   const caixa = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null);
-  const reduz = useReduzir(), folha = useDoHtml(folhaAberta, "class");
+  const reduz = useReduzir(), folha = useDoHtml(folhaAberta, "class"), naFrente = useNaFrente();
   const fontes = ([[a.webm, "video/webm"], [a.mp4, "video/mp4"]] as const).filter(([src]) => src);
   // capa e vídeo falham cada um por si: a reserva só entra quando não sobrou nenhum
   const [semCapa, setSemCapa] = useState(!a.webp), [semVideo, setSemVideo] = useState(!fontes.length);
@@ -85,9 +97,9 @@ function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: 
     return () => io.disconnect();
   }, []);
 
-  const tocar = () => { const v = video.current; if (!v) return; v.muted = true; void v.play?.()?.catch((e) => { if (e?.name === "NotAllowedError") setRecusou(true); }); };
+  const tocar = () => { const v = video.current; if (!v) return; v.muted = true; void v.play?.()?.catch((e) => { if (e?.name === "NotAllowedError") { setRecusou(true); setEscolha(null); /* o botão volta a dizer "Tocar" */ } }); };
   // com uma folha na frente, só toca o clipe que está dentro dela (o observador de cima não enxerga o que cobre)
-  useEffect(() => { if (naTela && toca && !(folha && !caixa.current?.closest(".sheet"))) tocar(); else video.current?.pause?.(); }, [naTela, toca, visto, folha]);
+  useEffect(() => { if (naFrente && naTela && toca && !(folha && !caixa.current?.closest(".sheet"))) tocar(); else video.current?.pause?.(); }, [naTela, toca, visto, folha, naFrente]);
   // o play sai no próprio toque: com economia de energia o aparelho só aceita assim
   const alternar = () => { setEscolha(!toca); setRecusou(false); if (toca) video.current?.pause?.(); else tocar(); };
 

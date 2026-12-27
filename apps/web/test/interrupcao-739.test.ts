@@ -16,7 +16,7 @@ const chamadas: { method: string; path: string }[] = [];
 let servidorFora = false;
 globalThis.fetch = async (path, init = {}) => {
   chamadas.push({ method: init.method ?? "GET", path: String(path) });
-  if (servidorFora && init.method === "PUT") return new Response("{}", { status: 500 });
+  if (servidorFora && init.method === "PUT") return new Response("{}", { status: 422 }); // #740 recusa de vez (5xx vai para a fila, e aí o rascunho sai)
   return Response.json({ ok: true });
 };
 
@@ -553,13 +553,14 @@ async function marcaSoltaPelaAbaDeA() {
 }
 
 test("G. a volta do Google remarca antes de ler o cache: sem rede, B não vê nada de A", async () => {
-  for (const hash of ["#personalizar?entrou=1", "#hoje?entrou=1"]) {
+  // a volta do #741 é a tela onde a pessoa estava, com consulta ou não
+  for (const hash of ["#personalizar?entrou=1", "#hoje?entrou=1", "#comida/2026-01-02?entrou=1", "#evolucao/treino?p=6m&entrou=1"]) {
     await marcaSoltaPelaAbaDeA();
     semSinal = true;
     const b = await abrirNa(hash);
     assert.equal(b.loadLocal(), false, hash);
     assert.deepEqual([b.S.plan, b.H.view, b.getSemana(), b.lerRascunho("x")], [null, null, null, undefined]);
-    assert.equal(location.hash, hash.split("?")[0], "o sinal sai da rota: recarregar não retém de novo");
+    assert.equal(location.hash, hash.replace(/[?&]entrou=1$/, ""), "só o sinal sai da rota: a tela abre igual e recarregar não retém de novo");
   }
 });
 
@@ -664,4 +665,21 @@ test("5. ao concluir, a dor articular também sai da sessão dos dias anteriores
   assert.deepEqual(JSON.parse(g(velha)!).ui.fb, { effort: 2 });
   assert.equal(JSON.parse(g(hj)!).session.feedback.joint, true);
   assert.equal(g("ciclo:v1:queue"), fila);
+});
+
+test("check-in recusado pelo servidor: não fica como feito, e o que foi marcado volta depois de recarregar", async () => {
+  zerar(); const a = await abrirNa("#diario"); a.S.account = { id: "conta-a" }; a.D.checkins = {}; a.S.week.checkins = {};
+  globalThis.fetch = async (_p, init = {}) => (init.method === "PUT" ? Response.json({ error: "recusado (fictício)" }, { status: 422 }) : Response.json({ ok: true }));
+  (document as any).getElementById ??= () => null; // o ditado e o campo do peso perguntam ao documento
+  const r = montarCom(a, a.Checkin, {});
+  const marcado = (x: No, t: string) => x.todos().find((e) => e.localName === "button" && texto(e) === t)!;
+  for (const t of ["7h", "ok", "1 · leve", "baixo", "normal"]) { marcado(r, t).click(); await tick(); }
+  digitar(nota(r, "ckNote"), "nota fictícia"); await tick();
+  botao(r, "Salvar check-in").click();
+  await new Promise((ok) => setTimeout(ok, 80)); a.descarregar();
+  assert.equal(a.D.checkins[a.D.sel], undefined);
+  const b = await abrirNa("#diario"); b.S.account = { id: "conta-a" }; b.D.checkins = {}; b.S.week.checkins = {};
+  const d = montarCom(b, b.Checkin, {}); await new Promise((ok) => setTimeout(ok, 80));
+  for (const t of ["7h", "ok", "1 · leve", "baixo", "normal"]) assert.ok(["true"].includes(marcado(d, t).getAttribute("aria-pressed") ?? marcado(d, t).getAttribute("aria-checked")), t);
+  assert.equal(nota(d, "ckNote").value, "nota fictícia");
 });

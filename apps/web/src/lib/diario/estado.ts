@@ -112,11 +112,21 @@ export async function loadDiario() {
 }
 
 // ---------- escrita (otimista; sem rede, entra na fila do app) ----------
+/** #740 Devolve o mesmo que `saveCheckout`: só "ok" é salvo de verdade; "fila" está neste aparelho, à espera do servidor. */
 export function saveCheckin(date: string, v: CheckinVals): Promise<"ok" | "fila" | "erro"> {
+  const antes = D.checkins[date], semana = S.week.checkins[date];
   D.checkins[date] = v;
   if (dates.includes(date)) S.week.checkins[date] = v;
   saveDemo(); commit();
-  return send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).then((r) => (SERVER && r === null ? "fila" : "ok"), () => "erro" as const);
+  if (!SERVER) return Promise.resolve("ok");
+  return send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).then((r) => (r === null ? "fila" : "ok"), () => {
+    if (D.checkins[date] === v) { // #740 recusado: volta o que o servidor tem; o que a pessoa marcou segue no rascunho da tela (#739, lib/store/rascunhos)
+      if (antes) D.checkins[date] = antes; else delete D.checkins[date];
+      if (semana) S.week.checkins[date] = semana; else delete S.week.checkins[date];
+      commit();
+    }
+    return "erro" as const;
+  });
 }
 
 /** Grava o checkout (local na hora, servidor em seguida). #517 devolve como o servidor respondeu: "ok" (PUT confirmado; no demo, sempre),

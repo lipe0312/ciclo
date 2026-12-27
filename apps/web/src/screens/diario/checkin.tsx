@@ -51,7 +51,11 @@ export function Checkin() {
     if (v.weightKg != null && (v.weightKg < 30 || v.weightKg > 250)) return setFalta("Peso entre 30 e 250 kg");
     setFalta("");
     mudar({ pesoTxt: v.weightKg != null ? String(v.weightKg) : "" }); // no formato do salvo: depois de salvar, nada fica pendente
-    apagarDepoisDeEnviar(id, saveCheckin(d, v as CheckinVals)); setEditando(false); toast("Check-in salvo");
+    // #740 "salvo" só com a confirmação; antes dela, onde está de verdade (a recusa já tem o próprio aviso)
+    const espera = setTimeout(() => toast("Check-in guardado neste aparelho, enviando", { tom: "info" }), 600); setEditando(false);
+    const envio = saveCheckin(d, v as CheckinVals);
+    apagarDepoisDeEnviar(id, envio); // #739 o rascunho só sai quando o envio chegou ou entrou na fila: recusado, volta depois de recarregar
+    void envio.then((r) => { clearTimeout(espera); if (r === "erro") { if (D.sel === d) setEditando(true); setFalta("Este check-in não foi salvo. Confira e salve de novo."); } else toast(r === "ok" ? "Check-in salvo" : "Check-in guardado neste aparelho. Envia quando der", r === "ok" ? {} : { tom: "info" }); });
   }
   const ontem = C.lastDays(d, 2)[0];
   // salvo e sem edição: recolhe numa linha com a prontidão, o conselho e o resumo (preview D-04 §2.2 A)

@@ -71,15 +71,15 @@ O número é quantos dos 139 exercícios de força cabem em cada peça. É plano
 
 | Base | Serve para | Exercícios |
 |---|---|---|
-| `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé | 53 |
+| `em_pe` | em pé, inclinado, passada, degrau e uma perna só. `pe_y`, `pe_z` e `calcanhar` movem o pé; `pe_x` abre as pernas; no salto, `pe_z` tira os pés do chão e a bacia vai junto | 53 |
 | `sentado` | sentado, reclinado, deitado no chão, de bruços e de lado (`rola`). `sobe` levanta a bacia ao sentar, `joelhos` tomba os joelhos dobrados para um lado; deitado de lado, `inclina` nos ângulos levanta o quadril girando no tornozelo | 41 |
 | `supino` | deitado no banco | 7 |
 | `pendurado` | mãos presas e corpo que sobe: barra fixa, paralelas, mergulho | 7 |
 | `ponte` | ombros e pés parados, quadril que sobe; prancha no antebraço | 6 |
-| `panturrilha` | ponta do pé no degrau | 5 |
+| `panturrilha` | ponta do pé no degrau ou no chão (`bloco_altura` 0). `ombro_parado`: tronco deitado e apoiado nos antebraços, com o ombro parado (burrinho) | 5 |
 | `ajoelhado` | joelho no chão ou no banco | 3 |
 | `andar` | passos no lugar, um ciclo por movimento (`passo`, `pe_alto`; o outro lado leva `fase` 0.5) | 1 |
-| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`; `parede`) / remada baixa / leg press | 4 / 2 / 1 |
+| `prancha` / `remada` / `leg_press` | flexão (com `dobra` nos ângulos, em V; `joelhos_no_chao`; `parede`) / remada baixa / leg press (com `tornozelo` nos ângulos, a ponta do pé fica na borda da plataforma e o calcanhar, solto) | 4 / 2 / 2 |
 
 Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualquer base.
 
@@ -97,7 +97,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
 | `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
 | `elastico` / `scott` | `scott`: `centro` e `comp` levam a almofada ao cotovelo sem pegar o peito, `coluna` afasta a coluna das pernas | 3 / 3 |
-| `roda` / `leg_press` / `maquina_panturrilha` / `parede` | | 1 / 1 / 1 / 1 |
+| `roda` / `leg_press` / `maquina_panturrilha` / `parede` | `maquina_panturrilha`: almofadas nos ombros ou, com `em: "quadril"`, um rolo na base das costas | 1 / 2 / 2 / 3 |
 
 **Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `chao`, `antebraco`, `alca`, `alca_ombro`.
 
@@ -121,11 +121,13 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `rosca_barra` | `EZ-Bar_Curl` | `rosca_scott` | `Cable_Preacher_Curl` |
 | `rosca_punho` | `Palms-Up_Barbell_Wrist_Curl_Over_A_Bench` | `caminhada` | `Farmers_Walk` |
 | `crucifixo` | `Dumbbell_Flyes` | `supino_inclinado` | `Barbell_Incline_Bench_Press_-_Medium_Grip` |
-| `alternado` | `Dead_Bug` | | |
+| `alternado` | `Dead_Bug` | `salto` | `Star_Jump` |
 
 `crucifixo` é o braço quase esticado que abre e fecha, com o cotovelo parado: serve ao banco reto e inclinado, ao voador (`maquina` com `em: "cima"`) e às duas polias do crossover.
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
+
+`salto` é o molde do corpo que sai do chão: `pe_z` é a altura do pé, `pe_x` abre as pernas e `calcanhar` faz chegar e sair pela ponta do pé, em quadros-chave com uma fase `constante`. Com `calcanhar`, o pé aponta sempre para a frente e o `pes_giro` só abre o joelho para fora. Exercício só com o peso do corpo pode ficar sem implemento.
 
 **Um lado só.** O corpo é calculado do lado esquerdo e espelhado. `outro_lado` traz só o que o direito tem de diferente. Só o lado que trabalha é pintado; se os dois trabalham (afundo), use `"trabalha": 1`. `montagem.apoio: "outro"` diz que é a outra perna que sustenta o corpo.
 
@@ -135,7 +137,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (6):** `Hack_Squat`, `Calf_Press_On_The_Leg_Press_Machine`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions`, `One-Legged_Cable_Kickback` e `Star_Jump`.
+**Ainda sem peça (4):** `Hack_Squat`, `T-Bar_Row_with_Handle`, `Hyperextensions_Back_Extensions` e `One-Legged_Cable_Kickback`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 

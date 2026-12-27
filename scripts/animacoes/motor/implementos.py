@@ -158,16 +158,26 @@ def leg_press(s, P, op):
     o = Pecas()
     T = P["T"]; up, tras, r0 = T @ Z, T @ Y, P["raiz"]; Re = np.stack([X, tras, up], 1); o.cx(r0 + tras * (s.enc + .028) + up * .28, Re, [.20, .035, .40], "estofado", apoio=1)
     o.cx(r0 + up * .70 + tras * (s.enc + .010), Re, [.12, .035, .11], "estofado", apoio=1); o.cx(r0 - up * (s.ass + .010) - tras * .02, Re, [.20, .15, .032], "estofado", apoio=1)
-    A = P["A"]; tt = np.radians(s.m["trilho"]); dr = np.array([0, -np.cos(tt), np.sin(tt)]); tr = np.array([0, np.sin(tt), np.cos(tt)]); Ri = rot(X, s.m.get("placa_inclina", 0)); tp, np_ = Ri @ tr, Ri @ dr; Rp = np.stack([X, tp, np_], 1); pl = A * [0, 1, 1] + np_ * (s.c.tor[2] + .014) + tp * .05; o.cx(pl, Rp, [.27, .20, .014], "estrutura", apoio=1)
+    A = P["A"]; tt = np.radians(s.m["trilho"]); dr = np.array([0, -np.cos(tt), np.sin(tt)]); tr = np.array([0, np.sin(tt), np.cos(tt)]); Ri = rot(X, s.m.get("placa_inclina", 0)); tp, np_ = Ri @ tr, Ri @ dr; Rp = np.stack([X, tp, np_], 1); bola = P["pe"].get("bola"); pl = A * [0, 1, 1] + np_ * (s.c.tor[2] + .014) + tp * .05 if bola is None else bola * [0, 1, 1] + np_ * (s.c.dedo[2] + .014) + tp * .16  # panturrilha: so a ponta do pe na borda de baixo
+    o.cx(pl, Rp, [.27, .20, .014], "estrutura", apoio=1)
     for sg in (-1, 1):
-        o.cil(pl + sg * X * .27 + dr * .03, pl + sg * X * .50 + dr * .03, .022, "metal"); o.cil(pl + sg * X * .34 + dr * .03, pl + sg * X * .40 + dr * .03, .15, "borracha")
-        p0 = s.P0["A"] * [0, 1, 1] + dr * (s.c.tor[2] + .20) - tr * .10 + sg * X * .235; e = p0 - dr * p0[2] / dr[2]; e = p0 - dr * min((p0[2] - .03) / dr[2], .98); o.cil(e, p0, .020, "metal"); o.cil([p0[0], p0[1], .0], p0, .020, "estrutura"); o.cil([e[0], e[1], .0], e, .020, "estrutura")
+        pa_ = pl if bola is None else pl + tp * .14  # pino das anilhas: na panturrilha sobe, para nao esconder o pe
+        o.cil(pa_ + sg * X * .27 + dr * .03, pa_ + sg * X * .50 + dr * .03, .022, "metal"); o.cil(pa_ + sg * X * .34 + dr * .03, pa_ + sg * X * .40 + dr * .03, .15, "borracha")
+        p0 = s.P0["A"] * [0, 1, 1] + dr * (s.c.tor[2] + .20) - tr * (.10 if bola is None else .24) + sg * X * .235; e = p0 - dr * p0[2] / dr[2]; e = p0 - dr * min((p0[2] - .03) / dr[2], .98); o.cil(e, p0, .020, "metal"); o.cil([p0[0], p0[1], .0], p0, .020, "estrutura"); o.cil([e[0], e[1], .0], e, .020, "estrutura")
+        if bola is not None: a = pl + sg * X * .235 + dr * .08; o.cil(a, a - tp * ((a - p0) @ tr / (tp @ tr)), .022, "estrutura"); o.cil(a, a - dr * .08, .022, "estrutura")  # os pes do carrinho ate o trilho, por tras da placa
         al = P["alca"] * [sg, 1, 1]; o.cil(al - tras * .075, al + tras * .10, .0135, "metal", mao=1); o.cx(al * [0, 1, 1] + sg * X * .2425 + tras * .10, Re, [.055, .012, .012], "estrutura"); pb = r0 + tras * (s.enc + .075) + up * .30; o.cx([sg * .15, pb[1], pb[2] / 2], I, [.022, .022, pb[2] / 2], "estrutura"); pa = r0 - up * (s.ass + .05); o.cx([sg * .15, pa[1], pa[2] / 2], I, [.022, .022, pa[2] / 2], "estrutura")
     pb = r0 + tras * (s.enc + .075) + up * .30; pf = s.P0["A"][1] - .16; o.cx([0, (pb[1] + pf) / 2, .018], I, [.05, abs(pb[1] - pf) / 2 + .06, .018], "estrutura"); o.cx([0, pb[1], .018], I, [.24, .05, .018], "estrutura"); o.cx([0, pf, .018], I, [.27, .05, .018], "estrutura")
     return o
 def maquina_panturrilha(s, P, op):
+    """bloco dos pes e o peso: duas almofadas nos ombros com pegadores; em = "quadril" (burrinho), um rolo na base das costas, numa alavanca que gira atras"""
     o = Pecas()
-    h = s.m["bloco_altura"]; o.cx([0, -.13, h / 2], I, [.24, .155, h / 2], "estrutura", apoio=1); o.cx([0, -.13, h + .001], I, [.235, .15, .003], "borracha", apoio=1); S, T = P["S"], P["T"]; v = s.v0; S0 = s.P0["S"]; x = .150; co = (np.abs(np.abs(v[:, 0]) - x) < .03) & (np.abs(v[:, 1] - S0[1]) < .05) & (v[:, 2] < S0[2] + .12); zc = S[2] + (v[co, 2].max() - S0[2]) + .036
+    h = s.m["bloco_altura"]; o.cx([0, -.13, h / 2], I, [.24, .155, h / 2], "estrutura", apoio=1); o.cx([0, -.13, h + .001], I, [.235, .15, .003], "borracha", apoio=1)
+    if op.get("em") == "quadril":
+        R0, r0 = s.P0["Rn"]["root"], s.P0["raiz"]; v = s.v0; alto = v[(np.abs(v[:, 0]) < .08) & (np.abs(v[:, 1] - r0[1] + .03) < .03), 2].max(); c = P["raiz"] + P["Rn"]["root"] @ R0.T @ (np.array([0, r0[1] - .03, alto]) - r0)
+        eixo = np.array([0, r0[1] + .72, alto + .05]); z = c[2] + .05; y = eixo[1] - np.sqrt(.72**2 - (z - eixo[2])**2); o.cil([-.25, y, z], [.25, y, z], .058, "estofado", apoio=1)
+        for x in (-.25, .25): o.cil([x, y, z], [x, *eixo[1:]], .022, "estrutura"); o.cil([x - .03, *eixo[1:]], [x + .03, *eixo[1:]], .042, "borracha"); o.poste(x, eixo[1], eixo[2] - .03, .025)
+        o.cil([-.25, *eixo[1:]], [.25, *eixo[1:]], .016, "metal"); return o
+    S, T = P["S"], P["T"]; v = s.v0; S0 = s.P0["S"]; x = .150; co = (np.abs(np.abs(v[:, 0]) - x) < .03) & (np.abs(v[:, 1] - S0[1]) < .05) & (v[:, 2] < S0[2] + .12); zc = S[2] + (v[co, 2].max() - S0[2]) + .036
     for sg in (-1, 1):
         o.cx([sg * x, S[1] - .01, zc], I, [.052, .105, .036], "estofado", apoio=1); al = P["alca"] * [sg, 1, 1]; o.cil(al + Z * .07, al - Z * .07, .0135, "metal", mao=1); o.cil(al + Z * .065, [sg * x, S[1] - .10, zc + .01], .012, "metal", mao=1)
     zz = zc + .02; o.cx([0, S[1] - .165, zz], I, [.205, .022, .022], "estrutura"); o.cx([0, -.44, 1.0], I, [.04, .04, 1.0], "estrutura"); o.cx([0, (S[1] - .165 - .44) / 2, zz], I, [.024, abs(S[1] - .165 + .44) / 2, .022], "estrutura"); o.cx([0, -.44, .016], I, [.26, .10, .016], "estrutura"); o.cx([0, -.30, .03], I, [.04, .14, .03], "estrutura")

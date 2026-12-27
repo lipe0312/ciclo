@@ -21,16 +21,17 @@
 | Avisos já vistos e o código da última conta aberta | Não repetir aviso e não misturar contas |
 | Caminho de telas | Botão Voltar |
 | Treino em andamento, rascunhos e últimas cargas (**saúde**, inclusive a resposta sobre dor articular ao concluir o treino: essa cópia sai na primeira abertura do app num dia seguinte; o que ainda não foi enviado segue na fila, linha abaixo) | Não perder o treino |
-| Fila do que foi registrado sem sinal (pode ter saúde) | Enviar quando a rede voltar |
+| Fila de **todo registro** até o servidor confirmar (treino, comida, dores, medidas: **saúde**), sem cifra própria. Depois de **30 dias** parado, só sai se você tocar em **tentar de novo**; o que o servidor recusar fica até dar certo ou você descartar | Não perder nem gravar em dobro o que você registrou |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde): respostas ainda não enviadas e os valores já salvos de peso, altura e idade; e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio e não gravar por cima do que mudou em outro lugar |
 | Marca de idade sem resposta, `ciclo:pp-idade`, por conta e **sem a idade** | Pedir a idade de novo se você digitou menos de 18 nos Primeiros passos e não confirmou |
+| Passo da entrada, `ciclo:v1:entrar`: em que passo você parou, a tela para onde voltar e, ao criar a conta, **e-mail, nome e sobrenome**. Só **nesta aba**, até **30 minutos** depois da última mudança. Não guarda código, convite nem aceite, só um resumo que não permite descobrir o convite | Não recomeçar do zero se a página recarregar enquanto você entra ou cria a conta |
 | Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |
 | Cópia da tela **Semana** (o treino da semana: **saúde**), uma por semana | Abrir mais rápido e sem sinal |
 | Rascunho de tela, `ciclo:v1:rascunhos`, ligado à sua conta e **sem cifra própria**: o que você escreveu e ainda não salvou no check-in, no checkout, no resumo do período, na comida e na bebida (com **saúde**: sono, dor muscular, humor, peso, álcool, fumo e notas) e, em academias, nome, tipo, dias, aparelhos e horários de lotação, e os outros campos do mesmo formulário, mesmo já salvos (nunca endereço nem ponto no mapa). Fica até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta, toca em **Sair**, apaga a conta ou outra conta entra, neste aparelho | Não perder o que você escreveu se o app for interrompido |
 | Marcas de quem é o que está guardado: `ciclo:v1:cache-conta` (o código da conta) e `ciclo:v1:cache-conferir` (o aparelho passou pela tela de entrar) | Não mostrar a uma conta o que a outra deixou no aparelho |
 | Cópia do próprio app (sem dado seu) | Abrir mais rápido e sem sinal |
 
-O que está na tabela, menos a cópia do próprio app, é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**: sem sinal, o aparelho é limpo, mas a sessão pode continuar aberta.
+O que está na tabela, menos a cópia do próprio app, é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. O passo da entrada some antes: quando você termina de entrar, ao fechar a aba ou no prazo dele; se o app ficou parado, ou se você entrou pelo Google, a sobra vencida não é mais usada e é apagada na próxima vez que a tela de entrada abrir. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**: sem sinal, o aparelho é limpo, mas a sessão pode continuar aberta.
 
 - **Cookie do login com Google (necessário, só nesse login):** chamado `__Host-ciclo-g`, guarda o estado do login por **10 minutos** e depois some. Só existe se você escolher entrar com o Google.
 - **Não há outro cookie.** Nenhum cookie de anúncio ou de terceiros.
@@ -75,6 +76,8 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 ## 6. Histórico de versões
 
 - **2026-12-27:** a lista do que fica no aparelho inclui o rascunho de tela (o que foi escrito e não salvo, por até 48 horas) e as marcas de qual conta é dona do que está guardado.
+- **2026-12-26:** a fila do aparelho passa a guardar todo registro até o servidor confirmar, não só o feito sem sinal, e diz o que acontece depois de 30 dias.
+- **2026-12-26:** a lista do que fica no aparelho inclui o passo da entrada (passo, tela de volta, e-mail, nome e sobrenome, só nesta aba e por até 30 minutos).
 - **2026-12-23:** a lista do que fica no aparelho detalha o rascunho dos Primeiros passos e inclui a marca de idade sem resposta, sem a idade.
 - **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os passos dos Primeiros passos que não são de saúde passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada; diz quando a contagem padrão começa e como reclamar dela.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas não entram no total do dia; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.

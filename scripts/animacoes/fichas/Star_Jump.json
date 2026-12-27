@@ -1,0 +1,20 @@
+{
+  "molde": "salto",
+  "pegada": {"dedos": "aberta"},
+  "montagem": {"axila": true},
+  "angulos": {
+    "pe_x": [0, 0, 0.07, 0.15, 0.21, 0.24, 0.24, 0.24, 0.21, 0.15, 0.07, 0, 0],
+    "ombro_abducao": [9, 22, 52, 94, 132, 158, 168, 158, 132, 94, 52, 22, 9],
+    "ombro_plano": 6,
+    "ombro_rotacao": 0,
+    "cotovelo": 8,
+    "punho": 0,
+    "pronacao": 90,
+    "escapula_elevacao": [0, 0, 4, 12, 20, 24, 26, 24, 20, 12, 4, 0, 0]
+  },
+  "adaptacao": "As fontes não dão a altura do salto nem o ritmo em quadros: 10 cm de voo, pés a cerca de 60 cm um do outro na abertura, joelho a 30° no apoio e 1,1 s por repetição (dois saltos) são estimativa. No alto os braços param em V, sem bater palma.",
+  "fontes": [
+    {"titulo": "Jumping jack (Wikipedia)", "url": "https://en.wikipedia.org/wiki/Jumping_jack", "leitura": "página inteira, por resumo automático", "usado_para": "começo com os pés juntos e os braços ao lado, salto abrindo as pernas com as mãos acima da cabeça e volta"},
+    {"titulo": "How to Do Jumping Jacks Correctly (Posiqo)", "url": "https://posiqo.in/blog/jumping-jacks-proper-form-benefits-mistakes", "leitura": "página inteira, por resumo automático", "usado_para": "pés além da largura dos ombros, braços por um arco até acima da cabeça, joelho macio e na linha do pé, chegada na ponta dos pés"}
+  ]
+}

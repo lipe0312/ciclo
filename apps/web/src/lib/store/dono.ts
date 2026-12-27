@@ -30,7 +30,7 @@ export function limparVencidos(agora = Date.now()): boolean {
 
 /** A volta do Google cai direto no app: `?entrou=1` na rota (worker/auth-google) diz que a sessão é nova. Um link qualquer também pode
  *  trazer o sinal, por isso ele só retém, nunca apaga; sem poder gravar a marca, fica na rota e vale em memória. */
-const VOLTOU = /\?entrou=1$/;
+const VOLTOU = /[?&]entrou=1$/; // `&` quando a tela de volta já tem consulta (#741)
 let semMarca = false;
 const marcar = () => {
   if (/^#(entrar|convite)\b/.test(location.hash)) reterCache();
