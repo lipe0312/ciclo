@@ -1,7 +1,8 @@
 // #739 O que a Comida tem e ainda não salvou, no rascunho preso à conta (lib/store/rascunhos.ts): o texto do composer, as prévias, o
 // registro que ainda está no prazo do Desfazer e a folha "Salvar como refeição". Fechou no meio, volta; enviado, some.
 import type { Meal } from "@ciclo/core";
-import { SERVER } from "../../lib/api/index.ts";
+import { queue } from "../../lib/api/index.ts";
+import { S } from "../../lib/store/index.ts";
 import { apagarRascunho, gravarRascunho, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
 
 const TEXTO = "comida:texto", PEND = "comida:pend:", SALVAR = "comida:salvar";
@@ -26,24 +27,29 @@ export function guardarFalas(dia: string, falas: readonly { k: string; id: strin
 }
 
 // ---------- registro no prazo do Desfazer ----------
-type Pendente = { dia: string; texto: string; meal: Meal | null; kcal: number | null; prot: number | null };
-/** Os que ainda têm o prazo correndo nesta página: não voltam como prévia. */
+type Pendente = { dia: string; texto: string; meal: Meal | null; kcal: number | null; prot: number | null; em?: number };
+/** Os desta página (no prazo ou enviando): não voltam como prévia aqui. */
 const correndo = new Set<string>();
-export const guardarPendente = (id: string, p: Pendente) => { correndo.add(id); gravarRascunho(PEND + id, p); };
+export const guardarPendente = (id: string, p: Pendente) => { correndo.add(id); gravarRascunho(PEND + id, { ...p, em: Date.now() }); };
 export const soltarPendente = (id: string) => { correndo.delete(id); apagarRascunho(PEND + id); };
-// a página vai embora: o Desfazer manda o POST (lib/conversa), então o rascunho sai junto
-if (SERVER && typeof addEventListener === "function") addEventListener("pagehide", () => { for (const id of [...correndo]) soltarPendente(id); });
 
-/** O que volta à conversa do dia. Registro que o app morreu sem enviar volta como prévia: quem decide adicionar é a pessoa. */
+/** O envio afinal saiu? Está na fila (vai sozinho) ou já veio registrado do servidor. */
+export const jaRegistrado = (dia: string, texto: string, desde: number) =>
+  queue.some((q) => q.method === "POST" && q.path === "/api/food" && (q.body as Pendente & { date?: string; text?: string })?.date === dia && (q.body as { text?: string }).text === texto)
+  || (S.food as { date: string; text: string; createdAt?: number }[]).some((f) => f.date === dia && f.text === texto && (f.createdAt ?? Infinity) >= desde - 60_000);
+
+/** O que volta à conversa do dia. Registro que o app morreu sem saber se saiu volta como prévia: quem decide adicionar é a pessoa. */
 export function falasGuardadas(dia: string): FalaGuardada[] {
   const l = lerRascunho<FalaGuardada[]>(falasDe(dia)) ?? [];
   const soltos = rascunhosCom(PEND).flatMap((chave) => {
     const id = chave.slice(PEND.length), p = lerRascunho<Pendente>(chave);
     if (correndo.has(id) || p?.dia !== dia) return [];
     apagarRascunho(chave);
-    return [{ id, k: "previa", texto: p.texto, ...(p.meal ? { meal: p.meal } : {}), ...(p.kcal != null && p.prot != null ? { kcal: p.kcal, prot: p.prot } : {}), adicionar: true }];
+    if (jaRegistrado(dia, p.texto, p.em ?? 0)) return [];
+    return [{ id, k: "previa", texto: p.texto, desde: p.em ?? 0, ...(p.meal ? { meal: p.meal } : {}), ...(p.kcal != null && p.prot != null ? { kcal: p.kcal, prot: p.prot } : {}), adicionar: true }];
   });
-  if (soltos.length) gravarRascunho(falasDe(dia), [...l, ...soltos]);
+  // com o prazo de quando o registro foi feito: reabrir não o renova
+  if (soltos.length) gravarRascunho(falasDe(dia), [...l, ...soltos], Math.min(...soltos.map((s) => (s.desde as number) || Date.now())));
   return [...l, ...soltos];
 }
 

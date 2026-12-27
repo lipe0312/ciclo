@@ -29,8 +29,8 @@ import { abrirBebida, detalheBebida } from "./bebida.tsx";
 import { sugerirBebida } from "./bebida-regras.ts";
 import { escolhasDoFim } from "./dia-regras.ts";
 import { aoPararRolagemAoFim, rolarAoFim } from "./rolagem.ts";
-import { apagarFolhaSalvar, falasGuardadas, folhaSalvar, guardarFalas, guardarFolhaSalvar, guardarPendente, guardarTexto, marcarSemNome, soltarPendente, textoGuardado } from "./rascunho-comida.ts";
-import { lerRascunho } from "../../lib/store/rascunhos.ts";
+import { apagarFolhaSalvar, falasGuardadas, folhaSalvar, guardarFalas, guardarFolhaSalvar, guardarPendente, guardarTexto, marcarSemNome, soltarPendente, textoGuardado, jaRegistrado } from "./rascunho-comida.ts";
+import { lerRascunho, migrarRascunho } from "../../lib/store/rascunhos.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
@@ -56,11 +56,10 @@ const regsDaComida = (): RegistroRefeicao[] => foodRows().filter((f) => !f.bebid
 function abrirSalvar(text: string, meal: Meal | null) {
   const antes = folhaSalvar(); // #739 recarregou com a folha aberta: o nome volta
   const d = { name: antes?.text === text ? antes.name : "" };
-  const guardar = () => guardarFolhaSalvar({ text, meal, name: d.name });
-  guardar();
+  const guardar = () => (d.name ? guardarFolhaSalvar({ text, meal, name: d.name }) : apagarFolhaSalvar()); // abrir sem escrever não guarda
   const view = () => <>
     <SheetHead kicker="Registro rápido" title="Salvar como refeição" />
-    {antes?.text === text && antes.name && <AvisoRascunho onDescartar={closeSheet} />}
+    {antes?.text === text && antes.name && <AvisoRascunho oQue="nome" onDescartar={closeSheet} />}
     <p class="small sub" style="margin:8px 0">“{text}”</p>
     <label class="f" for="tpl-name">Nome (ex.: Marmita, Café padrão)</label>
     <input id="tpl-name" class="input" maxLength={40} value={d.name} onInput={(e) => { d.name = e.currentTarget.value; guardar(); }} />
@@ -111,10 +110,11 @@ function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string
     id, conta, texto: a.aviso, saida: SERVER ? { url: "/api/food", corpo } : undefined,
     desfazer: () => { soltarPendente(id); S.food = foodRows().filter((f) => f !== row); commit(); a.aposDesfazer?.(); },
     efetivar: async () => {
-      soltarPendente(id);
+      // #739 o rascunho só sai quando o envio chegou ou entrou na fila: fechado no meio (ou recusado), volta como prévia
+      const solta = () => soltarPendente(id);
       S.food = foodRows().filter((f) => f !== row);
-      if (perfilDaConta.atual() === conta) addFood(a.texto, meal, a.over, a.dia);
-      else void send("POST", "/api/food", corpo, conta).catch(() => {}); // a tela já é de outra conta: o registro vai para a conta que o pediu
+      if (perfilDaConta.atual() === conta) addFood(a.texto, meal, a.over, a.dia, solta);
+      else void send("POST", "/api/food", corpo, conta).then(solta, () => {}); // a tela já é de outra conta: o registro vai para a conta que o pediu
       commit();
     },
   });
@@ -155,9 +155,20 @@ function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
 }
 
 // ---------- a conversa ----------
-type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** #739 recuperada de um envio sem resposta: quando foi feito */ desde?: number; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
 /** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
 const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
+// #739 o id provisório vira o definitivo quando o servidor responde: o cartão (e o editor aberto) não remonta e o rascunho vai junto
+const ULTIMO_ID = new WeakMap<FoodRow, string>(), PRIMEIRO_ID = new Map<string, string>();
+export function chaveDaLinha(f: FoodRow): string {
+  const antes = ULTIMO_ID.get(f);
+  if (antes && antes !== f.id) {
+    PRIMEIRO_ID.set(f.id, PRIMEIRO_ID.get(antes) ?? antes);
+    for (const p of ["comida:ed:", "comida:beb:"]) migrarRascunho(p + antes, p + f.id);
+  }
+  ULTIMO_ID.set(f, f.id);
+  return PRIMEIRO_ID.get(f.id) ?? f.id;
+}
 let seq = 0;
 const novoId = () => `m${Date.now().toString(36)}-${++seq}`; // #739 a prévia guardada volta com o id: não pode repetir depois de recarregar
 
@@ -167,7 +178,8 @@ export function Conversa({ dia }: { dia: string }) {
   // #529 as falas são do dia em que foram feitas: ao trocar de dia a lista nova já nasce vazia (nada do dia anterior volta a montar como "nova")
   const [fs, setFs] = useState<{ dia: string; l: Fala[] }>(() => ({ dia, l: retomar(dia) }));
   const diaAgora = useRef(dia); diaAgora.current = dia;
-  const falas = fs.dia === dia ? fs.l : [];
+  // prévia recuperada de um envio que afinal chegou (a lista carregou depois) não se oferece de novo
+  const falas = (fs.dia === dia ? fs.l : []).filter((f) => !(f.k === "previa" && f.desde && jaRegistrado(dia, f.texto, f.desde)));
   const setFalas = (f: (l: Fala[]) => Fala[]) => setFs((o) => {
     if (dia !== diaAgora.current) return o;
     const l = f(o.dia === dia ? o.l : []); guardarFalas(dia, l);
@@ -344,7 +356,7 @@ export function Conversa({ dia }: { dia: string }) {
       itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
       bebida={f.bebida ? metaBebida(f) : undefined}
       onEditarBebida={f.bebida ? () => editarBebidaDe(f) : undefined}
-      onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); }}
+      onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); return ok; }}
       onApagar={() => { deleteFood(f.id); commit(); toast("Registro apagado"); }}
       onSalvarRefeicao={abrirSalvar} />;
   };
@@ -393,7 +405,7 @@ export function Conversa({ dia }: { dia: string }) {
       <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
         <li><DiaConversa>{dia === today ? "Hoje" : longDate(dia)}</DiaConversa></li>
         {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
-        {rows.map((f) => <li key={f.id}>
+        {rows.map((f) => <li key={chaveDaLinha(f)}>
           <BalaoEu hora={f.createdAt ? hhmm(f.createdAt) : null}>{f.text}</BalaoEu>
           <LinhaIa cls="cm-resp" cartoes={cartaoRegistrado(f)} />
         </li>)}
@@ -411,7 +423,7 @@ export function Conversa({ dia }: { dia: string }) {
             <Botao v="texto" onClick={() => setDispensados((l) => [...l, chaveSalvar])}>Agora não</Botao></div>
         </li>}
         <li><Faltando dia={dia} /></li>
-        {((recuperado.texto && tem) || falas.some((f) => recuperado.ids.includes(f.id))) && <li><AvisoRascunho onDescartar={() => {
+        {!editando && ((recuperado.texto && tem) || falas.some((f) => recuperado.ids.includes(f.id))) && <li><AvisoRascunho oQue="texto e prévias" onDescartar={() => {
           if (recuperado.texto) limpar();
           setFalas((l) => l.filter((x) => !recuperado.ids.includes(x.id)));
           setRecuperado({ texto: false, ids: [] });

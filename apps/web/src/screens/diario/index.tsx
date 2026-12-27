@@ -9,7 +9,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { D, loadDiario } from "../../lib/diario/estado.ts";
 import { Estado, Esqueleto } from "../../lib/aviso/index.tsx";
 import { Checkin, salvoCheckin } from "./checkin.tsx";
-import { CheckoutCard, salvoCheckout } from "./checkout.tsx";
+import { CheckoutCard, baseCheckout } from "./checkout.tsx";
 import { CalendarioFixo, Faixa, Folha30 } from "./calendario.tsx";
 import { openSheet } from "../../lib/folha/index.tsx";
 import { Saude } from "./saude.tsx";
@@ -28,7 +28,7 @@ function retomar(diaDaRota: string | undefined) {
   for (const id of rascunhosCom("")) {
     const [, tipo, d] = /^(ck|co|cardio|beb:diario):(\d{4}-\d{2}-\d{2})$/.exec(id) ?? [];
     if (!d || (diaDaRota && d !== diaDaRota) || mexidoHa(id) > 30 * 60_000) continue;
-    const vale = tipo !== "ck" && tipo !== "co" ? lerRascunho(id) !== undefined : Object.keys(camposDe(id, tipo === "ck" ? salvoCheckin(d) : salvoCheckout(d))).length > 0;
+    const vale = tipo !== "ck" && tipo !== "co" ? lerRascunho(id) !== undefined : Object.keys(camposDe(id, tipo === "ck" ? salvoCheckin(d) : baseCheckout(d))).length > 0;
     if (!vale) continue;
     if (D.sel !== d) { D.sel = d; commit(); }
     requestAnimationFrame(() => document.getElementById(tipo === "ck" ? "checkin" : "checkout")?.scrollIntoView({ block: "start" }));

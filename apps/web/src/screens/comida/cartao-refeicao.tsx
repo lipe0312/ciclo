@@ -13,7 +13,7 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
-import { apagarRascunho, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { apagarRascunho, gravarSeMexeu, lerRascunho } from "../../lib/store/rascunhos.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { pararRolagemAoFim } from "./rolagem.ts";
 import { fmt } from "../../lib/util.ts";
@@ -99,7 +99,7 @@ export interface PropsCartao {
   origem?: [EstadoDica, string];
   /** bebida: a linha de detalhe (a edição é a folha da bebida) */ bebida?: string; onEditarBebida?: () => void;
   /** entrou agora: pulso curto (dica 1) */ novo?: boolean;
-  onSalvar: (r: SalvarCartao) => void | Promise<void>;
+  onSalvar: (r: SalvarCartao) => unknown;
   /** registrado: apagar (2º toque em 3 s); prévia: descartar */ onApagar: () => void;
   onSalvarRefeicao: (text: string, meal: Meal | null) => void;
   /** ajustes de porção já salvos neste registro (o cartão reflete o salvo, não o texto original) e quem guarda os novos */
@@ -135,10 +135,12 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const manualIni = () => ({ kcal: p.manual && p.total.kcal ? String(p.total.kcal) : "", prot: p.manual && p.total.prot ? String(p.total.prot) : "" });
   const [d, setD] = useState(() => g?.d ?? { text: p.texto, meal: p.meal, ...manualIni() });
   const largar = () => { if (chaveEd) apagarRascunho(chaveEd); };
-  useLayoutEffect(() => { if (chaveEd && ed) gravarRascunho(chaveEd, { de, d, aj, gtxt }); }, [ed, d, aj, gtxt]);
+  useLayoutEffect(() => { // só a mexida grava: abrir o editor não deixa rascunho
+    if (chaveEd && ed) gravarSeMexeu(chaveEd, { de, d, aj, gtxt }, assinatura([d, aj, gtxt]) === assinatura([{ text: p.texto, meal: p.meal, ...manualIni() }, p.ajSalvo ?? {}, {}]));
+  }, [ed, d, aj, gtxt]);
   useEffect(() => {
     if (!g) return;
-    const t = setTimeout(() => { pararRolagemAoFim(); document.querySelector?.(`[data-ed="${p.id}"]`)?.scrollIntoView?.({ block: "center" }); }, 400);
+    const t = setTimeout(() => { pararRolagemAoFim(); document.querySelector?.(`[data-ed="${p.id}"]`)?.scrollIntoView?.({ block: "start" }); }, 400); // começa abaixo da pílula de métricas (scroll-margin de .cm-ref)
     return () => clearTimeout(t);
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -188,7 +190,8 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     // prévia com o texto igual: o que a pessoa não informou vem da soma dos itens (já com os ajustes); com o texto novo, quem chama estima o texto novo
     if (previa && !mudouTexto && (p.itens.length || p.totalFixo)) { const s = p.totalFixo && !temAj ? p.totalFixo : somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
     setEd(false); setConf(false);
-    await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
+    const ok = await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
+    if (ok === false) return setEd(true); // recusado: a edição e o rascunho ficam
     largar(); // só depois do envio: fechado no meio, a edição volta
     if (msg && !previa) toast(msg);
     // guarda as gramas finais (não o fator): a porção aprendida já entra nas estimativas futuras e o fator não é reaplicado (2× duas vezes ≠ 4×)
@@ -227,7 +230,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       : <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
       <BotaoIcone rotulo="Fechar a edição" icone="x" onClick={fechar} /></header>}
     {editor ? <>{resumoCartao}{editor.campos}</> : <>
-    {g && <AvisoRascunho onDescartar={fechar} />}
+    {g && <AvisoRascunho oQue="edição" onDescartar={fechar} />}
     <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
       <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
       <p class="tiny sub cm-nota">Mudar o texto refaz a estimativa; mudar a porção ou os números vale como ajuste seu.</p></div>

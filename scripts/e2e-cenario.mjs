@@ -1690,7 +1690,7 @@ async function diario(c) {
     await c.recarregar();
     ok(await c.esperar("document.querySelector('.sheet.open #coSteps')?.value === '4321'", 10000), "a folha do cardio não voltou com os passos");
     igual(await valorDe(c, "#coNote"), "dia corrido (fictício)", "a nota depois de recarregar");
-    ok(await c.ev("document.querySelector('#checkout').innerText.includes('Rascunho recuperado')"), "sem o aviso de rascunho recuperado");
+    ok(await c.esperar("document.querySelector('#checkout').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso de rascunho recuperado");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 480, deviceScaleFactor: 1, mobile: true });
     const alcanca = (sel) => c.ev(`(() => { const b = ${sel}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const a = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height >= 44 && b.contains(a); })()`);
     ok(await alcanca("[...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto')"), "com a tela baixa o Pronto da folha não é alcançável");
@@ -1699,7 +1699,7 @@ async function diario(c) {
     ok(await alcanca("document.querySelector('#checkout .dia-acao')"), "com a tela baixa o botão do checkout não é alcançável");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     ok(!(await c.ev(RASCUNHOS)).includes("4321"), "fechar a folha devia apagar o rascunho dela");
-    await c.clicar("Descartar o rascunho recuperado", "#checkout");
+    await c.clicar("Descartar rascunho do checkout", "#checkout");
     ok(await c.esperar(`document.querySelector('#coNote').value === '' && ${RASCUNHOS} === ''`, 4000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
   }, c);
 }
@@ -2271,7 +2271,6 @@ async function comida(c) {
   }, c);
   await passo("editar a porção dentro do cartão e apagar só no 2º toque", async () => {
     ok(await c.esperar("!!document.querySelector('.cm-ref .cm-ed') && !document.querySelector('.cm-ref .cm-ed:disabled')", 12000), "o registro não saiu do prazo do Desfazer");
-    await sleep(2500); // quando o id do servidor chega o cartão remonta e fecha o editor: deixa o envio terminar antes de abrir
     const antes = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
     await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
     ok(await c.esperar("!!document.querySelector('.cm-editando .cm-seg')", 4000), "o editor não abriu");
@@ -2295,12 +2294,11 @@ async function comida(c) {
     await esconder(c);
     await c.recarregar();
     ok(await c.esperar("document.querySelector('.cv-campo')?.value === 'meio abacate (fictício)' && !!document.querySelector('.cm-ref.pendente')", 10000), `não voltou: ${(await c.texto()).replace(/\s+/g, " ").slice(-200)}`);
-    ok(await c.ev("document.querySelector('.cm-thread').innerText.includes('Rascunho recuperado')"), "sem o aviso");
-    await c.clicar("Descartar o rascunho recuperado", ".cm-thread");
+    ok(await c.esperar("document.querySelector('.cm-thread').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso");
+    await c.clicar("Descartar texto e prévias", ".cm-thread");
     ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelector('.cv-campo').value === '' && ${RASCUNHOS} === ''`, 5000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
     await escrever("3 ovos e 2 pães");
     ok(await c.esperar("!!document.querySelector('.cm-thread .cm-ed:not([disabled])')", 10000), "sem refeição registrada para editar");
-    await sleep(2500); // idem: o id do servidor precisa ter chegado antes de abrir o editor
     await c.ev("document.querySelector('.cm-thread .cm-ed:not([disabled])').click()");
     ok(await c.esperar("!!document.querySelector('.cm-editando textarea')", 4000), "a edição não abriu");
     await escreverEm(c, ".cm-editando textarea", "arroz, frango e salada (fictício)");
@@ -2308,7 +2306,8 @@ async function comida(c) {
     await c.recarregar();
     ok(await c.esperar("document.querySelector('.cm-editando textarea')?.value === 'arroz, frango e salada (fictício)'", 10000), "a edição aberta não voltou");
     ok(await c.esperar("(() => { const r = document.querySelector('.cm-editando textarea')?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()", 4000), "a edição recuperada ficou fora da tela");
-    await c.clicar("Descartar o rascunho recuperado", ".cm-editando");
+    igual(await c.ev("document.querySelectorAll('.cm-thread .rascunho-aviso').length"), 1, "um aviso de rascunho por vez");
+    await c.clicar("Descartar edição", ".cm-editando");
     ok(await c.esperar(`!document.querySelector('.cm-editando') && ${RASCUNHOS} === ''`, 4000), "descartar a edição não limpou");
     // devolve o dia sem refeição para os passos seguintes
     await c.ev("document.querySelector('.cm-thread .cm-ed').click()");

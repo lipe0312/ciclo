@@ -23,7 +23,7 @@ test("anota só o que a pessoa mexeu, com o salvo de onde ela partiu; voltar ao 
   const salvo = { mood: 3, note: null };
   let c = anotarCampos({}, salvo, { note: "a" });
   c = anotarCampos(c, salvo, { note: "ab" });
-  assert.deepEqual(c, { note: { de: null, v: "ab" } });
+  assert.deepEqual(c, { note: { de: assinatura(null), v: "ab" } });
   assert.deepEqual(valoresDoRascunho(c), { note: "ab" });
   assert.deepEqual(anotarCampos(c, salvo, { note: null }), {});
   assert.deepEqual(anotarCampos({}, salvo, { mood: 3 }), {});
@@ -38,4 +38,21 @@ test("volta só o campo cujo salvo continua o mesmo: apagado ou mudado em outro 
   assert.deepEqual(valoresDoRascunho(camposValidos(c, { mood: 5, note: "antigo" })), { note: "antigo e mais" });
   // já salvo com o mesmo valor: nada pendente
   assert.deepEqual(camposValidos(c, { mood: 4, note: "antigo e mais" }), {});
+});
+
+test("o salvo não fica legível no rascunho: assinatura é um resumo curto", () => {
+  const salvo = { note: "dor no peito (fictício)", weightKg: 80.5 };
+  assert.ok(assinatura(salvo).length <= 16);
+  const c = anotarCampos({}, salvo, { note: "outra" });
+  assert.ok(!JSON.stringify(c).includes("dor no peito"), JSON.stringify(c));
+});
+
+test("registro apagado em outro lugar não é recriado; campo que já estava vazio nele também não", () => {
+  const havia = { _registro: true, note: null, mood: 3 };
+  const c = anotarCampos({}, havia, { note: "a mais" });
+  assert.deepEqual(valoresDoRascunho(camposValidos(c, havia)), { note: "a mais" });
+  assert.deepEqual(camposValidos(c, { _registro: false, note: null, mood: null }), {});
+  // começado sem registro nenhum: segue valendo enquanto não houver
+  const novo = anotarCampos({}, { _registro: false, note: null }, { note: "x" });
+  assert.deepEqual(valoresDoRascunho(camposValidos(novo, { _registro: false, note: null })), { note: "x" });
 });

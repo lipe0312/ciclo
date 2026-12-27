@@ -6,7 +6,8 @@ import { FOODBASE, salvarAlimento, voltarAlimento } from "../../lib/store/regras
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { fmt } from "../../lib/util.ts";
-import { apagarRascunho, gravarRascunho, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { assinatura } from "@ciclo/core";
+import { apagarRascunho, gravarSeMexeu, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -21,10 +22,9 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
   const u0 = a.unidades[0], v = porUnidade(a, u0);
   const base = { nome: a.nome, g: String(u0.g), kcal: String(v.kcal), prot: String(v.prot), carb: String(v.carb), gord: String(v.gord), outras: a.unidades.slice(1).map((u) => String(u.g)) };
   // #739 recarregou com o ajuste aberto: os valores voltam, enquanto o alimento for o mesmo de quando a folha abriu
-  const chave = AJUSTE + a.key, de = JSON.stringify(base), antes = lerRascunho<{ de: string; d: typeof base }>(chave);
-  const d = antes?.de === de ? antes.d : base, voltou = JSON.stringify(d) !== de;
-  const guardar = () => gravarRascunho(chave, { de, d });
-  guardar();
+  const chave = AJUSTE + a.key, de = JSON.stringify(base), marca = assinatura(base), antes = lerRascunho<{ de: string; d: typeof base }>(chave);
+  const d = antes?.de === marca ? antes.d : { ...base, outras: [...base.outras] }, voltou = JSON.stringify(d) !== de;
+  const guardar = () => gravarSeMexeu(chave, { de: marca, d }, JSON.stringify(d) === de);
   const salvar = () => {
     const g = num(d.g), m = { kcal: num(d.kcal), prot: num(d.prot), carb: num(d.carb), gord: num(d.gord) };
     if (!g || g > 1000) return toast("Gramas da unidade: de 1 a 1000");
@@ -40,7 +40,7 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
     <div><label class="f" for={id}>{label}</label><input id={id} class="input num" inputMode="decimal" value={d[k]} onInput={(e) => { d[k] = e.currentTarget.value; guardar(); }} /></div>;
   const view = () => <>
     <SheetHead kicker="Base de alimentos" title={`Ajustar: ${a.curto}`} />
-    {voltou && <AvisoRascunho onDescartar={closeSheet} />}
+    {voltou && <AvisoRascunho oQue="mudanças" onDescartar={closeSheet} />}
     <p class="small sub" style="margin:8px 0">Vale para os próximos registros; os antigos ficam como estão. {a.fonte === "rotulo" ? "Valor inicial: média de rótulos." : "Valor inicial: TACO."}</p>
     <label class="f" for="al-nome">Nome</label>
     <input id="al-nome" class="input" maxLength={60} value={d.nome} onInput={(e) => { d.nome = e.currentTarget.value; guardar(); }} />

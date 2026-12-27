@@ -26,7 +26,7 @@ export const CK: Record<string, { nm: string; ic: NomeIco; opts: [number, string
 // o que o formulário mostra sem rascunho; a nota vem do Diário (o /api/state não traz)
 export function salvoCheckin(d: string): Record<string, any> {
   const s = checkinOf(d) as Record<string, any> | undefined;
-  return { ...Object.fromEntries(Object.keys(CK).map((k) => [k, s?.[k] ?? null])), pesoTxt: s?.weightKg != null ? String(s.weightKg) : "", note: D.checkins[d]?.note ?? null };
+  return { _registro: !!(s ?? D.checkins[d]), ...Object.fromEntries(Object.keys(CK).map((k) => [k, s?.[k] ?? null])), pesoTxt: s?.weightKg != null ? String(s.weightKg) : "", note: D.checkins[d]?.note ?? null };
 }
 
 export function Checkin() {
@@ -44,7 +44,7 @@ export function Checkin() {
   const quando = d === today ? "hoje" : longDate(d);
   function save() {
     const w = parseFloat(((document.getElementById("ckWeight") as HTMLInputElement | null)?.value || "").replace(",", "."));
-    const { pesoTxt: _peso, ...form } = draft;
+    const { pesoTxt: _peso, _registro: _r, ...form } = draft;
     const v = { ...(saved ?? {}), ...form, weightKg: Number.isFinite(w) ? w : (saved as { weightKg?: number | null } | undefined)?.weightKg ?? null } as Record<string, any>;
     const miss = Object.keys(CK).filter((k) => v[k] == null);
     if (miss.length) return setFalta(`Falta: ${miss.map((k) => CK[k].nm.toLowerCase()).join(", ")}`);
@@ -72,7 +72,7 @@ export function Checkin() {
       <div class="dia-ck-t"><p class="kicker">Check-in da manhã · {quando}</p><h2 class="dia-tit">Como você está?</h2></div>
       <span class="small sub num dia-prog" aria-live="polite">{feitos} de {Object.keys(CK).length}</span></div>
     <p class="small sub">É o dado mais importante da revisão de domingo. Toque e pronto: 10 segundos.</p>
-    {havia && pendente && <AvisoRascunho onDescartar={() => { apagarRascunho(id); setEditando(false); setFalta(""); redesenha((x) => x + 1); }} />}
+    {havia && pendente && <AvisoRascunho oQue="rascunho do check-in" onDescartar={() => { apagarRascunho(id); setEditando(false); setFalta(""); redesenha((x) => x + 1); }} />}
     <div class="dia-campos">{Object.entries(CK).map(([k, c]) => <div class="dia-ckl" key={k}>
       <p class="dia-rot"><Ico nome={c.ic} cls="dia-ri" />{c.nm}</p>
       <Seg opts={c.opts} value={draft[k]} label={c.nm} onPick={(v) => { setFalta(""); mudar({ [k]: v }); }} />

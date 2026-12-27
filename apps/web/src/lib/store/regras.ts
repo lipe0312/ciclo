@@ -276,14 +276,16 @@ export async function loadDiet() {
   commit();
 }
 
+/** #739 O registro ainda indo: a edição feita nesse meio-tempo espera o id do servidor. */
+const envios = new WeakMap<FoodRow, Promise<unknown>>();
 /** `meal` omitido = pela palavra do texto ou pela hora. Outras telas (caixa do Claude) chamam só com o texto. */
-export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today) {
+export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today, /** #739 chegou ou entrou na fila */ aoEnviar?: () => void) {
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
   const e = estimarTexto(text), kcal = over ? over.kcal : e.kcal || null, prot = over ? over.prot : e.prot || null;
   lembrarLocal(e.partes);
   const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null };
   S.food.push(row);
-  send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); }).catch(() => {});
+  envios.set(row, send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); aoEnviar?.(); }).catch(() => {}));
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -331,7 +333,8 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     row.source = "local"; row.confidence = null;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
-  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body), indo = envios.get(row);
+  return (indo ? indo.then(enviar) : enviar()).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
     .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
 }
 /** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */

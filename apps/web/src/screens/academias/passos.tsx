@@ -38,7 +38,8 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   // #739 o formulário fica no rascunho da conta até salvar ou cancelar; na edição, só volta se o lugar salvo ainda for o mesmo
   const salvo = rascunhoDe(inicial ?? undefined);
   const base = { i: 0, auto: !editar, d: editar ? salvo : { ...salvo, name: nomePadrao(salvo.kind) } };
-  const r = useRascunho(`acad:${id ?? "novo"}${so ? `:${so}` : ""}`, base, editar ? salvo : "");
+  const r = useRascunho(`acad:${id ?? "novo"}${so ? `:${so}` : ""}`, base, editar ? salvo : "",
+    ({ d: { address: _a, lat: _l, lng: _g, ...d }, ...v }) => ({ ...v, d })); // endereço e ponto podem ser a casa: só na memória
   const { i, d, auto } = r.v; // auto: nome ainda é o sugerido (muda junto com o tipo)
   const setI = (n: number) => r.muda({ i: n });
   const set = (p: Partial<LugarRascunho>) => { pararPulso(); r.muda({ d: { ...r.atual.current.d, ...p } }); };
@@ -89,7 +90,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
       {editar && !so ? <Botao v="texto" disabled={busy || !PASSOS[0].ok} onClick={salvar}>Salvar agora</Botao> : <span />}</div>
     <Barra pct={pct} rotulo="Progresso do cadastro" />
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
-    {r.recuperado && <AvisoRascunho onDescartar={r.limpar} />}
+    {r.recuperado && <AvisoRascunho oQue={editar ? "mudanças" : "cadastro"} onDescartar={r.limpar} />}
     {/* #79 a tela é chamada como função: como <Tela /> (função nova a cada render) o input remontava e o teclado fechava */}
     <div class={`pp-body ${classePulso()}`}>{P.tela()}</div>
     <div class="pp-cta">{ultimo

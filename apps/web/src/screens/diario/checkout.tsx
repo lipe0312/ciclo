@@ -4,7 +4,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { assinatura, valoresDoRascunho } from "@ciclo/core";
-import { apagarDepoisDeEnviar, apagarRascunho, camposDe, gravarRascunho, lerRascunho, mexerCampos } from "../../lib/store/rascunhos.ts";
+import { apagarDepoisDeEnviar, apagarRascunho, camposDe, descarregar, gravarSeMexeu, lerRascunho, mexerCampos } from "../../lib/store/rascunhos.ts";
+import { aoSair } from "../../lib/ciclo-vida/index.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
@@ -48,8 +49,8 @@ function FolhaCardio({ id: chave, inicial, aoSalvar }: { id: string; inicial: Ch
   const [passos, setPassos] = useState(guardada?.passos ?? (inicial?.steps != null ? String(inicial.steps) : ""));
   const atual = useRef(c); atual.current = c; // o "Pronto" lê o que o campo acabou de gravar
   const passosAgora = useRef(passos); passosAgora.current = passos;
-  const guardar = () => { if (isSheetOpen()) gravarRascunho(chave, { de, c: atual.current, passos: passosAgora.current }); };
-  useEffect(guardar, []);
+  const guardar = () => { if (isSheetOpen()) gravarSeMexeu(chave, { de, c: atual.current, passos: passosAgora.current }, // abrir não guarda
+    assinatura(atual.current) === assinatura(inicial ?? {}) && passosAgora.current === (inicial?.steps != null ? String(inicial.steps) : "")); };
   const muda = (novo: Cardio) => { atual.current = novo; setC(novo); guardar(); };
   const tipo = (id: string) => muda({ ...atual.current, type: id || undefined, minutes: id ? atual.current.minutes ?? 20 : undefined });
   function pronto() {
@@ -82,16 +83,19 @@ export function salvoCheckout(d: string): Checkout {
   return { ...base, cardio, ...(treinouDia != null ? { trained: treinouDia } : {}) };
 }
 
+/** A base do rascunho: o salvo e se o registro existe (apagado em outro aparelho não volta por um rascunho). */
+export const baseCheckout = (d: string) => ({ ...salvoCheckout(d), _registro: !!D.checkouts[d] });
+
 export function CheckoutCard() {
   const d = D.sel, id = `co:${d}`, idFolha = `cardio:${d}`;
   const saved = D.checkouts[d];
   const [, redesenha] = useState(0);
   // #739 só o que a pessoa mexeu vai para o rascunho; o resto é sempre o salvo de agora (apagado ou mudado em outro lugar não volta)
-  const salvo = salvoCheckout(d), campos = camposDe(id, salvo), pendente = Object.keys(campos).length > 0;
+  const salvo = salvoCheckout(d), campos = camposDe(id, baseCheckout(d)), pendente = Object.keys(campos).length > 0;
   const havia = useMemo(() => pendente, [d]);
   const c: Checkout = { ...salvo, ...valoresDoRascunho(campos) };
   const atual = useRef(c); atual.current = c; // a folha do cardio fica aberta com o `set` de quando abriu: sempre sobre o rascunho de agora (uma nota ditada nesse meio-tempo não se perde)
-  const set = (p: Partial<Checkout>) => { const s = salvoCheckout(d); atual.current = { ...s, ...valoresDoRascunho(mexerCampos(id, s, p)) }; redesenha((x) => x + 1); };
+  const set = (p: Partial<Checkout>) => { atual.current = { ...salvoCheckout(d), ...valoresDoRascunho(mexerCampos(id, baseCheckout(d), p)) }; redesenha((x) => x + 1); };
   const abrirCardio = (de?: Element) => { const inicial = atual.current.cardio; openSheet(() => <FolhaCardio id={idFolha} inicial={inicial} aoSalvar={(n) => set({ cardio: n })} />, () => apagarRascunho(idFolha), { de }); };
   const idBebida = `beb:diario:${d}`;
   const abrirBebidaDoDia = () => abrirBebida({ dia: d, chave: idBebida, onSave: (text, m) => {
@@ -108,6 +112,8 @@ export function CheckoutCard() {
     });
     return () => clearTimeout(t);
   }, [d]);
+  // #739 ao esconder, o número ainda aberto (água, minutos) é fechado e vai para o rascunho
+  useEffect(() => aoSair(() => { conferirCampos(); descarregar(); }), []);
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
   function save() {
@@ -134,7 +140,7 @@ export function CheckoutCard() {
     <div class="dia-ck-cab"><EstadoIco feito={!!saved} rotulo={saved ? "Checkout feito" : "Checkout pendente"} />
       <div class="dia-ck-t"><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 class="dia-tit">Como foi o dia?</h2></div></div>
     {saved?.source === "claude" && <Dica estado="atencao" texto role="note" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
-    {havia && pendente && <AvisoRascunho onDescartar={() => { apagarRascunho(id); apagarRascunho(idFolha); redesenha((x) => x + 1); }} />}
+    {havia && pendente && <AvisoRascunho oQue="rascunho do checkout" onDescartar={() => { apagarRascunho(id); apagarRascunho(idFolha); redesenha((x) => x + 1); }} />}
     <div class="dia-campos">
       <section class="dia-grupo"><h3 class="dia-g-t">Corpo</h3>
         <div class="dia-ckl"><Rot ic="halter">Treinou?</Rot>

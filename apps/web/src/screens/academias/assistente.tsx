@@ -21,7 +21,7 @@ export function AssistenteAcademias({ onManual }: { onManual: () => void }) {
   // a resposta leve do quiz ("academia, casa ou os dois") já sugere o tipo
   const sugerido: Tipo = S.profile.places?.length === 1 && S.profile.places[0] === "casa" ? "casa" : "completa";
   // #739 o que foi respondido fica no rascunho da conta: sessão vencida ao salvar, recarregar ou app morto não zera o assistente
-  const r = useRascunho("acad:assistente", { i: 0, tipo: sugerido as Tipo, nome: nomeDe(sugerido), auto: true, dias: [] as C.Dow[], ponto: null as Ponto | null, endereco: "" }, "");
+  const r = useRascunho("acad:assistente", { i: 0, tipo: sugerido as Tipo, nome: nomeDe(sugerido), auto: true, dias: [] as C.Dow[], ponto: null as Ponto | null, endereco: "" }, "", ({ ponto: _p, endereco: _e, ...v }) => v); // endereço e ponto podem ser a casa: só na memória
   const { tipo, nome, auto, dias, ponto, endereco } = r.v;
   const [vez, setVez] = useState(0);
   const nomeOk = nome.trim().length > 0 && nome.trim().length <= C.PLACE_NAME_MAX;
@@ -41,7 +41,7 @@ export function AssistenteAcademias({ onManual }: { onManual: () => void }) {
       <p class="small sub" style="margin-top:10px">{dias.length ? `${dias.length} dia(s) por semana.` : "Nenhum dia marcado."}</p></> },
   ];
   return <>
-    {r.recuperado && <AvisoRascunho onDescartar={() => { r.limpar(); setVez(vez + 1); }} />}
+    {r.recuperado && <AvisoRascunho oQue="cadastro" onDescartar={() => { r.limpar(); setVez(vez + 1); }} />}
     <MiniAssistente key={vez} passoInicial={r.v.i} onPasso={(i) => r.muda({ i })} tela="academias" passos={passos} concluir="Salvar lugar" onManual={() => { r.limpar(); onManual(); }} onFim={async () => {
     const base = DEFAULT_GYMS[TIPOS.find((t) => t[0] === tipo)![3]];
     const depois = antesDoPrimeiro(); // #139 1º lugar: a página dele oferece "Refazer a semana"

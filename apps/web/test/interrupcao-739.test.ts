@@ -37,6 +37,16 @@ async function abrirPagina() {
         export { getSemana } from "./src/screens/semana/estado.ts";
         export { AssistenteAcademias } from "./src/screens/academias/assistente.tsx";
         export { limparNavegador } from "./src/screens/conta/comum.tsx";
+        export { reterCache } from "./src/lib/store/dono.ts";
+        export { respostaTreino, responderTreino } from "./src/lib/diario/estado.ts";
+        export { CartaoRefeicao } from "./src/screens/comida/cartao-refeicao.tsx";
+        export { PassoAPasso } from "./src/screens/academias/passos.tsx";
+        export { falasGuardadas, guardarPendente } from "./src/screens/comida/rascunho-comida.ts";
+        export { chaveDaLinha } from "./src/screens/comida/registro.tsx";
+        export { addFood, editFood } from "./src/lib/store/regras.ts";
+        export { abrirBebida } from "./src/screens/comida/bebida.tsx";
+        export { Recap } from "./src/screens/diario/recap.tsx";
+        export { closeSheet, isSheetOpen, Folha } from "./src/lib/folha/index.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
     },
@@ -129,12 +139,14 @@ test("checkout e check-in: recarregar no meio traz o que foi escrito, com aviso 
   const nova = await abrirPagina();
   r = montar(nova, nova.CheckoutCard);
   assert.equal(nota(r, "coNote").value, "dia corrido (fictício)");
+  await new Promise((ok) => setTimeout(ok, 80)); // o texto do aviso entra depois do role=status (efeito)
   assert.ok(texto(r).includes("Rascunho recuperado"));
   const k2 = montar(nova, nova.Checkin);
   assert.equal(nota(k2, "ckNote").value, "acordei bem (fictício)");
   assert.equal(nota(k2, "ckWeight").value, "80,5");
   botao(r, "Descartar").click(); await tick();
   assert.ok(!guardado().includes("dia corrido"));
+  await new Promise((ok) => setTimeout(ok, 80)); // o texto do aviso entra depois do role=status (efeito)
   assert.ok(!texto(r).includes("Rascunho recuperado"));
   nova.apagarRascunho(`ck:${nova.D.sel}`);
 });
@@ -148,6 +160,7 @@ test("apagado ou mudado em outro lugar não ressuscita; envio recusado mantém o
   const depois = await abrirPagina(); // o servidor já não tem o registro
   r = montar(depois, depois.CheckoutCard);
   assert.equal(nota(r, "coNote").value, "");
+  await new Promise((ok) => setTimeout(ok, 80)); // o texto do aviso entra depois do role=status (efeito)
   assert.ok(!texto(r).includes("Rascunho recuperado"));
 
   digitar(nota(r, "coNote"), "noite tranquila");
@@ -271,9 +284,248 @@ test("assistente de Academias: sessão vencida ao salvar não perde nome, endere
   m = await abrirNa("#academias"); m.S.account = { id: "conta-a" };
   r = montar(m, m.AssistenteAcademias);
   assert.ok(texto(r).includes("Onde fica?"), texto(r));
+  await new Promise((ok) => setTimeout(ok, 80)); // o texto do aviso entra depois do role=status (efeito)
   assert.ok(texto(r).includes("Rascunho recuperado"));
   botao(r, "Voltar").click(); await tick();
   assert.equal(nota(r, "ass-nome").value, "Academia Fictícia");
   botao(r, "Descartar").click(); await tick();
   assert.equal(guardado(), "");
+});
+
+// ---------- revisão de segurança, LGPD e Codex: duas páginas vivas, aparelho sem `cache-conta`, armazenamento cheio ----------
+const RK = "ciclo:v1:rascunhos", DONO = "ciclo:v1:cache-conta", CONFERIR = "ciclo:v1:cache-conferir";
+const g = (k: string) => localStorage.getItem(k);
+const ls = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v));
+const zerar = () => { localStorage.clear(); contaDoServidor = "conta-a"; semSinal = false; ligarServidor(); };
+
+test("1. aba velha de A não lê, não apaga e não grava quando o aparelho já é de B", async () => {
+  zerar(); ls(DONO, "conta-a");
+  const a = await abrirNa("#diario"); a.S.account = { id: "conta-a" };
+  contaDoServidor = "conta-b";
+  const b = await abrirNa("#diario"); await b.loadServer();
+  b.gravarRascunho("ck:hoje", { note: "nota de B" }); b.descarregar();
+  const antes = g(RK);
+  assert.equal(a.lerRascunho("ck:hoje"), undefined);
+  a.gravarRascunho("ck:hoje", { note: "saude de A" }); a.descarregar(); a.apagarRascunho("ck:hoje");
+  assert.equal(g(RK), antes);
+});
+
+test("1b. ?demo não toca nos rascunhos reais", async () => {
+  zerar(); ls(RK, { conta: "conta-a", itens: { x: { em: Date.now(), v: "real" } } });
+  const antes = g(RK);
+  (location as any).search = "?demo";
+  const d = await abrirNa("#diario");
+  d.lerRascunho("x"); d.gravarRascunho("x", "de mentira"); d.descarregar(); d.apagarRascunho("x");
+  (location as any).search = "";
+  assert.equal(g(RK), antes);
+});
+
+test("2. aparelho sem cache-conta: o dono é fixado ao passar por entrar, antes de o login regravar a conta", async () => {
+  zerar(); ls("ciclo:v1:conta", "conta-a");
+  const e = await abrirNa("#entrar");
+  ls(`ciclo:v1:srv:${e.today}`, { ui: {}, plan: { name: "TREINO DE A" }, past: {}, pastOutra: {} });
+  ls("ciclo:v1:conta", "conta-b"); contaDoServidor = "conta-b"; // o reaceite/login de B regravou a chave
+  const b = await abrirNa("#hoje");
+  assert.equal(b.loadLocal(), false);
+  await b.loadServer();
+  assert.equal(b.S.plan, null);
+  assert.ok(!(g(`ciclo:v1:srv:${b.today}`) ?? "").includes("TREINO DE A"));
+});
+
+test("2b. cache retido sem dono conhecido é apagado, nunca liberado", async () => {
+  zerar(); ls(CONFERIR, 1);
+  const m = await abrirNa("#hoje");
+  ls(`ciclo:v1:srv:${m.today}`, { ui: {}, plan: { name: "DE NINGUÉM" }, past: {}, pastOutra: {} });
+  await m.loadServer();
+  assert.equal(m.S.plan, null);
+});
+
+test("3. a aba de A já aberta não solta a marca que protege o login de B; o sucesso do login remarca", async () => {
+  zerar(); ls(DONO, "conta-a"); ls("ciclo:v1:conta", "conta-a");
+  const a = await abrirNa("#hoje"); a.S.account = { id: "conta-a" };
+  await abrirNa("#convite/x");
+  assert.equal(g(CONFERIR), "1");
+  await a.loadServer();
+  assert.equal(g(CONFERIR), "1");
+  localStorage.removeItem(CONFERIR);
+  a.reterCache(); // o que as telas de entrar chamam no sucesso
+  assert.equal(g(CONFERIR), "1");
+});
+
+test("4. aba sem sinal e sem conta carregada não grava o treino de A no aparelho que já é de B", async () => {
+  zerar(); ls(DONO, "conta-a");
+  const a = await abrirNa("#hoje");
+  a.S.plan = { name: "TREINO DE A" }; a.S.ui.locked = true;
+  contaDoServidor = "conta-b"; const b = await abrirNa("#hoje"); await b.loadServer();
+  const antes = g(`ciclo:v1:srv:${a.today}`);
+  a.commit();
+  assert.equal(g(`ciclo:v1:srv:${a.today}`), antes);
+  a.gravarRascunho("ck:x", "de A"); a.descarregar();
+  assert.equal(g(RK), null);
+});
+
+test("4b. texto digitado sem dono conhecido fica só na memória e não vai para a conta que for confirmada", async () => {
+  zerar();
+  const m = await abrirNa("#hoje");
+  m.gravarRascunho("comida:texto", "de quem?"); m.descarregar();
+  assert.equal(g(RK), null);
+  m.S.account = { id: "conta-b" }; m.descarregar();
+  assert.equal(g(RK), null);
+});
+
+test("5. armazenamento cheio: sem poder marcar, apaga os caches; a resposta de treinar também é retida", async () => {
+  zerar(); ls(DONO, "conta-a");
+  const a = await abrirNa("#hoje");
+  ls(`ciclo:v1:srv:${a.today}`, { ui: {}, plan: { name: "TREINO DE A" }, past: {}, pastOutra: {} });
+  a.responderTreino("sim"); assert.equal(a.respostaTreino(), "sim");
+  const set = localStorage.setItem;
+  (localStorage as any).setItem = () => { throw new Error("QuotaExceeded"); };
+  try {
+    await abrirNa("#entrar");
+    const b = await abrirNa("#hoje");
+    assert.equal(b.loadLocal(), false); assert.equal(b.S.plan, null); assert.equal(b.respostaTreino(), null);
+  } finally { (localStorage as any).setItem = set; }
+  ls("ciclo:v1:treinar:2026-01-01", "sim"); ls(CONFERIR, 1);
+  assert.equal((await abrirNa("#hoje")).respostaTreino("2026-01-01"), null);
+});
+
+test("6. marca posta por outra aba: a sessão em andamento segue sendo gravada e não é trocada pela cópia velha", async () => {
+  zerar(); ls(DONO, "conta-a");
+  const a = await abrirNa("#treino"); await a.loadServer();
+  a.S.session = { id: "s1", date: a.today, startedAt: Date.now(), finishedAt: null, plan: { items: [] }, logs: { x: [{ kg: "10", done: true }] } }; a.commit();
+  ls(CONFERIR, 1);
+  a.S.session.logs.x.push({ kg: "12", done: true }); a.commit();
+  assert.equal(JSON.parse(g("ciclo:v1:srv:sessao")!).logs.x.length, 2);
+  await a.loadServer();
+  assert.equal(a.S.session.logs.x.length, 2);
+});
+
+test("7. vencido sai do aparelho na abertura do app e na leitura", async () => {
+  zerar();
+  const itens = () => ({ conta: "conta-a", itens: { velho: { em: Date.now() - 49 * 3_600_000, v: "saude velha" }, novo: { em: Date.now(), v: 1 } } });
+  ls(RK, itens()); const a = await abrirNa("#hoje");
+  assert.ok(!g(RK)!.includes("saude velha") && g(RK)!.includes("novo"), "na abertura");
+  a.S.account = { id: "conta-a" }; ls(RK, itens());
+  assert.equal(a.lerRascunho("velho"), undefined);
+  assert.ok(!g(RK)!.includes("saude velha"), "na leitura");
+});
+
+test("8. regravar o mesmo conteúdo não renova o prazo", async () => {
+  zerar(); const a = await abrirNa("#hoje"); a.S.account = { id: "conta-a" };
+  const em = Date.now() - 3_600_000;
+  ls(RK, { conta: "conta-a", itens: { x: { em, v: { a: 1 } } } });
+  a.gravarRascunho("x", { a: 1 }); a.descarregar();
+  assert.equal(JSON.parse(g(RK)!).itens.x.em, em);
+});
+
+const cartao = (onSalvar?: () => Promise<boolean>) => ({ modo: "registrado", id: "r1", texto: "arroz (fictício)", meal: "almoco", itens: [], total: { kcal: 100, prot: 2 }, origem: "estimativa", travado: false, onSalvar, onApagar() {} });
+function montarCom(m: any, C: unknown, props: object) {
+  const r = document.createElement("div") as unknown as No;
+  m.render(m.h(C, props), r);
+  return r;
+}
+const rotulado = (r: No, t: string) => r.todos().find((e) => e.localName === "button" && (e.getAttribute("aria-label") ?? texto(e)).includes(t))!;
+
+test("16. abrir sem mexer não gera rascunho nem aviso (cartão, cardio, lugar novo, edição de lugar)", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const c = montarCom(a, a.CartaoRefeicao, cartao());
+  rotulado(c, "ditar").click(); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "cartão");
+  const co = montarCom(a, a.CheckoutCard, {}), folha = montarCom(a, a.Folha, { tick: 0 });
+  botao(co, "Cardio ou atividade").click(); await tick(); montarCom(a, a.Folha, { tick: 1 }); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "folha do cardio");
+  void folha; a.closeSheet();
+  montarCom(a, a.PassoAPasso, { onDone() {} }); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "lugar novo");
+  const acad = montarCom(a, a.AssistenteAcademias, { onManual() {} });
+  botao(acad, "Continuar").click(); await tick(); botao(acad, "Voltar").click(); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "assistente: andar e voltar sem responder");
+  montarCom(a, a.Checkin, {}); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "check-in");
+  a.abrirBebida({ dia: a.today, chave: "comida:beb:x", onSave() {} }); montarCom(a, a.Folha, { tick: 2 }); await tick(); a.descarregar();
+  assert.equal(g(RK), null, "folha da bebida");
+  a.closeSheet();
+});
+
+test("12. edição que o servidor recusa mantém o rascunho", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const c = montarCom(a, a.CartaoRefeicao, cartao(async () => false));
+  rotulado(c, "ditar").click(); await tick();
+  digitar(c.todos().find((e) => e.localName === "textarea")!, "arroz e feijão (fictício)"); await tick();
+  botao(c, "Salvar").click(); await tick(); a.descarregar();
+  assert.ok((g(RK) ?? "").includes("arroz e feij"), g(RK) ?? "sem rascunho");
+});
+
+test("10. lugar: endereço e ponto ficam fora do rascunho; nome e dias ficam", async () => {
+  zerar(); const a = await abrirNa("#academias"); a.S.account = { id: "conta-a" };
+  const r = montarCom(a, a.AssistenteAcademias, { onManual() {} });
+  const avancar = async (t = "Continuar") => { botao(r, t).click(); await tick(); };
+  await avancar(); digitar(nota(r, "ass-nome"), "Academia Fictícia"); await avancar();
+  const end = r.todos().find((e) => e.localName === "input")!;
+  digitar(end, "Rua Fictícia, 100"); await tick(); a.descarregar();
+  assert.ok(g(RK)!.includes("Academia Fictícia"));
+  assert.ok(!g(RK)!.includes("Rua Fict"), g(RK)!);
+});
+
+test("14. registro no prazo do Desfazer: o rascunho fica até o envio terminar e não volta se já está registrado", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const p = { dia: a.today, texto: "pao (fictício)", meal: null, kcal: 100, prot: 3 };
+  a.guardarPendente("p1", p); a.descarregar();
+  dispatchEvent(new Event("pagehide"));
+  assert.ok(g(RK)!.includes("comida:pend:p1"), "fechar a página não apaga o que pode não ter saído");
+  assert.deepEqual(a.falasGuardadas(a.today), [], "em andamento não volta como prévia");
+  const b = await abrirNa("#comida"); b.S.account = { id: "conta-a" };
+  b.S.food = [{ id: "srv", date: b.today, text: p.texto, kcal: 100, prot: 3, meal: null, source: "local", confidence: null, createdAt: Date.now() }];
+  assert.deepEqual(b.falasGuardadas(b.today), []);
+  b.descarregar();
+  assert.ok(!(g(RK) ?? "").includes("comida:pend:p1"));
+});
+
+test("13. a resposta de dor articular do fim do treino volta com a sessão, e sai dos dias anteriores", async () => {
+  zerar(); const a = await abrirNa("#treino"); a.S.account = { id: "conta-a" };
+  a.S.ui.fb = { pump: 2, joint: true }; a.commit();
+  const b = await abrirNa("#treino"); b.loadLocal();
+  assert.equal(b.S.ui.fb.joint, true);
+  ls("ciclo:v1:srv:2020-01-01", { ui: { fb: { joint: true } } });
+  await abrirNa("#hoje");
+  assert.ok(!g("ciclo:v1:srv:2020-01-01")!.includes('"joint":true'));
+});
+
+test("13b. número com o campo ainda aberto entra no rascunho ao esconder", async () => {
+  zerar(); const a = await abrirNa("#diario"); a.S.account = { id: "conta-a" };
+  const co = montarCom(a, a.CheckoutCard, {});
+  co.todos().find((e) => e.localName === "button" && (e.getAttribute("aria-label") ?? "").startsWith("Água"))!.click(); await tick();
+  digitar(co.todos().find((e) => e.localName === "input" && (e.getAttribute("aria-label") ?? "").startsWith("Água"))!, "1,5"); await tick();
+  (document as any).hidden = true;
+  sairDaPagina();
+  (document as any).hidden = false;
+  assert.ok((g(RK) ?? "").includes("1500"), g(RK) ?? "sem rascunho");
+});
+
+test("12b. o id definitivo chega: a linha não muda de chave e o rascunho da edição vai junto, com o mesmo prazo", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const em = Date.now() - 3_600_000, linha = { id: "provisorio" };
+  ls(RK, { conta: "conta-a", itens: { "comida:ed:provisorio": { em, v: "edição" } } });
+  assert.equal(a.chaveDaLinha(linha), "provisorio");
+  linha.id = "definitivo";
+  assert.equal(a.chaveDaLinha(linha), "provisorio");
+  assert.deepEqual(Object.keys(JSON.parse(g(RK)!).itens), ["comida:ed:definitivo"]);
+  assert.equal(JSON.parse(g(RK)!).itens["comida:ed:definitivo"].em, em);
+});
+
+test("12c. salvar a edição antes de o id do servidor chegar espera o registro e usa o id definitivo", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const urls: string[] = [];
+  let solta!: () => void;
+  const portao = new Promise<void>((ok) => { solta = ok; });
+  globalThis.fetch = async (path, init = {}) => {
+    urls.push(`${init.method ?? "GET"} ${String(path)}`);
+    if (init.method === "POST") { await portao; return Response.json({ id: "srv-1" }); }
+    return Response.json({ dia: [] });
+  };
+  const linha = a.addFood("arroz (fictício)", null);
+  const editado = a.editFood(linha.id, { text: "arroz e feijão (fictício)" });
+  setTimeout(solta, 20);
+  assert.equal(await editado, true);
+  assert.ok(urls.some((u) => u.startsWith("PUT /api/food/srv-1")), urls.join());
 });

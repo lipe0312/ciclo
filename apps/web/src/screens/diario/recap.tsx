@@ -9,7 +9,8 @@ import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
-import { apagarRascunho, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { apagarRascunho, descarregar, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { aoSair } from "../../lib/ciclo-vida/index.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { go } from "../../lib/roteador/index.ts";
 import { D, checkinOf, dismissAbsence, hojeDiario, recapPendente, saveRecap, snooze } from "../../lib/diario/estado.ts";
@@ -28,6 +29,8 @@ const curto = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "shor
 /** #739 Rascunho do recap: preso à conta e com validade (lib/store/rascunhos.ts). Sobrevive à ida à Comida e ao recarregar, no passo onde parou. */
 type Guardado = { i?: number; dias?: Record<string, RecapDia>; refs?: Record<string, { text: string; naoLembro: boolean }>; txt?: string };
 const idDe = (p: C.RecapPeriodo) => `recap:${p.from}-${p.to}`;
+/** Só o passo em que parou não é "rascunho recuperado": precisa haver resposta. */
+const temResposta = (g?: Guardado) => !!g && (Object.keys(g.dias ?? {}).length > 0 || Object.keys(g.refs ?? {}).length > 0 || !!g.txt);
 /** O texto de "Algo mais?" das telas de um toque, guardado a cada letra. */
 function useTextoGuardado(p: C.RecapPeriodo): [string, (v: string) => void] {
   const [txt, set] = useState(() => lerRascunho<Guardado>(idDe(p))?.txt ?? "");
@@ -208,12 +211,13 @@ export function Recap() {
   useEffect(() => { loadFood(); }, []); // lacunas de comida precisam dos registros do período
   const p = recapPendente();
   const [descartes, setDescartes] = useState(0);
-  const havia = useMemo(() => !!p && lerRascunho(idDe(p)) !== undefined, [p && idDe(p)]);
+  const havia = useMemo(() => !!p && temResposta(lerRascunho<Guardado>(idDe(p))), [p && idDe(p)]);
+  useEffect(() => aoSair(() => { conferirCampos(); descarregar(); }), []); // número ainda aberto entra no rascunho
   if (!p) return <><p class="kicker">Diário</p><h1 class="dia-h1">Recap</h1>
     <Cartao><Estado tipo="vazio" titulo="Nada para recapitular" acao={{ label: "Voltar ao Diário", href: "#diario" }}>Nenhum período pendente. Para preencher um dia antigo, toque nele na faixa ou no calendário.</Estado></Cartao></>;
   const x = dadosDo(p);
   const modo = C.recapModo(p, x.dias.map((d) => ({ date: d, checkin: !!checkinOf(d), checkout: !!D.checkouts[d] })));
   return <><Cabeca p={p} />
-    <div class="rc-wrap">{havia && lerRascunho(idDe(p)) !== undefined && <AvisoRascunho onDescartar={() => { apagarRascunho(idDe(p)); setDescartes(descartes + 1); }} />}
+    <div class="rc-wrap">{havia && lerRascunho(idDe(p)) !== undefined && <AvisoRascunho oQue="rascunho do recap" onDescartar={() => { apagarRascunho(idDe(p)); setDescartes(descartes + 1); }} />}
       {modo === "confirmar" ? <Confirmar key={descartes} p={p} /> : modo === "mes" ? <Mes key={descartes} p={p} /> : <Completo key={`${p.from}-${p.to}-${descartes}`} p={p} />}</div></>;
 }
