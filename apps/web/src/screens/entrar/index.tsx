@@ -5,6 +5,7 @@
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
 // #433 (D-05): "Que bom te ver de novo" com as abas Entrar | Recuperar acesso; Face ID é o .pri e o Google, secundário; o erro aparece
 // embaixo do botão (ou do campo do código) que falhou; tudo na casca (casca.tsx): uma coluna no iPhone, duas metades no computador.
+import { reterCache } from "../../lib/store/dono.ts"; // #739 o que está no aparelho pode ser da conta anterior
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { destinoInterno, destinoSemTexto } from "@ciclo/core/entrar-retomar";
@@ -36,7 +37,7 @@ const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "criada";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
-function irPara(h: string) { limparPasso(); location.hash = h; location.reload(); }
+function irPara(h: string, como?: "mesma") { limparPasso(); location.hash = h; reterCache(como); location.reload(); }
 
 export default function Entrar({ route }: { route: Route }) {
   const q = route.query;
@@ -68,7 +69,7 @@ export default function Entrar({ route }: { route: Route }) {
   // #741 `volta` inteira só vale para a mesma conta; para o Google, o código de recuperação ou outra conta, vai sem texto livre
   const volta = destinoInterno(q.volta ?? guardado?.volta), voltaLimpa = destinoSemTexto(volta);
   /** Entrou: `conta` é quem o servidor disse que entrou. Outra conta (ou resposta sem dizer) nunca recebe o que a anterior escreveu. */
-  const entrou = (r: { conta?: string } | null, antes: string | null) => irPara(r?.conta && r.conta === antes ? volta : voltaLimpa);
+  const entrou = (r: { conta?: string } | null, antes: string | null, como?: "mesma") => irPara(r?.conta && r.conta === antes ? volta : voltaLimpa, como);
   // #741 mandado para cá num aparelho que já abriu uma conta (sair limpa essa marca): diz por que está pedindo para entrar
   const [caiu] = useState(() => inicial === "inicio" && !!q.volta && !!contaDoAparelho());
   useEffect(() => { if (modo === "inicio") limparPasso(); else if (modo === "convite" || modo === "recuperar" || modo === "dono") abrirPasso(modo); }, [modo]);
@@ -161,7 +162,7 @@ export default function Entrar({ route }: { route: Route }) {
     {marca}
     <div class="en-intro"><h1 ref={titulo} tabIndex={-1} aria-describedby="en-aviso">Seu acesso já está criado</h1>
       <p class="sub" id="en-aviso">A página recarregou, e os códigos de recuperação só aparecem uma vez. Se não deu tempo de guardar, gere outros em Conta → Segurança.</p></div>
-    <div class="en-pe"><Botao v="pri" grande cheio onClick={() => irPara("#hoje")}>Abrir o app</Botao></div>
+    <div class="en-pe"><Botao v="pri" grande cheio onClick={() => irPara("#hoje", "mesma")}>Abrir o app</Botao></div>
   </Casca>;
   if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
   if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
@@ -193,7 +194,7 @@ export default function Entrar({ route }: { route: Route }) {
         const antes = contaDoAparelho();
         let r;
         try { r = await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401 && (e.data as { code?: string } | null)?.code === "entrar") { setModo("inicio"); throw erroHumano(new Error("Sua sessão terminou: entre de novo.")); } throw e; }
-        entrou(r, antes);
+        entrou(r, antes, "mesma"); // #739 Face ID de novo não abre sessão nova
       })}>{faceId("Continuar com Face ID")}</Botao>
       {errou("padrao")}
       {/* #741 conta só com Google, ou Face ID que não passa: sem isto o único caminho era sair */}

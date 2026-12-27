@@ -1,0 +1,4 @@
+.orfaos{margin-bottom:var(--sp-3b)}
+.orfaos p{margin:0 0 var(--sp-3);overflow-wrap:anywhere}
+.orfaos-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.orfaos-acoes>.armado{border-color:var(--st-atencao,var(--warn))}

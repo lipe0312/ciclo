@@ -1,7 +1,7 @@
 // Ponte entre o estado e o core: o que o app pergunta ao core (plano do dia, sugestão de carga) e
 // gravações compartilhadas entre telas (perfil, academia, dor, comida).
 import { C, S, calc, commit, perfilSync, today } from "./index.ts";
-import { SERVER, api, flush, send } from "../api/index.ts";
+import { SERVER, aoEntregar, api, filaGravada, flush, send } from "../api/index.ts";
 import { DOW, TZ, addDays, dowIdx, lsGet, lsSet, uid } from "../util.ts";
 import { getSemana, regenerar } from "../../screens/semana/estado.ts";
 
@@ -276,14 +276,31 @@ export async function loadDiet() {
   commit();
 }
 
+/** #739 O registro ainda indo: a edição feita nesse meio-tempo espera o id do servidor. */
+const envios = new WeakMap<FoodRow, Promise<unknown>>();
+/** #739 o registro falhou ou ficou na fila: a linha só tem o id do aparelho, e um PUT com ele se perderia. */
+const semId = new WeakSet<FoodRow>();
+export const semIdDoServidor = (row: FoodRow) => semId.has(row);
+/** O corpo do registro que foi para a fila → a linha: quando a fila entregar, o id definitivo chega a ela. */
+const naFila = new WeakMap<object, FoodRow>();
+aoEntregar((body, resposta) => {
+  const row = naFila.get(body as object), id = (resposta as { id?: string } | null)?.id;
+  if (row && id) { row.id = id; semId.delete(row); commit(); }
+});
 /** `meal` omitido = pela palavra do texto ou pela hora. Outras telas (caixa do Claude) chamam só com o texto. */
-export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today) {
+export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today, /** #739 chegou ou entrou na fila */ aoEnviar?: () => void) {
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
   const e = estimarTexto(text), kcal = over ? over.kcal : e.kcal || null, prot = over ? over.prot : e.prot || null;
   lembrarLocal(e.partes);
   const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null };
   S.food.push(row);
-  send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); }).catch(() => {});
+  const corpo = { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) };
+  naFila.set(corpo, row);
+  envios.set(row, send<{ id: string }>("POST", "/api/food", corpo).then((r) => {
+    if (r?.id) row.id = r.id; else if (SERVER) semId.add(row);
+    commit();
+    if (r || filaGravada()) aoEnviar?.(); // #739 fila só na memória (armazenamento cheio): o rascunho fica
+  }).catch(() => { semId.add(row); }));
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -331,8 +348,12 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     row.source = "local"; row.confidence = null;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
-  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
-    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+  const desfazer = () => { Object.assign(row, antes, { id: row.id }); commit(); }; // o id pode ter chegado depois de `antes`
+  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body)
+    .then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { desfazer(); await recarregarDiaComida(row.date); return false; });
+  const indo = envios.get(row);
+  return indo ? indo.then(() => { if (!semId.has(row)) return enviar(); desfazer(); return false; }) : enviar();
 }
 /** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
 export async function recarregarDiaComida(date: string) {

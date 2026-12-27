@@ -109,7 +109,7 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **Controle de reenvio:** para não gravar duas vezes o que o aparelho manda de novo, guardamos por **30 dias** a hora do envio, o código do registro criado, quando há, e códigos calculados a partir do que foi enviado (o registro ou o arquivo), sem o conteúdo. Continua sendo dado pessoal. Se você apagar o registro antes, esse controle fica até o prazo; se apagar a conta, sai com ela.
 - **Convite não usado:** até 30 dias depois de vencer.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 11).
-- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador.
+- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador. O rascunho, com o que você escreveu e ainda não salvou e os outros campos do mesmo formulário, mesmo já salvos (pode ter dado de saúde), fica ligado à sua conta, **sem cifra própria**, por até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta ou outra conta entra no aparelho.
 - **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app (inclusive o relato de erro) ficam na Cloudflare por até **7 dias**. O app não grava neles seu nome, e-mail, IP, o endereço da página nem o que você digitou, e o registro automático de cada pedido fica desligado. A Cloudflare pode juntar dados técnicos do pedido a cada linha. Para se opor ao relato de erro, escreva para {{CONTATO}}.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, sem grupos com menos de 5 pessoas.
 - **Medição padrão:** o código do dia some quando o dia fecha (até cerca de 25 horas); ficam só os totais (pessoas e vezes), sem nada que ligue o número à sua conta. As cópias de segurança seguem a seção 8.
@@ -183,6 +183,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-27:** o prazo "No seu aparelho" passa a dizer o que vale para o rascunho do que foi escrito e não salvo.
 - **2026-12-27:** entra o relato de erro do app (seções 2 e 3) e o prazo de até 7 dias dos registros técnicos, sem o registro automático de cada pedido (seção 6).
 - **2026-12-26:** entra o controle de reenvio, guardado por 30 dias (seção 6).
 - **2026-12-23:** entram as respostas opcionais dos Primeiros passos (o que atrapalha o treino, o que você quer cuidar e se você usa IA) e quais delas a IA lê (seções 2, 3 e 4); o aviso de uso grátis passa a valer também para assistentes (seção 4); a marca, só no aparelho, de idade sem resposta (seção 12); e qual empresa recebe cada pedido feito com a chave do app (seção 4).

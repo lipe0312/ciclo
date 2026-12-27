@@ -22,6 +22,50 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 
 Quem depende de um item parado espera atrás dele (série atrás da sessão); os independentes seguem. A tela conta e o toque mexe só no que é da conta aberta. Duas abas juntam a fila pelo id do item: uma não apaga o que a outra guardou nem reenvia o que ela já mandou. Depois de Sair, nada do que estava no ar volta para o aparelho.
 
+### Dono do item e o que sai (#739)
+
+A **marca** (`cache-conferir`) diz que o aparelho ainda não sabe de quem é. Ela é uma **sessão** (entrar com passkey, código, cadastro, `/autorizar` ou Google cria uma nova, que substitui a anterior) ou só **1** (passou por `#entrar` ou `#convite`: isso nunca substitui a marca de uma sessão). Face ID de novo mantém a sessão da marca (sem nenhuma, cria uma); aceite e revisão não mexem nela. Junto há um **número de sessão** (`cache-sessao`), que só cresce: é o relógio da entrada, apagado no Sair e renascido maior. Resposta do `/api/state` pedida sob número antigo é descartada. Sem conseguir gravar a marca ou o número (armazenamento cheio), o app apaga os caches de conta e tenta de novo. A **conta confirmada** é a que o servidor disse a esta página, sem marca e sem sessão nova depois.
+
+Como o item nasce:
+
+| Situação da página | Dono |
+|---|---|
+| Há conta na tela | essa conta |
+| Sem conta, sem marca, nenhuma sessão nova desde que abriu | a última conta confirmada (A sem rede continua A) |
+| Sem conta, sem marca e nenhuma conta conhecida no aparelho | sem dono, 1 |
+| Sem conta, com marca, nenhuma sessão nova desde que abriu | sem dono, com a marca do momento (sessão ou 1) |
+| Sem conta, houve sessão nova em outra aba desde que abriu | sem dono, 1 |
+
+Sem retenção nem sessão nova, a escrita feita com rede vai direto, mesmo sem conta conhecida: quem responde é a sessão de agora. O dono desta tabela pesa no que fica na fila.
+
+O que acontece com cada item:
+
+| Linha | Dono do item | Marca | Conta confirmada | Resultado |
+|---|---|---|---|---|
+| T1 | conta X | 1 ou sessão | (retido) | espera |
+| T2 | conta X | nenhuma | X, ou nenhuma (aberto sem sinal) | sobe como X; o servidor recusa se o cookie for de outra |
+| T3 | conta X | nenhuma | Y diferente de X | espera X voltar; **nunca** entra na pergunta |
+| T4 | sem dono, sessão S | S | nenhuma | espera |
+| T5 | sem dono, sessão S | S, confirmada agora | Y | sobe sozinho como Y |
+| T6 | sem dono, sessão S | outra (sessão ou 1) | (retido) | espera |
+| T7 | sem dono, sessão S que não foi a confirmada | nenhuma | Y | **pergunta** |
+| T8 | sem dono, 1 | 1 ou sessão | (retido) | espera |
+| T9 | sem dono, 1 | nenhuma | Y | **pergunta** |
+| T10 | sem dono | qualquer | nenhuma (sem sinal, ou página de antes de uma sessão nova) | espera |
+| T11 | sem dono | qualquer | administração | espera: não sobe nem pergunta |
+| T12 | antigo, sem conta e sem o campo | como hoje | como hoje | retido espera; sem marca, sai como antes (#360) |
+| T13 | sem dono, 1, nascido sem marca e sem conta conhecida | nenhuma | Y | **pergunta** (nunca sobe sozinho para quem entrar) |
+
+A **pergunta** fica logo abaixo do cabeçalho: só quantidade e tipo, nunca o conteúdo; tipos que contariam algo da saúde (dor, medidas, Chat, perfil e o que não estiver na lista comum) aparecem como "outros registros". Ela avisa que o enviado entra na conta de quem toca e que Descartar apaga de vez. Três respostas:
+
+- **Enviar** dá aos itens a conta confirmada (passam a T2, mesma chave de envio, uma vez só).
+- **Não são meus** só esconde a pergunta para essa conta, também depois de recarregar; nada sai nem é apagado. Outra conta que entrar é perguntada; registro novo sem dono volta a perguntar (só ele). O toast oferece Desfazer.
+- **Descartar** apaga, em 2 toques, o que a pergunta mostrava.
+
+Sem resposta os itens ficam guardados, sem segurar o app nem o resto da fila (a exceção é o que depende deles e também não tem conta, como a série de um treino começado sem dono); **Sair** apaga tudo. Um `PUT` sem dono cujo mesmo endereço recebeu depois um registro salvo fica marcado como coberto **pela conta que salvou**: para ela não conta, não é perguntado nem enviado; para outra conta segue valendo. Entre abas, dono, coberto e "Não são meus" se somam antes de qualquer resposta.
+
+A retenção sai quando uma página nova lê o `/api/state`, quando o servidor diz outra conta, ou, na aba já logada que só passou por `#entrar`/`#convite` (marca 1), quando o servidor confirma a mesma conta da tela.
+
 ## Alternativas
 - **Id do registro criado no aparelho em todas as tabelas:** resolve criação, não soma (água), e mexe no contrato de cada rota.
 - **Reservar a chave antes e marcar depois:** se o Worker cai no meio, ninguém sabe se gravou.

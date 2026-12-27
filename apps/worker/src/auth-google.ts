@@ -50,6 +50,8 @@ function voltar(rota: string, cookies: string[] = []): Response {
   for (const c of cookies) h.append("Set-Cookie", c);
   return new Response(null, { status: 302, headers: h });
 }
+/** #739 Sessão criada fora da tela de entrar: com o sinal, o app retém o que está no aparelho até o servidor dizer a conta. */
+const sessaoNova = (rota: string) => `${rota}${rota.includes("?") ? "&" : "?"}entrou=1`;
 const comCodigo = (base: string, c: CodigoGoogle) => `${base}${base.includes("?") ? "&" : "?"}google=${c}`;
 const telaDe = (i: IntencaoGoogle | undefined) => (i === "vincular" ? "#conta/seguranca" : "#entrar");
 
@@ -205,7 +207,7 @@ async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number,
     env.DB.prepare("UPDATE user_google SET last_used_at = ?3 WHERE user_id = ?1 AND sub = ?2").bind(uid, id.sub, now),
     s.stmt,
   ]);
-  return voltar(volta, [LIMPA_COOKIE, s.cookie]);
+  return voltar(sessaoNova(volta), [LIMPA_COOKIE, s.cookie]);
 }
 
 /** criar: convite válido + e-mail do Google = e-mail do convite. Mesmo caminho atômico da passkey (teto da fase, convite gasto no batch). */
@@ -241,7 +243,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   }
   const ok = await env.DB.prepare("SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3").bind(ih, uid, now).first();
   if (!ok) return voltar(comCodigo(tela, (await contasNaoDono(env)) >= teto ? "sem_vagas" : "convite"), [LIMPA_COOKIE]);
-  return voltar("#personalizar", [LIMPA_COOKIE, s.cookie]); // #398 conta nova pelo Google passa pelo passo 2 de 3 (Personalize o seu tema) antes do Hoje
+  return voltar(sessaoNova("#personalizar"), [LIMPA_COOKIE, s.cookie]); // #398 conta nova pelo Google passa pelo passo 2 de 3 (Personalize o seu tema) antes do Hoje
 }
 
 /** vincular: a MESMA sessão que pediu (com Face ID recente na hora do pedido). sub de outra conta → recusa. */

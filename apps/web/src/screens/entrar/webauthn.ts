@@ -2,6 +2,7 @@
 import { b64urlDecode, b64urlEncode } from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { reterCache } from "../../lib/store/dono.ts";
 
 const buf = (s: string) => b64urlDecode(s).buffer as ArrayBuffer;
 const enc = (b: ArrayBuffer) => b64urlEncode(new Uint8Array(b));
@@ -52,10 +53,12 @@ export async function criarPasskey(body: Record<string, unknown>): Promise<{ cod
     excludeCredentials: (op.excludeCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })),
   });
   const r = cred.response as AuthenticatorAttestationResponse;
-  return api("POST", "/auth/register", {
+  const feito = await api<{ codigos?: string[]; sincronizada?: boolean; conta?: string }>("POST", "/auth/register", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), attestationObject: enc(r.attestationObject), transports: r.getTransports?.() ?? [] } },
   });
+  if (body.convite || body.setup) reterCache(); // #739 conta criada ou passkey refeita: sessão nova (cadastro pode parar nos códigos)
+  return feito;
 }
 
 /** #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: o servidor gira o

@@ -5,6 +5,7 @@ import { S, adotarTreinoDeHoje, commit, monday, today } from "../../lib/store/in
 import { SERVER, api, ehContaAdmin, HttpError } from "../../lib/api/index.ts";
 import { avisarErro, toast } from "../../lib/aviso/index.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
+import { aoTrocarDeConta, cacheConfiavel, podeGuardarCache } from "../../lib/store/dono.ts";
 import { SEM_REDE, textoDoErro } from "../../lib/aviso/texto.ts";
 // #82 a demonstração (planWeek, weekView… no navegador) só baixa no ?demo: fora do JS inicial do servidor
 const carregarDemo = () => import("./demo.ts").then((m) => m.demo);
@@ -19,7 +20,8 @@ export interface Semana extends Omit<C.WeekView, "days" | "estimulos" | "meta"> 
 }
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:semana:${monday}`;
-let semana: Semana | null = lsGet<Semana | null>(CACHE, null);
+let semana: Semana | null = cacheConfiavel() ? lsGet<Semana | null>(CACHE, null) : null; // #739
+aoTrocarDeConta(() => { semana = null; });
 let vazio: string | null = null;
 let falha: "offline" | "erro" | null = null;
 let carregando: Promise<void> | null = null;
@@ -37,7 +39,7 @@ export const getFalhaSemana = () => falha;
 export const diaDe = (date: string) => semana?.days.find((d) => d.date === date) ?? null;
 
 function set(s: Semana | null) {
-  semana = s; if (s) lsSet(CACHE, s);
+  semana = s; if (s && podeGuardarCache(S.account?.id)) lsSet(CACHE, s);
   sincronizarHoje(); commit();
 }
 

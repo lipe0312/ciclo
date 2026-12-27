@@ -3,6 +3,7 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
+import { CONFERIR, aConfirmar, marcaAtual, sessaoAtual } from "../store/reter.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 import { marcaDaSaida, saidaPendente, saiuDesde } from "../saida/marca.ts";
 
@@ -12,7 +13,10 @@ const QK = "ciclo:v1:queue";
 export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number;
   /** #740 chave do envio (a mesma em todo reenvio) */ chave?: string; /** falhas do servidor seguidas */ tentativas?: number;
   /** não tentar antes de (recuo) */ depois?: number; /** o servidor pediu espera (Retry-After) até */ aguarda?: number;
-  /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean };
+  /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean;
+  /** #739 nasceu sem se saber de quem era o aparelho: a marca daquele momento. Não sai enquanto não ganhar `conta`. */ semDono?: string | number;
+  /** #739 PUT sem dono: contas que já salvaram um mais novo no mesmo endereço (para elas ele não conta nem vai) */ velho?: string[];
+  /** #739 sem dono: contas que responderam "não são meus" (a pergunta some para elas) */ naoDe?: string[] };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -47,6 +51,12 @@ export function conferirFila(): Q[] {
   const disco = lsGet<Q[]>(QK, []), ids = new Set(disco.map(idDe)), foi = (q: Q) => vistos.has(idDe(q)) && !ids.has(idDe(q));
   for (let i = queue.length; i--;) if (foi(queue[i]!)) queue.splice(i, 1);
   for (const q of [...noAr.keys()]) if (foi(q)) noAr.delete(q);
+  for (const q of queue) { // #739 o que a outra aba já soube do item (dono, coberto, "não são meus") a cópia daqui não desfaz
+    const d = disco.find((x) => idDe(x) === idDe(q));
+    if (!d) continue;
+    if (q.semDono !== undefined && d.semDono === undefined) { q.conta = d.conta; delete q.semDono; }
+    for (const k of ["velho", "naoDe"] as const) if (d[k]) q[k] = [...new Set([...(q[k] ?? []), ...d[k]!])];
+  }
   return disco.filter((q) => !vistos.has(idDe(q)));
 }
 function gravarFila() {
@@ -63,13 +73,86 @@ export const parado = (q: Q) => (q.tentativas ?? 0) >= ENVIO_TENTATIVAS;
 let enviando = false;
 export const marcarEnviando = (v: boolean) => { if (v !== enviando) { enviando = v; listeners.forEach((f) => f()); } };
 /** #740 O item é da conta deste aparelho? O das outras fica guardado, sem contar na tela nem sair pelo toque desta. */
-export const destaConta = (q: Q) => { const c = contaDoAparelho(); return !c || (contaNaFila(q) ?? c) === c; };
+export const destaConta = (q: Q) => {
+  if (q.semDono !== undefined) return true; // #739 de quem não se sabe: conta como esperando até virar pergunta
+  const retida = filaRetida(), c = perfilDaConta.atual() ?? (retida ? null : ultimaConta);
+  return c ? (contaNaFila(q) ?? c) === c : !retida || contaNaFila(q) === undefined; // retido sem conta na tela: o que tem dono é de outro
+};
+/** #739 Passou por entrar ou nasceu sessão e o servidor ainda não disse a conta: nada da fila sai e a última conta não vira dona de
+ *  nada. A administração não pede /api/state (nunca confirma) e não tem treino: segue como antes. */
+export const filaRetida = () => aConfirmar() && !souContaAdmin();
+/** #739 Houve sessão nova (outra aba) depois que esta página abriu: o que ela lembra da conta não vale mais. */
+let sessaoDaPagina = sessaoAtual();
+const atrasada = () => sessaoAtual() !== sessaoDaPagina;
+/** O login foi nesta página, ou o servidor acabou de dizer a conta a ela. */
+export function paginaEmDia(conta?: string) { sessaoDaPagina = sessaoAtual(); lembrarConta(conta); }
+/** #739 A escrita feita agora, com a rede, pode ir direto? Retido ou atrasado não se sabe de quem é o aparelho: só guarda. */
+export const podeSairAgora = () => !filaRetida() && !atrasada();
+/** A conta que o servidor confirmou a esta página, sem retenção nem sessão nova depois. null na administração. */
+const contaConfirmada = () => (filaRetida() || souContaAdmin() || atrasada() ? null : perfilDaConta.atual());
+/** Dono do item que nasce (tabela do ADR-0026): a conta da tela; sem ela, a última deste aparelho (#360), salvo quando não se sabe. */
+const donoDoItem = (conta: string | null): Pick<Q, "conta" | "semDono"> =>
+  conta ? { conta } : atrasada() ? { semDono: 1 } : filaRetida() ? { semDono: marcaAtual() ?? 1 } : ultimaConta ? { conta: ultimaConta } : { semDono: 1 };
+/** #739 O servidor disse a conta e a marca saiu: o que nasceu sob a mesma sessão nova é dela, e a fila volta a andar. O sem dono de
+ *  qualquer outra origem fica para a pergunta. */
+export function liberarFila(conta: string, marca: unknown) {
+  const outros = conferirFila().filter((q) => q.semDono !== undefined); // gravados por outra aba depois que esta abriu
+  for (const q of outros) vistos.add(idDe(q));
+  queue.push(...outros);
+  if (typeof marca === "string") for (const q of queue) if (q.semDono === marca && !q.velho?.includes(conta)) { q.conta = conta; delete q.semDono; }
+  changed();
+  if (queue.length) void import("./fila.ts").then((m) => m.contaPronta(queue, changed), () => {});
+}
+/** #739 Os sem dono que pedem a resposta desta conta. Vazio retido, sem conta confirmada e na administração. Fica de fora o que ela
+ *  já cobriu com um mais novo e o que ela disse não ser dela. */
+export function orfaos(): Q[] {
+  const conta = contaConfirmada();
+  if (!conta) return [];
+  conferirFila(); // outra aba pode ter respondido, enviado ou coberto
+  return queue.filter((q) => q.semDono !== undefined && !q.velho?.includes(conta) && !q.naoDe?.includes(conta));
+}
+/** "São meus": ganham a conta confirmada e saem pela fila, cada um com a sua chave. Devolve quantos. */
+export function enviarOrfaos(): number {
+  const meus = orfaos(), conta = contaConfirmada();
+  if (!conta || !meus.length) return 0;
+  for (const q of meus) { q.conta = conta; delete q.semDono; }
+  changed();
+  void flush().catch(() => {});
+  return meus.length;
+}
+/** A pessoa descartou o que a pergunta mostrava. Recarrega: a tela podia mostrar algum como feito. */
+export function descartarOrfaos() {
+  const fora = new Set(orfaos());
+  if (!fora.size) return;
+  queue.splice(0, queue.length, ...queue.filter((q) => !fora.has(q))); changed(); recarga.app();
+}
+/** "Não são meus": nada sai nem é apagado; a pergunta só some para esta conta. Devolve o Desfazer. */
+export function naoSaoMeus(): (() => void) | undefined {
+  const conta = contaConfirmada();
+  if (!conta) return;
+  const deles = orfaos(), ids = new Set(deles.map(idDe));
+  for (const q of deles) q.naoDe = [...(q.naoDe ?? []), conta];
+  changed();
+  return () => {
+    // o aparelho sai primeiro: juntar com o que está gravado (conferirFila) traria o "não são meus" de volta
+    const disco = lsGet<Q[]>(QK, []);
+    for (const q of [...disco, ...queue]) if (ids.has(idDe(q))) q.naoDe = q.naoDe?.filter((c) => c !== conta);
+    lsSet(QK, disco); changed();
+  };
+}
+/** #739 O registro que esperou na fila chegou ao servidor: quem o pôs lá recebe a resposta (o id definitivo). */
+const entregas = new Set<(body: unknown, resposta: unknown) => void>();
+export const aoEntregar = (f: (body: unknown, resposta: unknown) => void) => { entregas.add(f); };
+export const entregue = (body: unknown, resposta: unknown) => entregas.forEach((f) => f(body, resposta));
+/** #739 Tudo o que está na fila desta aba foi mesmo gravado no aparelho (armazenamento cheio deixa só na memória). */
+export const filaGravada = () => queue.every((q) => vistos.has(idDe(q)));
 let recusou = false; // a última saída da fila foi uma recusa (aparência, plano trocado): não é "Tudo enviado"
 export const marcarRecusa = (v: boolean) => { recusou = v; };
 /** #740 Para a peça de conexão, só desta conta: a fila está saindo agora? Quantos itens há, quantos precisam da pessoa, quantos o servidor recusou? */
 export const estadoDaFila = () => {
-  const q = queue.filter(destaConta);
-  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x)).length, recusados: q.filter((x) => x.falha).length };
+  // com a conta confirmada o sem dono não é pendência: ou vira pergunta, ou fica guardado sem contar
+  const pergunta = orfaos().length, confirmada = contaConfirmada(), q = queue.filter((x) => destaConta(x) && !(confirmada && x.semDono !== undefined));
+  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x)).length, recusados: q.filter((x) => x.falha).length, orfaos: pergunta };
 };
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
@@ -226,7 +309,10 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: conta ?? ultimaConta ?? undefined, em, ...(perfil ? {} : { chave: uid() }) };
+  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), em, ...(perfil ? {} : { chave: uid() }) };
+  // #739 sem dono e sem poder sair agora: só guarda. Sem conta conhecida mas sem retenção, a escrita direta segue (quem está no
+  // aparelho é a sessão de agora); se cair na fila, fica sem dono.
+  if (!perfil && item.semDono !== undefined && !podeSairAgora()) { if (!saidaPendente()) { queue.push(item); changed(); } return null; }
   let fim = () => {}, fila: typeof import("./fila.ts") | undefined;
   const saida = marcaDaSaida(), saindo = !!saidaPendente(); // #626 com a saída pendente, nada da pessoa volta para o aparelho
   // o perfil não é gravado antes: tem rascunho próprio, e a idade de um menor não pode ficar no aparelho (#565)
@@ -237,6 +323,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     fila = await import("./fila.ts");
     await flush();
     await fila.minhaVez(item, queue, noAr);
+    if (item.semDono !== undefined && !podeSairAgora()) throw new Error("sem dono"); // #739 alguém entrou nas esperas: fila, não a sessão dele
     const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave); // sempre com o dono do item
     conferirSerie(method, path, r);
     pousou();
@@ -261,7 +348,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
  *  #740 Devolve o item (com a chave), ou null se a pessoa está saindo. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()): Q | null {
   if (saidaPendente()) return null;
-  const item: Q = { method, path, body, conta: conta ?? ultimaConta ?? undefined, em: Date.now(), chave: uid() };
+  const item: Q = { method, path, body, ...donoDoItem(conta), em: Date.now(), chave: uid() };
   queue.push(item); changed();
   void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {});
   return item;
@@ -288,6 +375,9 @@ export function descartarRecusados() {
   queue.splice(0, queue.length, ...fica); changed(); recarga.app();
 }
 // #740 outra aba mexeu na fila
-addEventListener("storage", (e) => { if (e?.key === QK) { conferirFila(); listeners.forEach((f) => f()); } });
+addEventListener("storage", (e) => {
+  if (e?.key === QK) { conferirFila(); listeners.forEach((f) => f()); }
+  if (e?.key === CONFERIR && !e.newValue && queue.length) void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {}); // #739 outra aba soltou a marca
+});
 addEventListener("online", () => { if (queue.length) import("./fila.ts").then((m) => m.retomar(queue, changed)).catch(() => {}); changed(); });
 addEventListener("offline", changed);

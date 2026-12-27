@@ -1,5 +1,6 @@
 // Estado do Diário (#27, #42): check-ins e checkouts de 35 dias, lembrete (recap do período, "mais tarde") e exames.
 // Servidor: /api/diario + /api/diario/abrir + /api/diario/recap. Demonstração: dados fictícios guardados só neste navegador.
+import { cacheConfiavel } from "../store/dono.ts";
 import { C, S, commit, dates, today } from "../store/index.ts";
 import type { FoodRow } from "../store/regras.ts";
 import { acrescentarBebidas, alcoolNoDia, hidratarRespostaAlcool, loadFood, receberAlcool, responderAlcool } from "../store/regras.ts";
@@ -42,7 +43,7 @@ export const recapPendente = (): C.RecapPeriodo | null => D.reminder.recap ?? (D
 
 // ---------- "vai treinar hoje?" (resposta do dia, só neste aparelho) ----------
 const TK = (d: string) => `ciclo:v1:treinar:${d}`;
-export const respostaTreino = (d = hojeDiario()) => lsGet<string | null>(TK(d), null);
+export const respostaTreino = (d = hojeDiario()) => (cacheConfiavel() ? lsGet<string | null>(TK(d), null) : null); // #739
 export function responderTreino(v: "sim" | "nao", d = hojeDiario()) { lsSet(TK(d), v); commit(); }
 
 // ---------- demonstração ----------
@@ -119,10 +120,10 @@ export function saveCheckin(date: string, v: CheckinVals): Promise<"ok" | "fila"
   saveDemo(); commit();
   if (!SERVER) return Promise.resolve("ok");
   return send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).then((r) => (r === null ? "fila" : "ok"), () => {
-    if (D.checkins[date] === v) { // #740 recusado: volta o que o servidor tem, e o que a pessoa marcou segue como rascunho
+    if (D.checkins[date] === v) { // #740 recusado: volta o que o servidor tem; o que a pessoa marcou segue no rascunho da tela (#739, lib/store/rascunhos)
       if (antes) D.checkins[date] = antes; else delete D.checkins[date];
       if (semana) S.week.checkins[date] = semana; else delete S.week.checkins[date];
-      S.ui.ckDraft ??= { date, ...v }; commit();
+      commit();
     }
     return "erro" as const;
   });
