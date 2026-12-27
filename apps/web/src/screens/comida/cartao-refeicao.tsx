@@ -3,9 +3,9 @@
 // origem e o lápis, que abre a edição dentro do próprio cartão (porção ½ · 1 · 1½ · 2 ou gramas, ⓘ suposições, refeição, kcal e
 // proteína à mão, salvar como refeição, Apagar com 2º toque em 3 s). A prévia (porção vaga) é o mesmo cartão com Registrar e Ajustar.
 // Todo texto vai por JSX (escapado); nada vira HTML. O dicionário de porções carrega só quando a Comida abre (fora do bundle inicial).
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, propProt } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, assinatura, propProt } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
 import { TETO, gramasFinais, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { SERVER, api, send } from "../../lib/api/index.ts";
@@ -13,6 +13,9 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
+import { apagarRascunho, gravarRascunho, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
+import { pararRolagemAoFim } from "./rolagem.ts";
 import { fmt } from "../../lib/util.ts";
 import "./comida.css";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
@@ -84,6 +87,8 @@ const nomes = (itens: readonly ItemPorcao[], texto: string) => {
 const qtdDe = (i: ItemPorcao) => i.texto.replace(/ (?:de|do|da|dos|das) .+$/i, "");
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 
+type EdicaoGuardada = { de: string; d: { text: string; meal: Meal | null; kcal: string; prot: string }; aj: Record<string, Ajuste>; gtxt: Record<string, string> };
+
 export interface SalvarCartao { text: string; meal: Meal | null; kcal?: number; prot?: number }
 export interface PropsCartao {
   /** "registrado": linha do dia; "previa": porção vaga, ainda não registrada (Registrar e Ajustar) */ modo: "registrado" | "previa";
@@ -117,14 +122,25 @@ const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map(
 export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const proposta = "acoes" in p ? p : null;
   const previa = p.modo === "previa";
-  const [ed, setEd] = useState(false);
-  const [aj, setAj] = useState<Record<string, Ajuste>>(p.ajSalvo ?? {});
-  const [gtxt, setGtxt] = useState<Record<string, string>>({});
+  // #739 a edição aberta volta depois de recarregar, enquanto o registro for o mesmo de quando ela começou
+  const chaveEd = proposta ? "" : `comida:ed:${p.id}`;
+  const de = assinatura(previa ? [p.texto] : [p.texto, p.meal, p.total.kcal, p.total.prot]);
+  const [g] = useState(() => { const g = chaveEd ? lerRascunho<EdicaoGuardada>(chaveEd) : undefined; return g?.de === de ? g : undefined; });
+  const [ed, setEd] = useState(!!g);
+  const [aj, setAj] = useState<Record<string, Ajuste>>(g?.aj ?? p.ajSalvo ?? {});
+  const [gtxt, setGtxt] = useState<Record<string, string>>(g?.gtxt ?? {});
   const [sup, setSup] = useState<string | null>(null);
   const [conf, setConf] = useState(false);
   // kcal e proteína à mão só valem se escritas (vazio = o cálculo dos itens); só um ajuste anterior vem preenchido
   const manualIni = () => ({ kcal: p.manual && p.total.kcal ? String(p.total.kcal) : "", prot: p.manual && p.total.prot ? String(p.total.prot) : "" });
-  const [d, setD] = useState({ text: p.texto, meal: p.meal, ...manualIni() });
+  const [d, setD] = useState(() => g?.d ?? { text: p.texto, meal: p.meal, ...manualIni() });
+  const largar = () => { if (chaveEd) apagarRascunho(chaveEd); };
+  useLayoutEffect(() => { if (chaveEd && ed) gravarRascunho(chaveEd, { de, d, aj, gtxt }); }, [ed, d, aj, gtxt]);
+  useEffect(() => {
+    if (!g) return;
+    const t = setTimeout(() => { pararRolagemAoFim(); document.querySelector?.(`[data-ed="${p.id}"]`)?.scrollIntoView?.({ block: "center" }); }, 400);
+    return () => clearTimeout(t);
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => { editarCartao(p.id, ed); return () => editarCartao(p.id, false); }, [p.id, ed]);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -143,7 +159,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(finais).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
 
   const abrir = () => { setD({ text: p.texto, meal: p.meal, ...manualIni() }); setEd(true); };
-  const fechar = () => { setEd(false); setConf(false); setAj(previa ? aj : p.ajSalvo ?? {}); setGtxt({}); };
+  const fechar = () => { largar(); setEd(false); setConf(false); setAj(previa ? aj : p.ajSalvo ?? {}); setGtxt({}); };
   const fator = (i: ItemPorcao, k: number) => { const a = aj[chaveItem(i, k)]; return a?.g ? null : a?.fator ?? 1; };
   const escolherFator = (i: ItemPorcao, k: number, v: number) => {
     const c = chaveItem(i, k);
@@ -173,15 +189,16 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     if (previa && !mudouTexto && (p.itens.length || p.totalFixo)) { const s = p.totalFixo && !temAj ? p.totalFixo : somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
     setEd(false); setConf(false);
     await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
+    largar(); // só depois do envio: fechado no meio, a edição volta
     if (msg && !previa) toast(msg);
     // guarda as gramas finais (não o fator): a porção aprendida já entra nas estimativas futuras e o fator não é reaplicado (2× duas vezes ≠ 4×)
     const fixar = () => Object.fromEntries(p.itens.flatMap((i, k) => { const c = chaveItem(i, k), g = gramasFinais(i, aj[c]); return g ? [[c, { g }] as [string, Ajuste]] : []; }));
     if (!previa) { const novo = mudouTexto ? {} : fixar(); p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
   };
   const apagar = () => {
-    if (previa) return p.onApagar?.();
+    if (previa) { largar(); return p.onApagar?.(); }
     if (!conf) { setConf(true); timer.current = setTimeout(() => setConf(false), 3000); return; }
-    clearTimeout(timer.current); p.onApagar?.();
+    clearTimeout(timer.current); largar(); p.onApagar?.();
   };
 
   const kicker = `${MEAL_NM[p.meal ?? "sem"]}${p.hora ? ` · ${p.hora}` : ""}`;
@@ -204,12 +221,13 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     </ul>}
   </>;
   const editor = proposta?.editor;
-  if (ed || editor) return <Cartao tag="article" cls="cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
+  if (ed || editor) return <Cartao tag="article" cls="cm-ref cm-editando" data-ed={p.id} data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
     {editor ? <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">Corrigir · {kicker}</p></div>
       <Botao v="texto" cls="cm-ed-cancelar" onClick={editor.fechar}>Cancelar</Botao></header>
       : <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
       <BotaoIcone rotulo="Fechar a edição" icone="x" onClick={fechar} /></header>}
     {editor ? <>{resumoCartao}{editor.campos}</> : <>
+    {g && <AvisoRascunho onDescartar={fechar} />}
     <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
       <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
       <p class="tiny sub cm-nota">Mudar o texto refaz a estimativa; mudar a porção ou os números vale como ajuste seu.</p></div>

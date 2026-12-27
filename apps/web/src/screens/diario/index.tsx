@@ -4,11 +4,12 @@ import { useEffect } from "preact/hooks";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { commit, today } from "../../lib/store/index.ts";
+import { camposDe, lerRascunho, mexidoHa, rascunhosCom } from "../../lib/store/rascunhos.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { D, loadDiario } from "../../lib/diario/estado.ts";
 import { Estado, Esqueleto } from "../../lib/aviso/index.tsx";
-import { Checkin } from "./checkin.tsx";
-import { CheckoutCard } from "./checkout.tsx";
+import { Checkin, salvoCheckin } from "./checkin.tsx";
+import { CheckoutCard, salvoCheckout } from "./checkout.tsx";
 import { CalendarioFixo, Faixa, Folha30 } from "./calendario.tsx";
 import { openSheet } from "../../lib/folha/index.tsx";
 import { Saude } from "./saude.tsx";
@@ -19,6 +20,22 @@ import "./diario.css";
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Ico } from "./icones.tsx";
 
+let retomado = false;
+/** #739 Recarregou no meio de um check-in ou checkout: volta ao dia e ao cartão do rascunho mexido por último (uma vez por abertura).
+ *  Só o que foi mexido há pouco troca o dia: um rascunho largado ontem à noite não tira o check-in de hoje da frente. */
+function retomar(diaDaRota: string | undefined) {
+  retomado = true;
+  for (const id of rascunhosCom("")) {
+    const [, tipo, d] = /^(ck|co|cardio|beb:diario):(\d{4}-\d{2}-\d{2})$/.exec(id) ?? [];
+    if (!d || (diaDaRota && d !== diaDaRota) || mexidoHa(id) > 30 * 60_000) continue;
+    const vale = tipo !== "ck" && tipo !== "co" ? lerRascunho(id) !== undefined : Object.keys(camposDe(id, tipo === "ck" ? salvoCheckin(d) : salvoCheckout(d))).length > 0;
+    if (!vale) continue;
+    if (D.sel !== d) { D.sel = d; commit(); }
+    requestAnimationFrame(() => document.getElementById(tipo === "ck" ? "checkin" : "checkout")?.scrollIntoView({ block: "start" }));
+    return;
+  }
+}
+
 export default function Diario({ route }: { route: Route }) {
   const sub = route.parts[0];
   const dia = route.parts[1];
@@ -28,6 +45,7 @@ export default function Diario({ route }: { route: Route }) {
     if (dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= today && D.sel !== dia) { D.sel = dia; commit(); }
     requestAnimationFrame(() => document.getElementById("checkout")?.scrollIntoView({ block: "start" }));
   }, [sub, dia]);
+  useEffect(() => { if (D.loaded && !retomado && (!sub || sub === "checkout")) retomar(dia); }, [D.loaded, sub]);
   if (sub === "exames") return <Exames />;
   if (sub === "resumo") return <Recap />;
   if (sub === "treinar") return <Treinar />;
@@ -48,7 +66,7 @@ export default function Diario({ route }: { route: Route }) {
     {cab(true)}
     {D.failed && <Estado tipo="offline">Mostrando o que está no aparelho. Seus registros estão salvos.</Estado>}
     <FaixaRecap />
-    <div class="grid dash"><div class="stack"><Checkin /><CheckoutCard key={D.sel} /></div>
+    <div class="grid dash"><div class="stack"><Checkin key={`ck-${D.sel}`} /><CheckoutCard key={D.sel} /></div>
       <div class="stack dia-dir"><CalendarioFixo /><Saude /></div></div>
   </>;
 }

@@ -2,6 +2,7 @@
 // Telas leem `S` direto e chamam `commit()` depois de mudar algo. Campos novos do /api/state são tolerados.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
+import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
 import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
@@ -56,7 +57,7 @@ export const S = {
     treinoVisto: null as string | null,
     /** #122 aviso na sessão quando o treino do dia mudou no meio dela (o que entrou, saiu ou ficou como "trocado") */
     avisoSessao: null as string | null,
-    ckDate: today, ckDraft: null as any, perfilSec: null as string | null, cat: "todos", gymTab: "acad1", bodyView: "frente", promptCat: "Hoje",
+    ckDate: today, perfilSec: null as string | null, cat: "todos", gymTab: "acad1", bodyView: "frente", promptCat: "Hoje",
     tierOverride: null as string | null, planFp: null as string | null, inboxDraft: "", foodDraft: "", editDraft: null as any, fb: null as any,
   },
 };
@@ -82,18 +83,18 @@ const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
 const keySessao = () => LS + (SERVER ? ":srv" : ":demo") + ":sessao";
 const sessaoViva = (s: any) => !!s && !s.finishedAt && C.resolveSession(s, Date.now()).status !== "fechado_auto";
 /** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
- *  Rascunhos com dado de saúde ficam só em memória: Chat (`inboxDraft`), Comida (`foodDraft`), nota do check-in (`ckDraft.note`) e dor articular do
- *  fim do treino (`fb.joint`). Efeito: esses rascunhos somem ao recarregar a página. */
+ *  Rascunho com dado de saúde não mora aqui: o que volta depois de recarregar vai para ./rascunhos.ts, preso à conta (#739: check-in, checkout,
+ *  recap e Comida). O do Chat (`inboxDraft`) e a dor articular do fim do treino (`fb.joint`) seguem só em memória. */
 const UI_PERSISTE = ["daysLeft", "minutes", "gymId", "focus", "crowded", "mode", "format", "swapsToday", "locked", "planSource", "minutesSet", "treinoVisto",
-  "ckDate", "ckDraft", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
+  "ckDate", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
 export function uiPersistivel(ui: Record<string, any>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of UI_PERSISTE) if (ui[k] !== undefined) out[k] = ui[k];
-  if (out.ckDraft) out.ckDraft = { ...(out.ckDraft as object), note: null };
   if (out.fb) out.fb = { ...(out.fb as object), joint: false };
   return out;
 }
 export function saveLocal() {
+  if (!podeGuardarCache(S.account?.id)) return; // #739 conta por confirmar: o que está guardado pode ser de outra pessoa
   const keep: Record<string, unknown> = { ui: uiPersistivel(S.ui), session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
   if (!SERVER) Object.assign(keep, { profile: S.profile, gyms: S.gyms, week: S.week, pains: S.pains, inbox: S.inbox, food: S.food, media: S.media, measures: S.measures, edits: S.edits, history: S.history, historyRecent: S.historyRecent, historyGym: S.historyGym });
   lsSet(key(), keep);
@@ -104,7 +105,11 @@ function adotarSessaoViva() {
   const s = lsGet<any>(keySessao(), null);
   if (sessaoViva(s) && (!S.session || S.session.id === s.id || S.session.finishedAt)) S.session = s;
 }
+// #739 entrou outra conta neste aparelho: o que veio do cache da anterior sai da memória
+const UI_INICIAL = JSON.stringify(S.ui);
+aoTrocarDeConta(() => { Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} }); Object.assign(S.ui, JSON.parse(UI_INICIAL)); });
 export function loadLocal() {
+  if (!cacheConfiavel()) return false;
   const v = lsGet<Record<string, any> | null>(key(), null);
   if (!v) { adotarSessaoViva(); return false; }
   for (const k of Object.keys(v)) if (v[k] != null) (S as any)[k] = k === "ui" ? { ...S.ui, ...v.ui } : k === "profile" ? { ...clone(DEFAULT_PROFILE), ...v.profile } : v[k];
@@ -130,6 +135,7 @@ export async function loadServer() {
   const st = await api("GET", `/api/state?date=${today}`);
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
+  if (confirmarConta(st.account?.id) === "liberada") loadLocal(); // #739 mesma conta de antes do login: volta o que era dela
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
   // Respostas ainda na fila offline (PATCH dos Primeiros passos) entram por cima, para recarregar sem sinal não "desfazer" o passo.

@@ -50,7 +50,8 @@ test("comida, nota do check-in e dor articular do fim do treino também ficam fo
   M.commit();
   const g = guardado();
   assert.ok(!/feijoada|estalando|"joint":true/.test(g), "rascunhos de saúde fora");
-  assert.ok(g.includes('"sleep":3') && g.includes('"minutes":45') && g.includes('"effort":2'), "o resto do ui continua gravado");
+  assert.ok(!g.includes('"sleep":3'), "#739 o check-in em aberto não mora na chave diária (que não é por conta): lib/store/rascunhos.ts");
+  assert.ok(g.includes('"minutes":45') && g.includes('"effort":2'), "o resto do ui continua gravado");
   assert.equal(M.S.ui.fb.joint, true, "em memória segue valendo");
 });
 

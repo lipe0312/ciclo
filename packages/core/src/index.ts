@@ -24,6 +24,7 @@ export * from "./alimentos.ts";
 export * from "./diario.ts";
 export * from "./alcool.ts";
 export * from "./diario-recap.ts";
+export * from "./rascunho-tela.ts"; // #739 rascunho de tela: validade e reconciliação com o salvo
 export * from "./motivo-falta.ts";
 export * from "./aviso-falta.ts"; // #668 aviso leve do dia sem resposta
 export * from "./registros-dia.ts";

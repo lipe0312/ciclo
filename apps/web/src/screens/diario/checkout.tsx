@@ -1,11 +1,14 @@
 // Checkout da noite, em TODOS os dias (com ou sem academia): treinou, cardio/passos, água, álcool, fumo, cafeína tarde, humor e nota.
 // #124 "Treinou? → Não" abre a justificativa opcional (stress, afazeres…), que a IA lê como dado na revisão da semana.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
+import { assinatura, valoresDoRascunho } from "@ciclo/core";
+import { apagarDepoisDeEnviar, apagarRascunho, camposDe, gravarRascunho, lerRascunho, mexerCampos } from "../../lib/store/rascunhos.ts";
+import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
-import { openSheet, closeSheet, SheetHead } from "../../lib/folha/index.tsx";
+import { openSheet, closeSheet, isSheetOpen, SheetHead } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { D, checkinOf, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
@@ -36,11 +39,19 @@ const resumoCardio = (c: Checkout["cardio"]) => {
 const Rot = ({ ic, children, id }: { ic?: NomeIco; children: ComponentChildren; id?: string }) => <p class="dia-rot" id={id}>{ic && <Ico nome={ic} cls="dia-ri" />}{children}</p>;
 
 /** Folha do cardio (preview D-04): tipo em chips, minutos no campo − + e passos; "Pronto" devolve o conjunto ao checkout. */
-function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSalvar: (c: Cardio | null) => void }) {
-  const [c, setC] = useState<Cardio>(inicial ?? {});
-  const [passos, setPassos] = useState(inicial?.steps != null ? String(inicial.steps) : "");
+type FolhaGuardada = { de: string; c: Cardio; passos: string };
+function FolhaCardio({ id: chave, inicial, aoSalvar }: { id: string; inicial: Checkout["cardio"]; aoSalvar: (c: Cardio | null) => void }) {
+  // #739 a folha aberta volta com o que estava nela, enquanto o cardio do checkout for o mesmo de quando ela abriu
+  const de = useRef(assinatura(inicial)).current;
+  const guardada = useMemo(() => { const g = lerRascunho<FolhaGuardada>(chave); return g?.de === de ? g : null; }, []);
+  const [c, setC] = useState<Cardio>(guardada?.c ?? inicial ?? {});
+  const [passos, setPassos] = useState(guardada?.passos ?? (inicial?.steps != null ? String(inicial.steps) : ""));
   const atual = useRef(c); atual.current = c; // o "Pronto" lê o que o campo acabou de gravar
-  const tipo = (id: string) => setC((x) => ({ ...x, type: id || undefined, minutes: id ? x.minutes ?? 20 : undefined }));
+  const passosAgora = useRef(passos); passosAgora.current = passos;
+  const guardar = () => { if (isSheetOpen()) gravarRascunho(chave, { de, c: atual.current, passos: passosAgora.current }); };
+  useEffect(guardar, []);
+  const muda = (novo: Cardio) => { atual.current = novo; setC(novo); guardar(); };
+  const tipo = (id: string) => muda({ ...atual.current, type: id || undefined, minutes: id ? atual.current.minutes ?? 20 : undefined });
   function pronto() {
     const ruim = conferirCampos(true);
     if (ruim) return toast(ruim, "erro");
@@ -55,22 +66,48 @@ function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSal
     <div class="dia-chips" role="group" aria-label="Tipo de cardio">
       {[{ id: "", nm: "Nenhum" }, ...C.CARDIO].map((x) => <button type="button" key={x.id} class="dia-chip" aria-pressed={(c.type ?? "") === x.id} onClick={() => tipo(x.id)}>{x.id ? nomeCardio(x.id, x.nm) : x.nm}</button>)}</div>
     {c.type ? <div class="dia-ckl dia-ckl-h"><Rot>Minutos</Rot>
-      <CampoNumero tipo="cardio" rotulo="Minutos de cardio" valor={c.minutes ?? 20} onMuda={(v) => { atual.current = { ...atual.current, minutes: v }; setC(atual.current); }} /></div>
+      <CampoNumero tipo="cardio" rotulo="Minutos de cardio" valor={c.minutes ?? 20} onMuda={(v) => muda({ ...atual.current, minutes: v })} /></div>
       : <p class="small sub">Sem cardio hoje. O treino do dia já entra sozinho.</p>}
     <div class="dia-ckl dia-ckl-h"><label class="dia-rot" for="coSteps">Passos <span class="sub">(opcional)</span></label>
-      <input class="input num dia-in-c" id="coSteps" inputMode="numeric" placeholder="ex.: 7400" value={passos} onInput={(e) => setPassos(e.currentTarget.value)} /></div>
+      <input class="input num dia-in-c" id="coSteps" inputMode="numeric" placeholder="ex.: 7400" value={passos} onInput={(e) => { passosAgora.current = e.currentTarget.value; setPassos(passosAgora.current); guardar(); }} /></div>
     <div class="dia-folha-rodape"><Botao v="pri" grande cheio onClick={pronto}><Icon id="check" />Pronto</Botao></div>
   </div>;
 }
 
+// o que o formulário mostra sem rascunho: o salvo, com o "Treinou?" da presença do dia (#199)
+export function salvoCheckout(d: string): Checkout {
+  const base = D.checkouts[d] ?? emptyCheckout(d), treinouDia = D.dias[d]?.treinou;
+  // o servidor devolve o cardio com a intensidade padrão: o mesmo salvo antes e depois de recarregar, senão o rascunho se perde
+  const cardio = base.cardio?.type ? { ...base.cardio, intensity: base.cardio.intensity ?? "moderado" as const } : base.cardio;
+  return { ...base, cardio, ...(treinouDia != null ? { trained: treinouDia } : {}) };
+}
+
 export function CheckoutCard() {
-  const d = D.sel;
+  const d = D.sel, id = `co:${d}`, idFolha = `cardio:${d}`;
   const saved = D.checkouts[d];
-  const [draft, setDraft] = useState<Checkout | null>(null); // null = sem edição: mostra o salvo
-  const base = saved ?? emptyCheckout(d), treinouDia = D.dias[d]?.treinou; // #199 o "Treinou?" é a presença do dia (com ou sem checkout)
-  const c = draft?.date === d ? draft : treinouDia != null ? { ...base, trained: treinouDia } : base; // trocou o dia no calendário → descarta o rascunho
+  const [, redesenha] = useState(0);
+  // #739 só o que a pessoa mexeu vai para o rascunho; o resto é sempre o salvo de agora (apagado ou mudado em outro lugar não volta)
+  const salvo = salvoCheckout(d), campos = camposDe(id, salvo), pendente = Object.keys(campos).length > 0;
+  const havia = useMemo(() => pendente, [d]);
+  const c: Checkout = { ...salvo, ...valoresDoRascunho(campos) };
   const atual = useRef(c); atual.current = c; // a folha do cardio fica aberta com o `set` de quando abriu: sempre sobre o rascunho de agora (uma nota ditada nesse meio-tempo não se perde)
-  const set = (p: Partial<Checkout>) => { atual.current = { ...atual.current, ...p }; setDraft(atual.current); };
+  const set = (p: Partial<Checkout>) => { const s = salvoCheckout(d); atual.current = { ...s, ...valoresDoRascunho(mexerCampos(id, s, p)) }; redesenha((x) => x + 1); };
+  const abrirCardio = (de?: Element) => { const inicial = atual.current.cardio; openSheet(() => <FolhaCardio id={idFolha} inicial={inicial} aoSalvar={(n) => set({ cardio: n })} />, () => apagarRascunho(idFolha), { de }); };
+  const idBebida = `beb:diario:${d}`;
+  const abrirBebidaDoDia = () => abrirBebida({ dia: d, chave: idBebida, onSave: (text, m) => {
+    if (m) { adicionarBebida(d, text, m); toast("Bebida registrada na Comida"); commit(); }
+  } });
+  // #739 recarregou com uma folha aberta (cardio ou bebida): ela volta. No passo seguinte: a casca fecha folhas ao trocar de tela
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (isSheetOpen()) return;
+      const g = lerRascunho<FolhaGuardada>(idFolha);
+      if (g?.de === assinatura(atual.current.cardio)) abrirCardio();
+      else if (g) apagarRascunho(idFolha);
+      else if (lerRascunho(idBebida) !== undefined) abrirBebidaDoDia();
+    });
+    return () => clearTimeout(t);
+  }, [d]);
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
   function save() {
@@ -78,8 +115,8 @@ export function CheckoutCard() {
     if (ruim) return toast(ruim, "erro");
     const c = atual.current; // com o que o campo acabou de gravar
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
-    saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
-    setDraft(null);
+    apagarDepoisDeEnviar(id, saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio }));
+    redesenha((x) => x + 1);
     toast(c.cardio?.type ? "Checkout salvo · cardio somado na semana" : "Checkout salvo");
   }
   // #198 sem água registrada no dia: mostra a média dos 7 dias como sugestão (#527 nunca grava sozinha: só com "Usar a média" ou ao ajustar)
@@ -88,7 +125,7 @@ export function CheckoutCard() {
   const water = (c.waterMl ?? sugMl) / 1000;
   const setWater = (l: number) => set({ waterMl: Math.round(C.limitarCampo("litros", l) * 1000) });
   const alcool = alcoolNoDia(d);
-  const escolheu = draft?.date === d && (c.alcoholReported !== saved?.alcoholReported || c.alcohol !== (saved?.alcohol ?? null));
+  const escolheu = "alcohol" in campos || "alcoholReported" in campos;
   const bebeu = escolheu || !alcool ? c.alcohol : alcool.alcohol;
   const medida = alcool && detalheBebida(alcool);
   const bebidaNaComida = alcool?.alcohol && (medida || saved?.alcoholReported !== true);
@@ -97,6 +134,7 @@ export function CheckoutCard() {
     <div class="dia-ck-cab"><EstadoIco feito={!!saved} rotulo={saved ? "Checkout feito" : "Checkout pendente"} />
       <div class="dia-ck-t"><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 class="dia-tit">Como foi o dia?</h2></div></div>
     {saved?.source === "claude" && <Dica estado="atencao" texto role="note" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
+    {havia && pendente && <AvisoRascunho onDescartar={() => { apagarRascunho(id); apagarRascunho(idFolha); redesenha((x) => x + 1); }} />}
     <div class="dia-campos">
       <section class="dia-grupo"><h3 class="dia-g-t">Corpo</h3>
         <div class="dia-ckl"><Rot ic="halter">Treinou?</Rot>
@@ -107,7 +145,7 @@ export function CheckoutCard() {
           <p class="tiny sub ex-mt4" id="coMotivoAjuda">Fica só na sua conta. O Chat usa para achar padrões na revisão da semana.
             {" "}<span class="num" aria-live="polite">{(c.motivoFalta ?? "").length}/{C.MOTIVO_FALTA_MAX}</span></p></div>}
         <Linha icone={<Ico nome="atividade" tam={22} />} titulo="Cardio ou atividade" sub={resumoCardio(c.cardio)} cls="dia-lin dia-lin-cardio"
-          onClick={(e) => { const de = e.currentTarget; openSheet(() => <FolhaCardio inicial={c.cardio} aoSalvar={(n) => set({ cardio: n })} />, undefined, { de }); }} />
+          onClick={(e) => abrirCardio(e.currentTarget)} />
         <div class="dia-ckl dia-ckl-h"><Rot ic="agua">Água</Rot>
           {/* o campo aberto do dia anterior some depois da troca: não grava no dia novo */}
           <CampoNumero key={`ag-${d}`} tipo="litros" rotulo="Água" valor={c.waterMl == null ? null : water} base={water} onMuda={(v) => { if (atual.current.date === d) setWater(v); }} /></div>
@@ -117,9 +155,7 @@ export function CheckoutCard() {
         <div class="dia-ckl"><Rot ic="bebida">Álcool</Rot><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={(v) => set({ alcohol: v, alcoholReported: v })} /></div>
         {escolheu && bebeu === false && bebidaNaComida && <p class="tiny sub">Bebidas registradas na Comida também contam neste dia.</p>}
         {bebeu === true && <>{alcoolMedida}
-          <Botao v="texto" cls="dia-link" onClick={() => abrirBebida({ dia: d, onSave: (text, m) => {
-            if (m) { adicionarBebida(d, text, m); toast("Bebida registrada na Comida"); commit(); }
-          } })}><Ico nome="mais1" />{medida ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</Botao></>}
+          <Botao v="texto" cls="dia-link" onClick={abrirBebidaDoDia}><Ico nome="mais1" />{medida ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</Botao></>}
         <div class="dia-ckl"><Rot ic="fumo">Fumo / vape</Rot><Seg opts={SIMNAO} value={c.smoke} label="Fumo ou vape" onPick={(v) => set({ smoke: v, smokeQty: v ? c.smokeQty ?? 1 : null })} /></div>
         {c.smoke && <div class="dia-ckl dia-ckl-h"><p class="dia-rot dia-rot-2">Quantos? <span class="sub">(opcional)</span></p>
           <CampoNumero key={`fu-${d}`} tipo="quantidade" rotulo="Quantos" valor={c.smokeQty ?? 1} onMuda={(v) => { if (atual.current.date === d && atual.current.smoke) set({ smokeQty: v }); }} /></div>}

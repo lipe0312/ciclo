@@ -4,11 +4,14 @@ import * as C from "@ciclo/core";
 import { S, commit, today } from "../../lib/store/index.ts";
 import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
+import { aoTrocarDeConta, cacheConfiavel, podeGuardarCache } from "../../lib/store/dono.ts";
 import { logDev } from "../../lib/aviso/log.ts";
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:home:${today}`;
 export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean; ref: string }
-export const H: Carga = { view: lsGet<C.HomeView | null>(CACHE, null), carregando: false, erro: false, ref: "" };
+export const H: Carga = { view: cacheConfiavel() ? lsGet<C.HomeView | null>(CACHE, null) : null, carregando: false, erro: false, ref: "" }; // #739
+aoTrocarDeConta(() => { H.view = null; pedido = null; });
+const guardarView = () => { if (podeGuardarCache(S.account?.id)) lsSet(CACHE, H.view); };
 let pedido: Promise<void> | null = null;
 
 /** #431 Demonstração: água e sono marcados na folha da métrica ("agua:2026-12-17" → litros, "sono:…" → horas), por cima dos fictícios. */
@@ -43,7 +46,7 @@ export function carregarHome(force = false): Promise<void> {
     try {
       H.view = SERVER ? (await api<{ home: C.HomeView }>("GET", `/api/home?date=${today}`)).home : await demoView();
       reaplicarCache(H.view);
-      lsSet(CACHE, H.view);
+      guardarView();
     } catch (e) {
       // #287 403 conta_admin não é falta de rede: o api() já levou a conta de administração para Pessoas
       if (!H.view && !ehContaAdmin(e)) { H.erro = true; H.ref = (e as { data?: { ref?: string } })?.data?.ref ?? ""; } // #452 "código ABC123" para achar no log
@@ -73,7 +76,7 @@ async function gravar(body: { boasVindas?: "dispensar"; perfil?: "adiar" }) {
 /** "✕ Dispensar" do "Sua semana está pronta": some aqui na hora e no servidor para sempre. */
 export function dispensarBoasVindas() {
   lsSet(KEY_BV(), today);
-  if (H.view) { H.view.boasVindas = "oculto"; lsSet(CACHE, H.view); }
+  if (H.view) { H.view.boasVindas = "oculto"; guardarView(); }
   commit();
   void gravar({ boasVindas: "dispensar" });
 }
@@ -81,7 +84,7 @@ export function dispensarBoasVindas() {
 /** "Lembrar depois" do "Complete o Perfil de treino": 7 dias. */
 export function adiarPerfil() {
   lsSet(KEY_PERFIL(), today);
-  if (H.view) { H.view.perfilAdiadoEm = today; lsSet(CACHE, H.view); }
+  if (H.view) { H.view.perfilAdiadoEm = today; guardarView(); }
   commit();
   void gravar({ perfil: "adiar" });
 }
@@ -98,7 +101,7 @@ export function ajustarHoje(p: { comida?: { kcal: number; prot: number }; media?
   const dia = md?.date ?? today;
   if (md) v.medias = (v.medias ?? []).map((m) => (m.id !== md.id ? m : { ...m, dias: m.dias.map((d) => (d.date === dia ? { ...d, v: md.v } : d)) }));
   if (md && !SERVER) lsSet(DEMO_HOJE, { ...lsGet<DemoHoje>(DEMO_HOJE, {}), [`${md.id}:${dia}`]: md.v }); // a demonstração lembra (demoView põe por cima)
-  lsSet(CACHE, v); commit();
+  guardarView(); commit();
   clearTimeout(recarga); recarga = setTimeout(() => void carregarHome(true), SERVER ? 1500 : 0);
 }
 

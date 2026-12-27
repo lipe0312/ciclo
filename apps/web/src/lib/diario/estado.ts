@@ -111,11 +111,11 @@ export async function loadDiario() {
 }
 
 // ---------- escrita (otimista; sem rede, entra na fila do app) ----------
-export function saveCheckin(date: string, v: CheckinVals) {
+export function saveCheckin(date: string, v: CheckinVals): Promise<"ok" | "fila" | "erro"> {
   D.checkins[date] = v;
   if (dates.includes(date)) S.week.checkins[date] = v;
   saveDemo(); commit();
-  send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).catch(() => {});
+  return send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).then((r) => (SERVER && r === null ? "fila" : "ok"), () => "erro" as const);
 }
 
 /** Grava o checkout (local na hora, servidor em seguida). #517 devolve como o servidor respondeu: "ok" (PUT confirmado; no demo, sempre),
