@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { ENVIO_VALIDADE_MS, ROTAS_COM_CHAVE } from "@ciclo/core/envio-unico";
 import { routeSignatures } from "../src/api.ts";
-import { purgeEnvios } from "../src/envio-unico.ts";
+import { jaEnviado, lerEnvio, purgeEnvios } from "../src/envio-unico.ts";
+import { uploadMedia } from "../src/api.ts";
+import { impressaoDoEnvio, resumoSha256 } from "@ciclo/core/envio-unico";
 import { EQUIPMENT } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 
@@ -173,4 +175,36 @@ test("toda escrita da fila tem chave ou é idempotente (rota nova na fila precis
   assert.ok(vistas.size >= 12, [...vistas].join());
   for (const r of vistas) assert.ok(ROTAS_COM_CHAVE.includes(r) !== r in JA_UNICA, r);
   for (const r of ROTAS_COM_CHAVE) assert.ok(rotas.includes(r), r);
+});
+
+test("reenvio de mídia: sem tamanho declarado, ou com tamanho falso, o corpo não é lido sem limite", async () => {
+  const env = makeEnv(), a = await call(env, "POST", "/api/media?exerciseId=Pushups", { user: "ana", raw: png, ct: "image/png", headers: { "X-Ciclo-Envio": K } });
+  assert.equal(a.status, 201);
+  const uid = env.DB.raw.prepare("SELECT user_id FROM envio_unico").get().user_id as string, MB = 2 ** 20;
+  const pedido = (len: string | null) => {
+    const x = { lidos: 0, req: null as unknown as Request };
+    const body = new ReadableStream({ pull(c) { if (x.lidos >= 40 * MB) return c.close(); x.lidos += MB; const b = new Uint8Array(MB); b.set(png); c.enqueue(b); } }, { highWaterMark: 0 });
+    x.req = new Request("https://x.test/api/media?exerciseId=Pushups", { method: "POST", body, duplex: "half", headers: { "Content-Type": "image/png", "X-Ciclo-Envio": K, ...(len === null ? {} : { "Content-Length": len }) } } as RequestInit);
+    return x;
+  };
+  for (const len of [null, "0", "abc", "-5", "1e3", "", String(21 * MB)]) {
+    const x = pedido(len); assert.equal(await jaEnviado(x.req, env as any, uid, (await lerEnvio(x.req, uid, "POST /api/media"))!), null, `${len}`); assert.equal(x.lidos, 0, `Content-Length ${len}`);
+    await assert.rejects(uploadMedia(x.req, env as any, uid), (e: any) => e.status === 413, `${len}`); assert.equal(x.lidos, 0, `envio novo com Content-Length ${len}`);
+  }
+  // menor que o corpo de verdade: para assim que passa do declarado
+  for (const ler of [async (r: Request) => jaEnviado(r, env as any, uid, (await lerEnvio(r, uid, "POST /api/media"))!), (r: Request) => uploadMedia(r, env as any, uid)]) {
+    const x = pedido("8"); await assert.rejects(ler(x.req), (e: any) => e.status === 413); assert.ok(x.lidos <= 2 * MB, `${x.lidos / MB} MB lidos`);
+  }
+  assert.equal(n(env, "media"), 1);
+});
+
+test("a linha guardada não deixa adivinhar o registro: a conferência usa a chave crua, que não é gravada", async () => {
+  const env = makeEnv(), body = { region: "lombar", intensity: 2 };
+  await manda(env, "/api/pains", body); await call(env, "POST", "/api/media?exerciseId=Pushups", { user: "ana", raw: png, ct: "image/png", headers: { "X-Ciclo-Envio": K2 } });
+  const linhas = env.DB.raw.prepare("SELECT * FROM envio_unico").all() as any[], foto = await resumoSha256(png);
+  assert.equal(linhas.length, 2); assert.doesNotMatch(JSON.stringify(linhas), /chave-ficticia/);
+  for (const l of linhas) for (const sal of [l.chave, l.user_id, l.ref, ""]) {
+    assert.notEqual(await impressaoDoEnvio(sal, "POST /api/pains /api/pains", JSON.stringify(body)), l.impressao);
+    assert.notEqual(await impressaoDoEnvio(sal, "POST /api/media /api/media?exerciseId=Pushups\nimage/png", foto), l.impressao);
+  }
 });

@@ -1,5 +1,5 @@
 -- #740 Envio único (ADR-0026): as chaves de escrita já gravadas, por conta. Um reenvio com a mesma chave não grava de novo.
--- Sem o corpo e sem a chave do aparelho: `chave` é o SHA-256 de conta + chave, `impressao` o SHA-256 de chave + rota + corpo (ou dos bytes
+-- Sem o corpo e sem a chave do aparelho: `chave` é o SHA-256 de conta + chave, `impressao` o SHA-256 de chave crua (não gravada) + rota + corpo (ou bytes
 -- do arquivo) e `ref` o id do registro criado, quando há. Continua dado pessoal. O cron apaga depois de 30 dias.
 CREATE TABLE envio_unico (
   user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,

@@ -18,26 +18,41 @@ export function textoConexao(servidor: boolean, online: boolean, fila: number, v
   return voltou ? ["ok", e.semQueda ? "Tudo enviado" : "De volta online", "", ""] : null;
 }
 
+/** #740 O que o leitor de tela ouve (puro): só quando o estado muda para a pessoa. null = mantém o que já foi dito: a tentativa automática
+ *  não fala; a do toque, sim. Sem o total que cresce a cada registro. */
+export function anuncioConexao(tom: TomConexao | undefined, falhas: number, texto: string, toque: boolean): string | null {
+  if (!tom || tom === "demo") return "";
+  if (tom === "enviando") return toque ? "Enviando" : null;
+  if (tom === "pendente") return "Há registros neste aparelho esperando o envio";
+  if (tom === "falhou") return `${alteracoes(falhas)} não ${falhas === 1 ? "foi salva" : "foram salvas"}`;
+  return tom === "fora" ? "Sem conexão. O que você registrar fica no aparelho" : texto;
+}
+
 // o arranque (main.tsx) marca quando /api/state falhou com a rede de pé; o toque tenta de novo pela função que ele passou
 let tentar: (() => Promise<unknown>) | null = null, avisar = () => {};
 export function semSincronizar(f: (() => Promise<unknown>) | null) { tentar = f; avisar(); }
 
 export function Conexao() {
   const [, setT] = useState(0), [voltou, setVoltou] = useState(false), [tentando, setTentando] = useState(false);
-  const [Descartar, setDescartar] = useState<FunctionComponent<{ n: number }> | null>(null);
+  const [Descartar, setDescartar] = useState<FunctionComponent | null>(null);
   const q = estadoDaFila(), fora = !!SERVER && (!navigator.onLine || q.total > 0), antes = useRef(fora), caiu = useRef(false);
   if (!navigator.onLine) caiu.current = true; // #740 a fila que esperou só o servidor termina em "Tudo enviado"
   useEffect(() => { const f = () => setT((x) => x + 1); avisar = f; addEventListener("online", f); addEventListener("offline", f); return () => { avisar = () => {}; removeEventListener("online", f); removeEventListener("offline", f); }; }, []);
   useEffect(() => { const era = antes.current; antes.current = fora; if (!era || fora) return; setVoltou(true); const t = setTimeout(() => { setVoltou(false); caiu.current = false; }, 3000); return () => clearTimeout(t); }, [fora]);
   useEffect(() => { if (q.recusados && !Descartar) import("./descartar.tsx").then((m) => setDescartar(() => m.Descartar), () => {}); }, [q.recusados > 0]);
   const c = textoConexao(!!SERVER, navigator.onLine, q.total, voltou && !fora && !q.recusou, !!tentar, { ...q, semQueda: !caiu.current });
-  if (!c) return null;
+  const [toque, setToque] = useState(false), [dito, setDito] = useState("");
+  const fala = anuncioConexao(c?.[0], q.falhas, c?.[1] ?? "", toque);
+  useEffect(() => { if (fala !== null) setDito(fala); }, [fala]);
+  // a região viva é uma só e já está na tela antes de haver o que dizer; a peça não fala por conta própria
+  const regiao = <span class="sr" role="status" key="fala">{dito}</span>;
+  if (!c) return <>{regiao}</>;
   const [tom, a, b, sr] = c;
   const dentro = <><i aria-hidden="true" /><span class="cx-t"><span>{a}</span>{b && <span class="cx-b"><span class="cx-sep"> · </span>{b}</span>}{sr && <span class="sr"> · {sr}</span>}</span></>;
-  if (tom === "pendente" || tom === "falhou") return <div class="conexao-par">
-    <button type="button" class={`conexao ${tom}`} onClick={() => void tentarDeNovo()}>{dentro}</button>
-    {tom === "falhou" && q.recusados > 0 && Descartar && <Descartar n={q.recusados} />}</div>;
-  if (tom === "sync") return <button type="button" class="conexao sync" aria-busy={tentando || undefined} disabled={tentando}
-    onClick={() => { const f = tentar; if (!f) return; setTentando(true); void f().then(() => semSincronizar(null), () => {}).finally(() => setTentando(false)); }}>{dentro}</button>;
-  return <p class={`conexao ${tom}`} role="status">{dentro}</p>;
+  if (tom === "pendente" || tom === "falhou") return <>{regiao}<div class="conexao-par">
+    <button type="button" class={`conexao ${tom}`} onClick={() => { setToque(true); void tentarDeNovo().finally(() => setToque(false)); }}>{dentro}</button>
+    {tom === "falhou" && q.recusados > 0 && Descartar && <Descartar />}</div></>;
+  if (tom === "sync") return <>{regiao}<button type="button" class="conexao sync" aria-busy={tentando || undefined} disabled={tentando}
+    onClick={() => { const f = tentar; if (!f) return; setTentando(true); void f().then(() => semSincronizar(null), () => {}).finally(() => setTentando(false)); }}>{dentro}</button></>;
+  return <>{regiao}<p class={`conexao ${tom}`}>{dentro}</p></>;
 }

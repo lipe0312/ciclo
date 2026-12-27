@@ -1,7 +1,7 @@
 import { ENVIO_TENTATIVAS, ENVIO_VALIDADE_MS, destinoDoEnvio, dependeDe, impressaoDoEnvio, recuoDoEnvio } from "@ciclo/core/envio-unico";
 import { uid } from "../util.ts";
 import { saidaPendente } from "../saida/marca.ts";
-import { api, avisarRecusa, conferirFila, contaNaFila, destaConta, escritaDePerfil, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
+import { api, avisarRecusa, conferirFila, conferirSerie, contaNaFila, destaConta, escritaDePerfil, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
 import type { Q } from "./index.ts";
 
 const APARENCIA = "/api/preferencias";
@@ -141,9 +141,9 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     if (!perfil && !item.chave) { item.chave = uid(); mudou(); } // #740 item de antes da chave: gravada antes de sair
     marcarEnviando(true);
     try {
-      const r = await api<{ saved?: boolean }>(item.method, item.path, corpo, undefined, conta ?? atual, item.chave);
+      const r = await api(item.method, item.path, corpo, undefined, conta ?? atual, item.chave);
       tropecos = 0; caiu.delete(item); superar(item, fila);
-      if (r?.saved === false && item.method === "POST" && item.path.endsWith("/sets")) throw new HttpError("Uma série não entrou: o treino já tinha terminado ou mudou em outro aparelho.", 422, null);
+      conferirSerie(item.method, item.path, r);
     } catch (e) {
       if (!(e instanceof HttpError)) { tropecos++; caiu.add(item); anotarFalha(item); if (fila.includes(item)) mudou(); throw e; }
       caiu.delete(item);

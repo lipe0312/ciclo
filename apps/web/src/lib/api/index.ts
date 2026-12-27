@@ -216,6 +216,10 @@ export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => 
 /** #740 Recusa de um item da fila: a pessoa fica sabendo pelo mesmo aviso. */
 export const avisarRecusa = (e: HttpError) => onHttpError(e.message, e);
 
+/** #740 A série que o servidor respondeu sem gravar (treino terminado) é recusa, na hora ou pela fila: a pessoa precisa saber. */
+export function conferirSerie(method: string, path: string, r: unknown) {
+  if ((r as { saved?: boolean } | null)?.saved === false && method === "POST" && path.endsWith("/sets")) throw new HttpError("Uma série não entrou: o treino já tinha terminado ou mudou em outro aparelho.", 422, null);
+}
 /** Grava no servidor; sem rede (ou com o servidor fora, #740), entra na fila e sai quando voltar: devolve null. No demo, não faz nada.
  *  #740 A escrita vai para o aparelho ANTES de sair, com a chave do envio: interromper em qualquer ponto não perde nem duplica. */
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual(), em = Date.now()): Promise<T | null> {
@@ -234,6 +238,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     await flush();
     await fila.minhaVez(item, queue, noAr);
     const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave); // sempre com o dono do item
+    conferirSerie(method, path, r);
     pousou();
     if (fila.superar(item, queue)) changed();
     return r;

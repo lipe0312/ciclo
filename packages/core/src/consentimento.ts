@@ -67,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-26", sha256: "ba98990b1f1cc3afca971a44c0607f9c53bdd7b0c4310f617cb9efa94c99bf17", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
+    doc: "medicao", versao: "2026-12-26", sha256: "bfdd6b05331d3cf45e186d74c4bceb0ec68740f4c9bec6765d4e5a6587953129", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",

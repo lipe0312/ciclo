@@ -21,7 +21,7 @@
 | Avisos já vistos e o código da última conta aberta | Não repetir aviso e não misturar contas |
 | Caminho de telas | Botão Voltar |
 | Treino em andamento, rascunhos e últimas cargas (saúde) | Não perder o treino |
-| Fila de **todo registro** até o servidor confirmar (treino, comida, dores, medidas: **saúde**), sem cifra própria. Depois de **30 dias** parado, só sai se você tocar em enviar; o que o servidor recusar fica até você tentar de novo ou descartar | Não perder nem gravar em dobro o que você registrou |
+| Fila de **todo registro** até o servidor confirmar (treino, comida, dores, medidas: **saúde**), sem cifra própria. Depois de **30 dias** parado, só sai se você tocar em **tentar de novo**; o que o servidor recusar fica até dar certo ou você descartar | Não perder nem gravar em dobro o que você registrou |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde): respostas ainda não enviadas e os valores já salvos de peso, altura e idade; e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio e não gravar por cima do que mudou em outro lugar |
 | Marca de idade sem resposta, `ciclo:pp-idade`, por conta e **sem a idade** | Pedir a idade de novo se você digitou menos de 18 nos Primeiros passos e não confirmou |
 | Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |

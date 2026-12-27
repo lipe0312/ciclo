@@ -2,7 +2,7 @@
 // com recuo e a tela diz a verdade (pendente, enviando, falhou). O servidor falso guarda por chave, como o de verdade. Dados fictícios.
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,9 +41,9 @@ const abrir = async () => import(`${pathToFileURL(join(dir, "m.mjs")).href}?v=${
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), "ciclo-740-"));
   await build({
-    stdin: { contents: `export { api, send, flush, queue, perfilDaConta, setHttpErrorHandler, tentarDeNovo, descartarRecusados, recarga, enfileirar, estadoDaFila } from "./src/lib/api/index.ts"; export { textoConexao } from "./src/lib/faixa/conexao.tsx";
+    stdin: { contents: `export { api, send, flush, queue, perfilDaConta, setHttpErrorHandler, tentarDeNovo, descartarRecusados, recarga, enfileirar, estadoDaFila } from "./src/lib/api/index.ts"; export { textoConexao, Conexao } from "./src/lib/faixa/conexao.tsx"; export { onQueue } from "./src/lib/api/index.ts";
       export { limparNavegador } from "./src/screens/conta/comum.tsx"; export { agendar as adiar, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts"; export { saveCheckin, D } from "./src/lib/diario/estado.ts";
-      export { Checkin } from "./src/screens/diario/checkin.tsx"; export { default as TreinoAtual } from "./src/screens/perfil/treino-atual.tsx"; export { Toast } from "./src/lib/aviso/toast.tsx"; export { S, commit } from "./src/lib/store/index.ts"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+      export { Checkin } from "./src/screens/diario/checkin.tsx"; export { default as TreinoAtual } from "./src/screens/perfil/treino-atual.tsx"; export { Toast, toast } from "./src/lib/aviso/toast.tsx"; export { S, commit } from "./src/lib/store/index.ts"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: join(dir, "m.mjs"), write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
@@ -323,4 +323,56 @@ test("check-in e treino atual: a tela só escreve \"salvo\" com a confirmação;
   rede = () => "antes";
   for (const t of [await checkin(), await treino()]) { assert.match(t, /guardado neste aparelho/); assert.doesNotMatch(t, /salvo/i); }
   assert.doesNotMatch(texto(), /Treino A salvo/); M.render(null, raiz);
+});
+
+/** Monta a peça como na casca (redesenha a cada mudança da fila) e guarda tudo o que a região viva disse. */
+async function peca() {
+  const raiz = document.createElement("div") as unknown as No, falas: string[] = [], regioes = () => raiz.todos().filter((e) => e.getAttribute("role") === "status" && !/descartar/.test(e.textContent));
+  const desenha = () => { M.render(M.h("div", {}, M.h(M.Conexao, {})), raiz); };
+  desenha(); await tick(120); const regiao = regioes()[0]!; assert.ok(regiao, "a região já existe antes de haver o que dizer"); assert.equal(regiao.textContent, "");
+  const olha = async (ms = 150) => { for (let i = 0; i < ms / 10; i++) { desenha(); await tick(10); assert.ok(regioes().some((e) => e === regiao), "a região continua montada"); assert.ok(regioes().filter((e) => e.textContent).length <= 1); const f = regiao.textContent; if (f !== (falas.at(-1) ?? "")) falas.push(f); } };
+  M.onQueue(desenha);
+  return { raiz, falas, olha, fim: () => M.render(null, raiz), botao: (r: RegExp) => raiz.todos().find((e) => e.localName === "button" && r.test(e.textContent))! };
+}
+test("leitor de tela: a peça de conexão anuncia o estado, não cada tentativa", async (t) => {
+  const p = await peca(); rede = () => "antes"; await comida("arroz"); await p.olha();
+  assert.equal(p.falas.length, 1); assert.match(p.falas[0]!, /esperando/);
+  for (let i = 0; i < 4; i++) { await M.flush().catch(() => {}); await p.olha(60); }
+  await comida("feijão"); await p.olha(); assert.equal(p.falas.length, 1, p.falas.join(" | "));
+  rede = () => erro(400); await M.flush(); await p.olha(); assert.match(p.falas.at(-1)!, /não foram salvas/);
+  const f0 = globalThis.fetch; (globalThis as any).fetch = async (u: string, i: any) => { await tick(60); return f0(u, i); }; t.after(() => { globalThis.fetch = f0; });
+  p.falas.length = 0; p.falas.push("x"); p.botao(/tentar de novo/).click(); await p.olha(400); assert.ok(p.falas.some((f) => /Enviando/.test(f)) && /não foram salvas/.test(p.falas.at(-1)!), "o toque da pessoa tem resposta: " + p.falas.join(" | "));
+  rede = () => null; p.botao(/tentar de novo/).click(); await p.olha(400); assert.match(p.falas.at(-1)!, /Tudo enviado/); p.fim();
+});
+
+test("descartar diz o que vai sair", async () => {
+  const p = await peca(); await naFila(async () => { await comida("arroz"); }); rede = () => erro(400); await M.flush(); await p.olha(300);
+  const b = () => p.botao(/descartar/); assert.match(b().textContent, /descartar 1 registro/); assert.match(b().textContent, /comida/); assert.equal(b().getAttribute("aria-label"), null);
+  b().click(); await p.olha(60); assert.match(b().textContent, /descartar 1 registro/); assert.match(b().textContent, /toque de novo/);
+  await naFila(() => M.send("PUT", "/api/checkin/2026-01-05", { energy: 1 })); await M.flush(); await p.olha(); assert.match(b().textContent, /2 registros/); p.fim();
+});
+
+test("check-in recusado na hora: não fica como feito e o que a pessoa marcou continua na tela", async () => {
+  const v = { sleepH: 7, energy: 2, soreness: 1, stress: 2, food: 0, note: "nota fictícia" }, d = M.D.sel;
+  M.D.checkins = {}; M.S.week.checkins = {}; M.S.ui.ckDraft = null; rede = () => erro(422);
+  assert.equal(await M.saveCheckin(d, v), "erro"); assert.equal(M.D.checkins[d], undefined); assert.equal(M.S.week.checkins[d], undefined);
+  assert.deepEqual(M.S.ui.ckDraft, { date: d, ...v });
+  rede = () => null; await M.saveCheckin(d, v); M.S.ui.ckDraft = null; rede = () => erro(422); await M.saveCheckin(d, { ...v, energy: -1 });
+  assert.equal(M.D.checkins[d].energy, 2, "volta o que o servidor tem"); assert.equal(M.S.ui.ckDraft.energy, -1);
+  // na tela: o cartão segue aberto, com o motivo
+  (globalThis as any).window ??= globalThis; (document as any).getElementById ??= () => null;
+  M.D.checkins = {}; M.S.week.checkins = {}; M.S.ui.ckDraft = { date: d, ...v };
+  const raiz = document.createElement("div") as unknown as No, desenha = () => M.render(M.h("div", {}, M.h(M.Checkin, {})), raiz); desenha();
+  raiz.todos().find((e) => e.localName === "button" && /Salvar check-in/.test(e.textContent))!.click(); await tick(60); desenha(); await tick(60);
+  assert.match(raiz.textContent, /não foi salvo/i); assert.ok(raiz.todos().some((e) => e.localName === "button" && /Salvar check-in/.test(e.textContent))); M.render(null, raiz);
+});
+
+test("série no treino em andamento: recusada, na hora ou pela fila, ou não gravada, gera aviso", async () => {
+  rede = () => erro(422); await assert.rejects(serie()); assert.equal(avisos.length, 1, "na hora");
+  await naFila(() => serie()); rede = () => erro(422); await M.flush(); assert.equal(avisos.length, 2, "pela fila");
+  rede = () => Response.json({ ok: true, saved: false }); await assert.rejects(serie("Remada")); assert.equal(avisos.length, 3); assert.match(avisos[2]!, /série não entrou/);
+  // o aviso é o toast do app (main.tsx), que fica fora do cabeçalho: vale também no modo treino
+  assert.match(readFileSync(join(WEB, "src/main.tsx"), "utf8"), /setHttpErrorHandler\(\(msg, e\) => \{.*toast\(msg/);
+  const raiz = document.createElement("div") as unknown as No; M.render(M.h(M.Toast, {}), raiz); M.setHttpErrorHandler((m: string) => M.toast(m, "erro"));
+  rede = () => erro(422); await assert.rejects(serie()); await tick(120); assert.ok(raiz.textContent.length > 10, "aparece na tela"); M.render(null, raiz);
 });

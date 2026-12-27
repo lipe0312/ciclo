@@ -9,7 +9,7 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 1. **Chave por registro.** O aparelho cria um número aleatório com o registro e o manda em `X-Ciclo-Envio`, o mesmo em todo reenvio. Foto: a chave sai do conteúdo e do destino, então vale também se a pessoa escolher o arquivo de novo.
 2. **A chave entra no mesmo lote da escrita** (tabela `envio_unico`, chave primária conta + chave). Ou ficam as duas, ou nenhuma: não há estado "em andamento" para limpar. Reenvio devolve `{ok, repetido, id}` sem gravar. Mesma chave com outro conteúdo: 422 `chave_reusada`.
 3. **Só nas rotas que criam ou somam** (`ROTAS_COM_CHAVE`, no core): comida, água, cardio, dor, pedido ao Chat, refeição salva, edição do treino, memória e mídia. Série, sessão, check-in, perfil e as outras já gravam por id, dia ou estado. Um teste lê as chamadas do app: rota nova na fila tem de decidir.
-4. **Sem o corpo e sem a chave como veio.** Guarda o SHA-256 de conta + chave, o SHA-256 de chave + rota + corpo (na foto, dos bytes que chegaram ao servidor), o id criado quando há (água e edição do treino não têm) e a hora. Continua dado pessoal: sai no export (id e hora) e na exclusão da conta. É linha própria: apagar uma comida não apaga a linha do envio dela, que fica, sem o conteúdo, até vencer.
+4. **Sem o corpo e sem a chave como veio.** Guarda o SHA-256 de conta + chave, o SHA-256 de chave crua + rota + corpo (na foto, dos bytes que chegaram ao servidor; a chave crua não é gravada, então a linha sozinha não permite testar palpites; exceção: a chave da foto nasce do arquivo, e quem já tem a mesma foto conseguiria confirmar o envio), o id criado quando há (água e edição do treino não têm) e a hora. Continua dado pessoal: sai no export (id e hora) e na exclusão da conta. É linha própria: apagar uma comida não apaga a linha do envio dela, que fica, sem o conteúdo, até vencer.
 5. **Validade de 30 dias.** O cron de hora em hora apaga as vencidas. Item parado no aparelho por mais tempo só sai se a pessoa tocar em "tentar de novo", porque o servidor já não o reconheceria.
 6. **Fila** (regra pura em `core/envio-unico.ts`): o registro vai para o aparelho **antes** de sair. Sai da fila só com sucesso ou quando a pessoa descarta o que foi recusado.
 
@@ -18,7 +18,7 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 | Rede, prazo vencido, 408, 5xx | Guarda e tenta de novo: 2 s dobrando até 5 min; depois de 8 falhas seguidas do item, marca "não foi salva" e espera a rede, o app voltar ou o toque |
 | 429 | Guarda e respeita o `Retry-After` |
 | 401, 423, aceite pendente, outra conta | Guarda até a conta resolver, sem ficar perguntando |
-| Outros 4xx | Avisa com o motivo e marca "não foi salva · tentar de novo", com "descartar" em 2 toques ao lado. Continua na fila até um dos dois (exceções: aparência e plano trocado em outro aparelho, que têm tela própria) |
+| Outros 4xx | Avisa com o motivo e marca "não foi salva · tentar de novo", com "descartar" em 2 toques ao lado. Fica até dar certo ou a pessoa descartar (exceções: aparência e plano trocado em outro aparelho, que têm tela própria) |
 
 Quem depende de um item parado espera atrás dele (série atrás da sessão); os independentes seguem. A tela conta e o toque mexe só no que é da conta aberta. Duas abas juntam a fila pelo id do item: uma não apaga o que a outra guardou nem reenvia o que ela já mandou. Depois de Sair, nada do que estava no ar volta para o aparelho.
 

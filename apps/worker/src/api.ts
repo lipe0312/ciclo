@@ -6,7 +6,7 @@ import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mo
 import { campoPii } from "@ciclo/core/pii";
 import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
-import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { GYM_ID, HttpError, date, id, int, isDate, json, lerBytesLimitado, num, oneOf, readJson, str, tamanhoDeclarado } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { imprimirArquivo, jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
@@ -708,8 +708,8 @@ export async function uploadMedia(req: Request, env: Env, uid: string, envio?: E
   const mime = (req.headers.get("Content-Type") ?? "").split(";")[0];
   const kind = MEDIA_MIME[mime];
   if (!kind) throw new HttpError(415, "use jpeg/png/webp/mp4/webm/mov");
-  const len = Number(req.headers.get("Content-Length") ?? "0");
-  if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
+  const len = tamanhoDeclarado(req, MAX_MEDIA);
+  if (!len) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
   const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
   // Stand-by até a F-12 (#253): recusa envio NOVO de mídia de aparelho; o que já foi enviado continua guardado e legível.
@@ -723,8 +723,8 @@ export async function uploadMedia(req: Request, env: Env, uid: string, envio?: E
   // #56: cota do app inteiro (95% do grátis para uploads) antes de ler o corpo (o Content-Length grande já saiu com 413 acima)
   await exigirCotaGlobal(env);
   // Corpo inteiro na memória (≤ 20 MB): tamanho real, tipo real (magic bytes) e cota da conta pelo que chegou de fato.
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (!body.length || body.length > MAX_MEDIA) throw new HttpError(413, "arquivo grande demais");
+  const body = await lerBytesLimitado(req, len); // #740 passou do declarado: 413 sem ler o resto
+  if (!body.length) throw new HttpError(413, "arquivo grande demais");
   if (!tipoConfere(mime, body)) throw new HttpError(415, COTA_MSG.tipo, "tipo_falso");
   const limite = await exigirCotaConta(env, uid, body.length);
   await imprimirArquivo(envio, body); // #740

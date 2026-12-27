@@ -3,25 +3,26 @@
 import { ENVIO_HEADER, ENVIO_VALIDADE_MS, ROTAS_COM_CHAVE, chaveEnvioValida, impressaoDoEnvio, resumoSha256 } from "@ciclo/core/envio-unico";
 import { MEDIA_MAX_BYTES } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { HttpError, json, lerCorpoLimitado } from "./http.ts";
+import { HttpError, json, lerBytesLimitado, lerCorpoLimitado, tamanhoDeclarado } from "./http.ts";
 
 /** `chave` já é o resumo (SHA-256 de conta + chave do pedido): o valor que veio do aparelho não é guardado. */
-export interface Envio { chave: string; impressao: string; /** só no arquivo: a impressão nasce quando os bytes são lidos */ arquivo?: string }
+export interface Envio { chave: string; impressao: string; /** só no arquivo: a impressão nasce quando os bytes são lidos. `pedido` é a chave crua, só em memória */ arquivo?: { pedido: string; alvo: string } }
 /** Tabela (com user_id e id) do registro criado. Constante do código, nunca do pedido. */
 type Tabela = "food_log" | "cardio_log" | "pain" | "inbox" | "meal_template" | "plan_edit" | "claude_memory" | "media";
 
-/** A chave do pedido, ou null (rota já idempotente, app antigo). Arquivo: o corpo só é lido depois (`imprimirArquivo`). */
+/** A chave do pedido, ou null (rota já idempotente, app antigo). Arquivo: o corpo só é lido depois (`imprimirArquivo`).
+ *  A impressão usa a chave CRUA, que não é gravada: só com a linha da tabela não dá para testar palpites do que foi registrado. */
 export async function lerEnvio(req: Request, uid: string, rota: string): Promise<Envio | null> {
   const pedido = req.headers.get(ENVIO_HEADER);
   if (pedido === null || !ROTAS_COM_CHAVE.includes(rota)) return null;
   if (!chaveEnvioValida(pedido)) throw new HttpError(400, `${ENVIO_HEADER} inválido`, undefined, undefined, false);
   const url = new URL(req.url), chave = await resumoSha256(`${uid}\n${pedido}`), alvo = `${rota} ${url.pathname}${url.search}`;
-  if (rota === "POST /api/media") return { chave, impressao: "", arquivo: `${alvo}\n${req.headers.get("Content-Type")}` };
-  return { chave, impressao: await impressaoDoEnvio(chave, alvo, await lerCorpoLimitado(req.clone(), 64 * 1024)) };
+  if (rota === "POST /api/media") return { chave, impressao: "", arquivo: { pedido, alvo: `${alvo}\n${req.headers.get("Content-Type")}` } };
+  return { chave, impressao: await impressaoDoEnvio(pedido, alvo, await lerCorpoLimitado(req.clone(), 64 * 1024)) };
 }
 /** Impressão da mídia: os bytes que chegaram, resumidos aqui (o tamanho e a chave do aparelho não provam que é o mesmo arquivo). */
 export async function imprimirArquivo(e: Envio | undefined, bytes: Uint8Array<ArrayBuffer>) {
-  if (e?.arquivo) e.impressao = await impressaoDoEnvio(e.chave, e.arquivo, await resumoSha256(bytes));
+  if (e?.arquivo) e.impressao = await impressaoDoEnvio(e.arquivo.pedido, e.arquivo.alvo, await resumoSha256(bytes));
 }
 
 /** A resposta de um envio que já gravou nesta conta; null = ainda não gravou. */
@@ -35,8 +36,9 @@ export async function jaEnviado(req: Request, env: Env, uid: string, e: Envio): 
       return null;
     }
     if (!e.impressao) {
-      if (!(Number(req.headers.get("Content-Length")) <= MEDIA_MAX_BYTES)) return null; // a rota responde 413 sem ler o corpo
-      await imprimirArquivo(e, new Uint8Array(await req.arrayBuffer()));
+      const tamanho = tamanhoDeclarado(req, MEDIA_MAX_BYTES);
+      if (!tamanho || req.bodyUsed) return null; // sem tamanho válido, a rota responde 413 sem ler o corpo
+      await imprimirArquivo(e, await lerBytesLimitado(req, tamanho));
     }
   }
   if (r.impressao !== e.impressao) throw new HttpError(422, "Este envio já foi usado em outro registro. Confira e registre de novo.", "chave_reusada");

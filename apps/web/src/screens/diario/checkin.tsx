@@ -38,7 +38,7 @@ export function Checkin() {
     const { date, ...vals } = v; S.ui.ckDraft = null; setFalta("");
     // #740 "salvo" só com a confirmação; antes dela, onde está de verdade (a recusa já tem o próprio aviso)
     const espera = setTimeout(() => toast("Check-in guardado neste aparelho, enviando", { tom: "info" }), 600); setEditando(false);
-    void saveCheckin(date, vals).then((r) => { clearTimeout(espera); if (r !== "erro") toast(r === "ok" ? "Check-in salvo" : "Check-in guardado neste aparelho. Envia quando der", r === "ok" ? {} : { tom: "info" }); });
+    void saveCheckin(date, vals).then((r) => { clearTimeout(espera); if (r === "erro") { if (D.sel === date) setEditando(true); setFalta("Este check-in não foi salvo. Confira e salve de novo."); } else toast(r === "ok" ? "Check-in salvo" : "Check-in guardado neste aparelho. Envia quando der", r === "ok" ? {} : { tom: "info" }); });
   }
   const ontem = C.lastDays(d, 2)[0];
   // salvo e sem edição: recolhe numa linha com a prontidão, o conselho e o resumo (preview D-04 §2.2 A)
