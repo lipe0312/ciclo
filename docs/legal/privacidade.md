@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
+**Versão:** 2026-12-27 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
 
 ## Resumo
 
@@ -106,7 +106,7 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **O que você apaga:** foto, vídeo ou academia fica **30 dias** na lixeira e depois é eliminado.
 - **Convite não usado:** até 30 dias depois de vencer.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 11).
-- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador.
+- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador. O rascunho do que você escreveu e ainda não salvou (pode ter dado de saúde) fica ligado à sua conta, **sem cifra própria**, por até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta ou outra conta entra no aparelho.
 - **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app ficam na Cloudflare pelo prazo do serviço dela, e a nossa regra é não gravar neles dado pessoal.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, sem grupos com menos de 5 pessoas.
 - **Medição padrão:** o código do dia some quando o dia fecha (até cerca de 25 horas); ficam só os totais (pessoas e vezes), sem nada que ligue o número à sua conta. As cópias de segurança seguem a seção 8.
@@ -180,6 +180,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-27:** o prazo "No seu aparelho" passa a dizer o que vale para o rascunho do que foi escrito e não salvo.
 - **2026-12-23:** entram as respostas opcionais dos Primeiros passos (o que atrapalha o treino, o que você quer cuidar e se você usa IA) e quais delas a IA lê (seções 2, 3 e 4); o aviso de uso grátis passa a valer também para assistentes (seção 4); a marca, só no aparelho, de idade sem resposta (seção 12); e qual empresa recebe cada pedido feito com a chave do app (seção 4).
 - **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5), e a seção 4 lista os dados de saúde que a IA que você ligar pode receber.
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.
