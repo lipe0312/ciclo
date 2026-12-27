@@ -112,7 +112,7 @@ export interface PropsCartao {
   onSalvar: (r: SalvarCartao) => unknown;
   /** dia do registro: acha o rascunho da edição quando o registro troca de id */ dia?: string;
   /** registrado: apagar (2º toque em 3 s); prévia: descartar */ onApagar: () => void;
-  onSalvarRefeicao: (text: string, meal: Meal | null) => void;
+  onSalvarRefeicao: (text: string, meal: Meal | null, v: { kcal?: number; prot?: number }) => void;
   /** ajustes de porção já salvos neste registro (o cartão reflete o salvo, não o texto original) e quem guarda os novos */
   ajSalvo?: Record<string, Ajuste>; onAjustes?: (a: Record<string, Ajuste>) => void;
   /** prévia: partes do texto que não reconheci (ficam fora da conta) */ fora?: readonly string[];
@@ -191,6 +191,11 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     setAj((o) => { const n = { ...o }; if (g != null && g >= 1 && g <= 2000) n[c] = { g: Math.round(g) }; else delete n[c]; return n; });
   };
 
+  /** A refeição salva leva o que está na tela: o digitado; senão, o total do cartão. Com o texto mudado, o total antigo não vale. */
+  const salvarRefeicao = () => {
+    const text = d.text.trim(), base = text === p.texto.trim() ? tot : null;
+    p.onSalvarRefeicao?.(text, d.meal, { kcal: num(d.kcal) ?? base?.kcal, prot: num(d.prot) ?? base?.prot });
+  };
   const salvar = async () => {
     const text = d.text.trim();
     if (!text) return toast("Escreva o que foi");
@@ -274,7 +279,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     </div>
     <div class="cm-acoes cm-acoes-ed">
       <Botao v="pri" grande onClick={() => void salvar()}><Icon id="check" />{previa ? p.rotuloRegistrar ?? "Registrar" : "Salvar"}</Botao>
-      <Botao onClick={() => p.onSalvarRefeicao?.(d.text.trim(), d.meal)}>Salvar como refeição</Botao>
+      <Botao onClick={salvarRefeicao}>Salvar como refeição</Botao>
       <Botao v="perigo" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</Botao>
     </div></>}
   </Cartao>;

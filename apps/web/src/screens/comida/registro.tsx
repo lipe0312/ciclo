@@ -53,10 +53,10 @@ const metaBebida = (f: FoodRow) => {
 const regsDaComida = (): RegistroRefeicao[] => foodRows().filter((f) => !f.bebida && !ehPendente(f)).map((f) => ({ date: f.date, meal: f.meal, text: f.text, kcal: f.kcal, prot: f.prot }));
 
 /** Folha para dar nome a uma refeição salva (marmita, café padrão). */
-function abrirSalvar(text: string, meal: Meal | null) {
+function abrirSalvar(text: string, meal: Meal | null, v?: { kcal?: number; prot?: number }) {
   const antes = folhaSalvar(); // #739 recarregou com a folha aberta: o nome volta
   const d = { name: antes?.text === text ? antes.name : "" };
-  const guardar = () => (d.name ? guardarFolhaSalvar({ text, meal, name: d.name }) : apagarFolhaSalvar()); // abrir sem escrever não guarda
+  const guardar = () => (d.name ? guardarFolhaSalvar({ text, meal, name: d.name, v }) : apagarFolhaSalvar()); // abrir sem escrever não guarda
   const view = () => <>
     <SheetHead kicker="Registro rápido" title="Salvar como refeição" />
     {antes?.text === text && antes.name && <AvisoRascunho oQue="nome" onDescartar={closeSheet} />}
@@ -67,7 +67,7 @@ function abrirSalvar(text: string, meal: Meal | null) {
       <Botao v="pri" onClick={() => {
         const name = d.name.trim(); if (!name) return toast("Dê um nome");
         if (DIET.templates.length >= 20) return toast("Até 20 refeições salvas");
-        saveTemplate(name, text, meal); commit(); closeSheet(); toast("Refeição salva");
+        saveTemplate(name, text, meal, v); commit(); closeSheet(); toast("Refeição salva");
       }}><Icon id="check" />Salvar</Botao>
       <Botao onClick={closeSheet}>Cancelar</Botao>
     </div>
@@ -344,7 +344,7 @@ export function Conversa({ dia }: { dia: string }) {
     const t = setTimeout(() => { // no passo seguinte: a casca fecha folhas ao trocar de tela
       if (isSheetOpen()) return;
       const salvar = folhaSalvar(), bebida = rows.find((f) => f.bebida && lerRascunho(`comida:beb:${f.id}`) !== undefined);
-      if (salvar) abrirSalvar(salvar.text, salvar.meal);
+      if (salvar) abrirSalvar(salvar.text, salvar.meal, salvar.v);
       else if (lerRascunho(`comida:beb:${dia}`) !== undefined) registrarBebida();
       else if (bebida) editarBebidaDe(bebida);
     });
@@ -419,7 +419,7 @@ export function Conversa({ dia }: { dia: string }) {
             </LinhaIa>}</li>)}
         {pedeSalvar && ultima?.meal && !dispensados.includes(chaveSalvar) && <li class="cm-salvar">
           <p class="small sub">Você repetiu {MEAL_NM[ultima.meal].toLowerCase()} igual {pedeSalvar.vezes} vezes.</p>
-          <div class="cm-salvar-a"><Botao v="texto" onClick={() => abrirSalvar(pedeSalvar.texto, ultima.meal)}>Salvar como refeição?</Botao>
+          <div class="cm-salvar-a"><Botao v="texto" onClick={() => abrirSalvar(pedeSalvar.texto, ultima.meal, { kcal: pedeSalvar.kcal, prot: pedeSalvar.prot })}>Salvar como refeição?</Botao>
             <Botao v="texto" onClick={() => setDispensados((l) => [...l, chaveSalvar])}>Agora não</Botao></div>
         </li>}
         <li><Faltando dia={dia} /></li>
