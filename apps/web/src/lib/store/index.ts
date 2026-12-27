@@ -5,7 +5,7 @@ import * as C from "@ciclo/core";
 import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
 import { marcaAtual, sessaoAtual } from "./reter.ts";
 import { aoVoltar } from "../ciclo-vida/index.ts";
-import { SERVER, api, perfilDaConta, queue, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
+import { SERVER, api, destaConta, perfilDaConta, queue, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
@@ -235,12 +235,13 @@ export function adotarTreinoDeHoje(plan: C.DayPlan | null, fp?: string | null): 
 export async function restoreSession(id: string) {
   let r: any = null;
   let sumiu = false;
+  // #739 o começo dela ainda espera na fila desta conta: o servidor só não a conhece ainda. Visto antes e depois do GET: pode subir no meio
+  const aCaminho = () => queue.some((q) => q.method === "POST" && q.path === "/api/sessions" && q.semDono === undefined && destaConta(q) && !q.falha && (q.body as { id?: string } | undefined)?.id === id);
+  const antes = aCaminho();
   try { r = await api("GET", `/api/sessions/${encodeURIComponent(id)}`); } catch (e: any) { sumiu = e?.status === 404; /* offline: segue com a cópia local */ }
   const local = S.session && S.session.id === id ? S.session : null;
   // #123 cancelada em outro aparelho (ou pela IA): a cópia local some também (cronômetro e descanso param)
-  // #739 salvo quando o começo dela ainda espera na fila desta conta: o servidor só não a conhece ainda
-  const aCaminho = queue.some((q) => q.method === "POST" && q.path === "/api/sessions" && q.semDono === undefined && !q.falha && (q.body as { id?: string } | undefined)?.id === id);
-  if (sumiu && local && !local.finishedAt && !aCaminho) { S.session = null; return; }
+  if (sumiu && local && !local.finishedAt && !antes && !aCaminho()) { S.session = null; return; }
   if (!r) { if (!local) S.session = null; return; }
   // #122 terminada (aqui ou lá) fica terminada: cronômetro parado e sem descanso; o fim que ficou na fila vai de novo
   const sd = await import("@ciclo/core/sessao-dia");

@@ -32,7 +32,8 @@ async function abrirPagina() {
         export { CheckoutCard } from "./src/screens/diario/checkout.tsx";
         export { Checkin } from "./src/screens/diario/checkin.tsx";
         export { D } from "./src/lib/diario/estado.ts";
-        export { S, today, monday, commit, loadLocal, loadServer } from "./src/lib/store/index.ts";
+        export { S, today, monday, commit, loadLocal, loadServer, restoreSession } from "./src/lib/store/index.ts";
+        export { Toast } from "./src/lib/aviso/toast.tsx";
         export { H } from "./src/screens/hoje/estado.ts";
         export { getSemana } from "./src/screens/semana/estado.ts";
         export { AssistenteAcademias } from "./src/screens/academias/assistente.tsx";
@@ -1142,4 +1143,63 @@ test("treino começado sem rede depois do login: a rede volta, o servidor ainda 
   assert.equal(m.S.session?.id, "s-739");
   await m.send("POST", "/api/sessions/s-739/sets", { exerciseId: "x", setNo: 1 }); await m.flush(); await tick();
   assert.deepEqual(enviados.map((e) => e.split(" ")[1]), ["/api/sessions", "/api/sessions/s-739/sets"], "a série espera o começo do treino");
+});
+
+// ---------- as quatro janelas que sobravam ----------
+const inicio = (extra: object = {}) => ({ method: "POST", path: "/api/sessions", body: { id: "s-739" }, em: Date.now(), chave: `ini-${++item}`, ...extra });
+const sessaoNaTela = (m: any) => { m.S.session = { id: "s-739", date: m.today, startedAt: Date.now(), finishedAt: null, plan: { items: [] }, logs: {}, skipped: {} }; };
+
+test("login em outra aba entre a decisão e o envio: o que não tem conta não sai, fica na fila sem dono", async () => {
+  zerar(); ligarFila(); const a = await abrirNa("#hoje"); a.S.account = null;
+  const envio = a.send("POST", "/api/food", { text: "fictício" });
+  a.RETER.marcarConferir(); // outra aba entrou no meio
+  assert.equal(await envio, null);
+  assert.deepEqual([enviados, semDono()], [[], [[undefined, 1]]]);
+});
+
+/** O GET da sessão fica no ar até o teste soltar, e volta 404. */
+function sessao404Lenta() {
+  const f0 = globalThis.fetch; let solta!: () => void;
+  globalThis.fetch = async (u: any, i: any = {}) => String(u) !== "/api/sessions/s-739" ? f0(u, i)
+    : new Promise((ok) => { solta = () => ok(Response.json({ error: "Não achei isso." }, { status: 404 })); });
+  return () => solta();
+}
+
+test("404 lento com o começo subindo no meio: o treino fica na tela", async () => {
+  deA(); semSinal = true; const m = await abrirNa("#treino"); m.S.account = { id: "conta-a" }; sessaoNaTela(m);
+  await m.send("POST", "/api/sessions", { id: "s-739" }); semSinal = false;
+  const solta = sessao404Lenta(), volta = m.restoreSession("s-739"); await tick();
+  await m.flush(); assert.equal(fila().length, 0);
+  solta(); await volta;
+  assert.equal(m.S.session?.id, "s-739");
+});
+
+test("o começo que espera na fila de outra conta não segura o treino na tela", async () => {
+  deA(); ls(QK, [inicio({ conta: "conta-z" })]);
+  const m = await abrirNa("#treino"); m.S.account = { id: "conta-a" }; sessaoNaTela(m);
+  const solta = sessao404Lenta(), volta = m.restoreSession("s-739"); await tick(); solta(); await volta;
+  assert.equal(m.S.session, null);
+});
+
+test("sem conta conhecida, a série espera o começo sem dono; a que tem conta não espera", async () => {
+  zerar(); ligarFila(); semSinal = true; const m = await abrirNa("#treino"); m.S.account = null;
+  await m.send("POST", "/api/sessions", { id: "s-739" }); semSinal = false;
+  await m.send("POST", "/api/sessions/s-739/sets", { exerciseId: "x", setNo: 1 });
+  assert.deepEqual([enviados, fila().map((q) => q.path)], [[], ["/api/sessions", "/api/sessions/s-739/sets"]]);
+  m.S.account = { id: "conta-a" };
+  await m.send("POST", "/api/sessions/s-739/sets", { exerciseId: "x", setNo: 2 });
+  assert.deepEqual(enviados, ["POST /api/sessions/s-739/sets conta-a"]);
+});
+
+test("Não são meus tem Desfazer no toast que o app já usa: a pergunta volta, também depois de recarregar", async () => {
+  deA(); await passar(); await registrarOffline(); const m = await abrirComSinal("conta-a");
+  const r = document.createElement("div") as unknown as No, aviso = document.createElement("div") as unknown as No;
+  m.render(m.h(m.Toast, {}), aviso); m.render(m.h(m.Orfaos, {}), r); await new Promise((ok) => setTimeout(ok, 150));
+  botao(r, "Não é meu").click(); await new Promise((ok) => setTimeout(ok, 150));
+  assert.ok(texto(aviso).includes("Nada foi enviado nem apagado"), texto(aviso));
+  assert.equal(orfaosDe(m), 0);
+  botao(aviso, "Desfazer").click(); await tick();
+  assert.deepEqual([orfaosDe(m), enviados, fila().length], [1, [], 1]);
+  assert.equal(orfaosDe(await abrirComSinal("conta-a")), 1);
+  m.render(null, r); m.render(null, aviso);
 });

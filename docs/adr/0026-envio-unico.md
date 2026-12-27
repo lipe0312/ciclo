@@ -59,10 +59,10 @@ O que acontece com cada item:
 A **pergunta** fica logo abaixo do cabeçalho: só quantidade e tipo, nunca o conteúdo; tipos que contariam algo da saúde (dor, medidas, Chat, perfil e o que não estiver na lista comum) aparecem como "outros registros". Ela avisa que o enviado entra na conta de quem toca e que Descartar apaga de vez. Três respostas:
 
 - **Enviar** dá aos itens a conta confirmada (passam a T2, mesma chave de envio, uma vez só).
-- **Não são meus** só esconde a pergunta para essa conta, também depois de recarregar; nada sai nem é apagado. Outra conta que entrar é perguntada; registro novo sem dono volta a perguntar (só ele).
+- **Não são meus** só esconde a pergunta para essa conta, também depois de recarregar; nada sai nem é apagado. Outra conta que entrar é perguntada; registro novo sem dono volta a perguntar (só ele). O toast oferece Desfazer.
 - **Descartar** apaga, em 2 toques, o que a pergunta mostrava.
 
-Sem resposta os itens ficam guardados, sem segurar o app nem o resto da fila; **Sair** apaga tudo. Um `PUT` sem dono cujo mesmo endereço recebeu depois um registro salvo fica marcado como coberto **pela conta que salvou**: para ela não conta, não é perguntado nem enviado; para outra conta segue valendo. Entre abas, dono, coberto e "Não são meus" se somam antes de qualquer resposta.
+Sem resposta os itens ficam guardados, sem segurar o app nem o resto da fila (a exceção é o que depende deles e também não tem conta, como a série de um treino começado sem dono); **Sair** apaga tudo. Um `PUT` sem dono cujo mesmo endereço recebeu depois um registro salvo fica marcado como coberto **pela conta que salvou**: para ela não conta, não é perguntado nem enviado; para outra conta segue valendo. Entre abas, dono, coberto e "Não são meus" se somam antes de qualquer resposta.
 
 A retenção sai quando uma página nova lê o `/api/state`, quando o servidor diz outra conta, ou, na aba já logada que só passou por `#entrar`/`#convite` (marca 1), quando o servidor confirma a mesma conta da tela.
 

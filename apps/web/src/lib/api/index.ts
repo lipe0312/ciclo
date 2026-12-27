@@ -126,12 +126,19 @@ export function descartarOrfaos() {
   if (!fora.size) return;
   queue.splice(0, queue.length, ...queue.filter((q) => !fora.has(q))); changed(); recarga.app();
 }
-/** "Não são meus": nada sai nem é apagado; a pergunta só some para esta conta. */
-export function naoSaoMeus() {
+/** "Não são meus": nada sai nem é apagado; a pergunta só some para esta conta. Devolve o Desfazer. */
+export function naoSaoMeus(): (() => void) | undefined {
   const conta = contaConfirmada();
   if (!conta) return;
-  for (const q of orfaos()) q.naoDe = [...(q.naoDe ?? []), conta];
+  const deles = orfaos(), ids = new Set(deles.map(idDe));
+  for (const q of deles) q.naoDe = [...(q.naoDe ?? []), conta];
   changed();
+  return () => {
+    // o aparelho sai primeiro: juntar com o que está gravado (conferirFila) traria o "não são meus" de volta
+    const disco = lsGet<Q[]>(QK, []);
+    for (const q of [...disco, ...queue]) if (ids.has(idDe(q))) q.naoDe = q.naoDe?.filter((c) => c !== conta);
+    lsSet(QK, disco); changed();
+  };
 }
 /** #739 O registro que esperou na fila chegou ao servidor: quem o pôs lá recebe a resposta (o id definitivo). */
 const entregas = new Set<(body: unknown, resposta: unknown) => void>();
@@ -316,6 +323,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     fila = await import("./fila.ts");
     await flush();
     await fila.minhaVez(item, queue, noAr);
+    if (item.semDono !== undefined && !podeSairAgora()) throw new Error("sem dono"); // #739 alguém entrou nas esperas: fila, não a sessão dele
     const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave); // sempre com o dono do item
     conferirSerie(method, path, r);
     pousou();

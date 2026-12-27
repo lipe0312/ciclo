@@ -6,6 +6,7 @@ import type { Q } from "../api/index.ts";
 import { useDoisToques } from "../../screens/conta/dois-toques.tsx";
 import { Botao } from "../ui/botao.tsx";
 import { Cartao } from "../ui/cartao.tsx";
+import { toast } from "../aviso/toast.tsx";
 import { tipos } from "./descartar.tsx";
 import "./orfaos.css";
 
@@ -27,13 +28,17 @@ export function Pergunta({ dizer }: { dizer: (t: string) => void }) {
     const n = enviarOrfaos(); // só se anuncia o que de fato vai
     if (n) dizer(navigator.onLine ? `Enviando ${registros(n)}` : `${registros(n)} ${n === 1 ? "sai" : "saem"} quando a rede voltar`);
   };
+  const esconder = () => {
+    const desfazer = naoSaoMeus();
+    if (desfazer) toast("Pergunta escondida. Nada foi enviado nem apagado.", { tom: "info", acao: { rotulo: "Desfazer", fn: desfazer } });
+  };
   return <section class="orfaos" aria-label="Registros esperando a sua resposta">
     <Cartao>
       <p>{texto}</p>
       <p class="small sub">Só envie se foi você que registrou: {um ? "ele entra" : "eles entram"} na sua conta. Descartar apaga de vez.</p>
       <div class="orfaos-acoes">
         <Botao v="pri" onClick={enviar}>Enviar</Botao>
-        <Botao onClick={() => { dizer("Pergunta escondida. Nada foi enviado nem apagado."); naoSaoMeus(); }}>{um ? "Não é meu" : "Não são meus"}</Botao>
+        <Botao onClick={esconder}>{um ? "Não é meu" : "Não são meus"}</Botao>
         <Botao v="texto" cls={d.armado ? "armado" : undefined} onKeyDown={d.semRepeticao} onClick={() => { if (d.toque()) descartarOrfaos(); }}>{d.armado ? "Toque de novo" : "Descartar"}</Botao>
       </div>
     </Cartao>

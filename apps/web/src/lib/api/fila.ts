@@ -30,7 +30,7 @@ let caiu = new WeakSet<Q>();
 /** Itens que dependem da conta (entrar, aceitar, liberar): sem relógio, senão ficariam perguntando para sempre. */
 let daConta = new WeakSet<Q>();
 /** Alguém mais velho, de quem este depende, ainda está na fila? O recusado não segura ninguém: não vai ser gravado. */
-const presoPor = (item: Q, antes: Q[]) => antes.some((a) => !a.falha && !a.precisaFaceId && a.semDono === undefined && dependeDe({ ...item, conta: contaNaFila(item) }, { ...a, conta: contaNaFila(a) }));
+const presoPor = (item: Q, antes: Q[]) => antes.some((a) => !a.falha && !a.precisaFaceId && (a.semDono === undefined || !contaNaFila(item)) && dependeDe({ ...item, conta: contaNaFila(item) }, { ...a, conta: contaNaFila(a) }));
 /** Até quando o servidor pediu para esta conta esperar (Retry-After). */
 const esperaDaConta = (fila: Q[], conta?: string) => Math.max(0, ...fila.filter((q) => contaNaFila(q) === conta).map((q) => q.aguarda ?? 0));
 
