@@ -278,6 +278,9 @@ export async function loadDiet() {
 
 /** #739 O registro ainda indo: a edição feita nesse meio-tempo espera o id do servidor. */
 const envios = new WeakMap<FoodRow, Promise<unknown>>();
+/** #739 o registro falhou ou ficou na fila: a linha só tem o id do aparelho, e um PUT com ele se perderia. */
+const semId = new WeakSet<FoodRow>();
+export const semIdDoServidor = (row: FoodRow) => semId.has(row);
 /** `meal` omitido = pela palavra do texto ou pela hora. Outras telas (caixa do Claude) chamam só com o texto. */
 export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today, /** #739 chegou ou entrou na fila */ aoEnviar?: () => void) {
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
@@ -285,7 +288,7 @@ export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: numbe
   lembrarLocal(e.partes);
   const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null };
   S.food.push(row);
-  envios.set(row, send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); aoEnviar?.(); }).catch(() => {}));
+  envios.set(row, send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; else if (SERVER) semId.add(row); commit(); aoEnviar?.(); }).catch(() => { semId.add(row); }));
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -333,9 +336,12 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     row.source = "local"; row.confidence = null;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
-  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body), indo = envios.get(row);
-  return (indo ? indo.then(enviar) : enviar()).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
-    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+  const desfazer = () => { Object.assign(row, antes, { id: row.id }); commit(); }; // o id pode ter chegado depois de `antes`
+  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body)
+    .then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { desfazer(); await recarregarDiaComida(row.date); return false; });
+  const indo = envios.get(row);
+  return indo ? indo.then(() => { if (!semId.has(row)) return enviar(); desfazer(); return false; }) : enviar();
 }
 /** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
 export async function recarregarDiaComida(date: string) {

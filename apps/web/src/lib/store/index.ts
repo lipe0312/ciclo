@@ -105,18 +105,21 @@ function adotarSessaoViva() {
   const s = lsGet<any>(keySessao(), null);
   if (sessaoViva(s) && (!S.session || S.session.id === s.id || S.session.finishedAt)) S.session = s;
 }
-// #739 a resposta de dor articular só vale no dia: os anteriores a perdem na abertura do app
-try {
+// #739 a resposta de dor articular só vale no dia: os anteriores a perdem na abertura do app (o envio por fazer está na fila, não aqui)
+if (SERVER) try {
   for (let i = localStorage.length; i--;) {
     const k = localStorage.key(i)!;
     if (!/^ciclo:v1:srv:\d{4}-\d\d-\d\d$/.test(k) || k === key()) continue;
     const v = lsGet<any>(k, null);
-    if (v?.ui?.fb?.joint) { delete v.ui.fb.joint; lsSet(k, v); }
+    const fbs = [v?.ui?.fb, v?.session?.feedback].filter((f) => f && "joint" in f);
+    for (const f of fbs) delete f.joint;
+    if (fbs.length) lsSet(k, v);
   }
 } catch { /* sem storage */ }
 // #739 entrou outra conta neste aparelho: o que veio do cache da anterior sai da memória
 const UI_INICIAL = JSON.stringify(S.ui);
-aoTrocarDeConta(() => { Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} }); Object.assign(S.ui, JSON.parse(UI_INICIAL)); });
+// Só na página que ainda não tinha conta: depois disso, o que está na memória é da própria conta (sessão, feedback, série recusada).
+aoTrocarDeConta((paginaNova) => { if (paginaNova) { Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} }); Object.assign(S.ui, JSON.parse(UI_INICIAL)); } });
 export function loadLocal() {
   if (!cacheConfiavel()) return false;
   const v = lsGet<Record<string, any> | null>(key(), null);

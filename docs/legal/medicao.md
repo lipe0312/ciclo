@@ -20,13 +20,13 @@
 | Aparência, menu lateral e jeito dos gráficos (**preferência**) | Mostrar o app como você escolheu |
 | Avisos já vistos e o código da última conta aberta | Não repetir aviso e não misturar contas |
 | Caminho de telas | Botão Voltar |
-| Treino em andamento, rascunhos e últimas cargas (saúde) | Não perder o treino |
+| Treino em andamento, rascunhos e últimas cargas (**saúde**, inclusive a resposta sobre dor articular ao concluir o treino: essa cópia sai na primeira abertura do app num dia seguinte; o que ainda não foi enviado segue na fila, linha abaixo) | Não perder o treino |
 | Fila do que foi registrado sem sinal (pode ter saúde) | Enviar quando a rede voltar |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde): respostas ainda não enviadas e os valores já salvos de peso, altura e idade; e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio e não gravar por cima do que mudou em outro lugar |
 | Marca de idade sem resposta, `ciclo:pp-idade`, por conta e **sem a idade** | Pedir a idade de novo se você digitou menos de 18 nos Primeiros passos e não confirmou |
 | Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |
 | Cópia da tela **Semana** (o treino da semana: **saúde**), uma por semana | Abrir mais rápido e sem sinal |
-| Rascunho de tela, `ciclo:v1:rascunhos`, ligado à sua conta e **sem cifra própria**: o que você escreveu e ainda não salvou no check-in, no checkout, no resumo do período, na comida e na bebida (com **saúde**: sono, dor muscular, humor, peso, álcool, fumo e notas) e, em academias, nome, tipo, dias, aparelhos e horários de lotação (sem endereço nem ponto no mapa). Fica até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta, toca em **Sair**, apaga a conta ou outra conta entra, neste aparelho | Não perder o que você escreveu se o app for interrompido |
+| Rascunho de tela, `ciclo:v1:rascunhos`, ligado à sua conta e **sem cifra própria**: o que você escreveu e ainda não salvou no check-in, no checkout, no resumo do período, na comida e na bebida (com **saúde**: sono, dor muscular, humor, peso, álcool, fumo e notas) e, em academias, nome, tipo, dias, aparelhos e horários de lotação, e os outros campos do mesmo formulário, mesmo já salvos (nunca endereço nem ponto no mapa). Fica até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta, toca em **Sair**, apaga a conta ou outra conta entra, neste aparelho | Não perder o que você escreveu se o app for interrompido |
 | Marcas de quem é o que está guardado: `ciclo:v1:cache-conta` (o código da conta) e `ciclo:v1:cache-conferir` (o aparelho passou pela tela de entrar) | Não mostrar a uma conta o que a outra deixou no aparelho |
 | Cópia do próprio app (sem dado seu) | Abrir mais rápido e sem sinal |
 

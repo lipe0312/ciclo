@@ -13,7 +13,7 @@ import type { RegistroRefeicao } from "@ciclo/core/comida-repetir";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
 import { apagarTemplateComDesfazer } from "../../lib/store/template-adiado.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, editarBebida, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, semIdDoServidor, editarBebida, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
 import { diaMedias, naoComi } from "./medias.ts";
 import { SERVER, perfilDaConta, send } from "../../lib/api/index.ts";
@@ -352,11 +352,11 @@ export function Conversa({ dia }: { dia: string }) {
   }, [dia, rows.length]);
   const cartaoRegistrado = (f: FoodRow) => {
     const itens = PORC && !f.bebida ? PORC.estimarItens(f.text, FOODBASE.itens, PESSOAIS).itens : [];
-    return <CartaoRefeicao modo="registrado" id={f.id} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
+    return <CartaoRefeicao modo="registrado" id={f.id} dia={f.date} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
       itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
       bebida={f.bebida ? metaBebida(f) : undefined}
       onEditarBebida={f.bebida ? () => editarBebidaDe(f) : undefined}
-      onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); return ok; }}
+      onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); else if (semIdDoServidor(f)) toast("Ainda não enviado. Sua edição fica aqui: salve de novo depois."); return ok; }}
       onApagar={() => { deleteFood(f.id); commit(); toast("Registro apagado"); }}
       onSalvarRefeicao={abrirSalvar} />;
   };

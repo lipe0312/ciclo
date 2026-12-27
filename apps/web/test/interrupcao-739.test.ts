@@ -47,6 +47,8 @@ async function abrirPagina() {
         export { abrirBebida } from "./src/screens/comida/bebida.tsx";
         export { Recap } from "./src/screens/diario/recap.tsx";
         export { closeSheet, isSheetOpen, Folha } from "./src/lib/folha/index.tsx";
+        export { entrarComPasskey as entrarNoAutorizar } from "./src/screens/autorizar/passkey.ts";
+        export { criarPasskey } from "./src/screens/entrar/webauthn.ts";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
     },
@@ -495,7 +497,7 @@ test("13b. número com o campo ainda aberto entra no rascunho ao esconder", asyn
   zerar(); const a = await abrirNa("#diario"); a.S.account = { id: "conta-a" };
   const co = montarCom(a, a.CheckoutCard, {});
   co.todos().find((e) => e.localName === "button" && (e.getAttribute("aria-label") ?? "").startsWith("Água"))!.click(); await tick();
-  digitar(co.todos().find((e) => e.localName === "input" && (e.getAttribute("aria-label") ?? "").startsWith("Água"))!, "1,5"); await tick();
+  digitar(co.todos().find((e) => e.localName === "input" && (e.getAttribute("aria-label") ?? "").startsWith("Água"))!, "1,5"); await new Promise((r) => setTimeout(r, 80)); // o efeito que ouve a saída roda depois da pintura
   (document as any).hidden = true;
   sairDaPagina();
   (document as any).hidden = false;
@@ -528,4 +530,138 @@ test("12c. salvar a edição antes de o id do servidor chegar espera o registro 
   setTimeout(solta, 20);
   assert.equal(await editado, true);
   assert.ok(urls.some((u) => u.startsWith("PUT /api/food/srv-1")), urls.join());
+});
+
+// ---------- última rodada: todo caminho que cria sessão retém o que está no aparelho ----------
+const buf = new ArrayBuffer(1);
+Object.defineProperty(navigator, "credentials", { configurable: true, value: {
+  get: async () => ({ id: "c", type: "public-key", response: { clientDataJSON: buf, authenticatorData: buf, signature: buf, userHandle: null } }),
+  create: async () => ({ id: "c", type: "public-key", response: { clientDataJSON: buf, attestationObject: buf } }),
+} });
+function ligarLogin() {
+  ligarServidor(); const antes = globalThis.fetch;
+  globalThis.fetch = async (path, init) => String(path).endsWith("/options")
+    ? Response.json({ challengeId: "d", options: { challenge: "AAAA", user: { id: "AAAA" } } })
+    : antes(path, init);
+}
+/** A tentou sair para o login de B, mas a aba velha de A recarregou com o cookie de A e soltou a marca. */
+async function marcaSoltaPelaAbaDeA() {
+  aparelhoDeA(); contaDoServidor = "conta-a"; semSinal = false; ligarLogin();
+  await abrirNa("#convite/x");
+  const a = await abrirNa("#hoje"); a.loadLocal(); await a.loadServer();
+  assert.equal(g(CONFERIR), null);
+}
+
+test("G. a volta do Google remarca antes de ler o cache: sem rede, B não vê nada de A", async () => {
+  for (const hash of ["#personalizar?entrou=1", "#hoje?entrou=1"]) {
+    await marcaSoltaPelaAbaDeA();
+    semSinal = true;
+    const b = await abrirNa(hash);
+    assert.equal(b.loadLocal(), false, hash);
+    assert.deepEqual([b.S.plan, b.H.view, b.getSemana(), b.lerRascunho("x")], [null, null, null, undefined]);
+    assert.equal(location.hash, hash.split("?")[0], "o sinal sai da rota: recarregar não retém de novo");
+  }
+});
+
+test("G2. o sinal por link não apaga o que é do dono, nem com o armazenamento cheio; com rede, tudo volta", async () => {
+  aparelhoDeA(); contaDoServidor = "conta-a"; semSinal = false; ligarServidor();
+  const copia = () => JSON.stringify([g(`ciclo:v1:srv:${hoje()}`), g(RK), g("ciclo:v1:queue")]);
+  const antes = copia(), set = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = (k: string, v: string) => { if (k === CONFERIR) throw new Error("cheio"); set(k, v); };
+  try {
+    const cheio = await abrirNa("#hoje?entrou=1");
+    assert.equal(cheio.loadLocal(), false);
+    assert.equal(copia(), antes, "nada apagado");
+  } finally { localStorage.setItem = set; }
+  const a = await abrirNa("#hoje?entrou=1");
+  assert.equal(a.loadLocal(), false);
+  assert.equal(copia(), antes);
+  const b = await abrirNa("#hoje"); b.loadLocal(); await b.loadServer();
+  assert.equal(b.S.plan.name, "Treino de A (fictício)");
+  assert.ok(g(RK)!.includes("de A"));
+});
+
+test("L. entrar com passkey no /autorizar retém o cache: sem rede, B não vê o treino de A", async () => {
+  aparelhoDeA(); semSinal = false; ligarLogin();
+  const p = await abrirNa("");
+  await p.entrarNoAutorizar();
+  semSinal = true;
+  const b = await abrirNa("#hoje");
+  assert.equal(b.loadLocal(), false);
+  assert.equal(b.S.plan, null);
+});
+
+test("L2. conta criada com passkey já retém, antes mesmo de sair da tela dos códigos", async () => {
+  await marcaSoltaPelaAbaDeA();
+  const p = await abrirNa("#convite/x");
+  localStorage.removeItem(CONFERIR);
+  await p.criarPasskey({ convite: "x" });
+  assert.equal(g(CONFERIR), "1");
+  localStorage.removeItem(CONFERIR);
+  await p.criarPasskey({}); // mais uma passkey da conta logada: não é sessão nova
+  assert.equal(g(CONFERIR), null);
+});
+
+test("D. ?demo não apaga a resposta real de hoje", async () => {
+  zerar(); const chave = `ciclo:v1:srv:${hoje()}`;
+  ls(chave, { ui: { fb: { joint: true } } });
+  (location as any).search = "?demo";
+  try { await abrirNa("#hoje"); } finally { (location as any).search = ""; }
+  assert.ok(g(chave)!.includes('"joint":true'), g(chave)!);
+});
+
+test("X. outra conta passou pelo aparelho e a mesma voltou: a aba antiga não perde a sessão em memória, mas larga o que releu", async () => {
+  aparelhoDeA(); contaDoServidor = "conta-a"; semSinal = false; ligarServidor();
+  const a = await abrirNa("#treino"); a.loadLocal(); await a.loadServer();
+  a.S.session = { id: "s1", date: a.today, startedAt: Date.now(), finishedAt: null, plan: { items: [] }, logs: { x: [{ kg: "10", done: true }] } };
+  contaDoServidor = "conta-b"; const b = await abrirNa("#hoje"); await b.loadServer();
+  a.H.view = { dono: "Home de B" }; // lido do aparelho enquanto era de B
+  contaDoServidor = "conta-a"; await a.loadServer();
+  assert.equal(a.S.session?.logs.x.length, 1);
+  assert.equal(a.H.view, null);
+});
+
+test("F5. registro recusado (500): a edição não vai com o id local nem some", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  const urls: string[] = [];
+  globalThis.fetch = async (path, init = {}) => {
+    urls.push(`${init.method ?? "GET"} ${String(path)}`);
+    return init.method === "POST" ? Response.json({}, { status: 500 }) : Response.json({ food: [], dias: [] });
+  };
+  const linha = a.addFood("arroz (fictício)", "almoco");
+  assert.equal(await a.editFood(linha.id, { text: "arroz e feijão (fictício)" }), false);
+  assert.ok(!urls.some((u) => u.startsWith("PUT")), urls.join());
+  assert.equal(linha.text, "arroz (fictício)");
+});
+
+test("F0. sem rede: nada de PUT com id local na fila, e a edição aberta acha o registro depois que ele sobe", async () => {
+  zerar(); const a = await abrirNa("#comida"); a.S.account = { id: "conta-a" };
+  semSinal = true;
+  const linha = a.addFood("arroz (fictício)", "almoco");
+  const props = (l: any, onSalvar: (r: any) => unknown) => ({ ...cartao(), id: l.id, dia: a.today, texto: l.text, meal: l.meal, total: { kcal: l.kcal ?? 0, prot: l.prot ?? 0 }, onSalvar });
+  const c = montarCom(a, a.CartaoRefeicao, props(linha, (r) => a.editFood(linha.id, { text: r.text })));
+  rotulado(c, "ditar").click(); await tick();
+  digitar(c.todos().find((e) => e.localName === "textarea")!, "arroz e feijão (fictício)"); await tick();
+  botao(c, "Salvar").click(); await tick(); await tick(); a.descarregar();
+  assert.ok(!(g("ciclo:v1:queue") ?? "").includes('"PUT"'), g("ciclo:v1:queue")!);
+  assert.ok((g(RK) ?? "").includes("arroz e feij"), "o rascunho fica");
+  // a fila subiu e a página recarregou: o mesmo registro volta com o id do servidor
+  semSinal = false; const b = await abrirNa("#comida"); b.S.account = { id: "conta-a" };
+  const srv = { ...linha, id: "srv-9" };
+  b.S.food = [srv];
+  const d = montarCom(b, b.CartaoRefeicao, { ...props(srv, async () => true), dia: b.today }); await tick();
+  assert.equal(d.todos().find((e) => e.localName === "textarea")?.value, "arroz e feijão (fictício)");
+});
+
+test("5. ao concluir, a dor articular também sai da sessão dos dias anteriores; a fila não enviada fica", async () => {
+  zerar(); const velha = "ciclo:v1:srv:2020-01-01", hj = `ciclo:v1:srv:${hoje()}`;
+  const v = { session: { id: "s", finishedAt: 1, feedback: { effort: 2, joint: true } }, ui: { fb: { effort: 2, joint: true } } };
+  ls(velha, v); ls(hj, v);
+  ls("ciclo:v1:queue", [{ method: "POST", path: "/api/sessions/s/finish", body: { feedback: { joint: true } }, conta: "conta-a" }]);
+  const fila = g("ciclo:v1:queue");
+  await abrirNa("#hoje");
+  assert.deepEqual(JSON.parse(g(velha)!).session.feedback, { effort: 2 });
+  assert.deepEqual(JSON.parse(g(velha)!).ui.fb, { effort: 2 });
+  assert.equal(JSON.parse(g(hj)!).session.feedback.joint, true);
+  assert.equal(g("ciclo:v1:queue"), fila);
 });

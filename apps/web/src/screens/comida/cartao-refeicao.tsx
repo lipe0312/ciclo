@@ -13,7 +13,8 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
-import { apagarRascunho, gravarSeMexeu, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { apagarRascunho, gravarSeMexeu, lerRascunho, migrarRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { S } from "../../lib/store/index.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { pararRolagemAoFim } from "./rolagem.ts";
 import { fmt } from "../../lib/util.ts";
@@ -87,7 +88,16 @@ const nomes = (itens: readonly ItemPorcao[], texto: string) => {
 const qtdDe = (i: ItemPorcao) => i.texto.replace(/ (?:de|do|da|dos|das) .+$/i, "");
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 
-type EdicaoGuardada = { de: string; d: { text: string; meal: Meal | null; kcal: string; prot: string }; aj: Record<string, Ajuste>; gtxt: Record<string, string> };
+type EdicaoGuardada = { de: string; dia?: string; era?: string; d: { text: string; meal: Meal | null; kcal: string; prot: string }; aj: Record<string, Ajuste>; gtxt: Record<string, string> };
+
+/** #739 O registro subiu pela fila e voltou com outro id: o rascunho da edição acha o mesmo registro pelo dia, texto e refeição. */
+function adotarOrfa(chave: string, dia: string, era: string): EdicaoGuardada | undefined {
+  const vivos = S.food.map((f) => `comida:ed:${f.id}`);
+  for (const k of rascunhosCom("comida:ed:")) {
+    const g = vivos.includes(k) ? undefined : lerRascunho<EdicaoGuardada>(k);
+    if (g?.dia === dia && g.era === era) { migrarRascunho(k, chave); return g; }
+  }
+}
 
 export interface SalvarCartao { text: string; meal: Meal | null; kcal?: number; prot?: number }
 export interface PropsCartao {
@@ -100,6 +110,7 @@ export interface PropsCartao {
   /** bebida: a linha de detalhe (a edição é a folha da bebida) */ bebida?: string; onEditarBebida?: () => void;
   /** entrou agora: pulso curto (dica 1) */ novo?: boolean;
   onSalvar: (r: SalvarCartao) => unknown;
+  /** dia do registro: acha o rascunho da edição quando o registro troca de id */ dia?: string;
   /** registrado: apagar (2º toque em 3 s); prévia: descartar */ onApagar: () => void;
   onSalvarRefeicao: (text: string, meal: Meal | null) => void;
   /** ajustes de porção já salvos neste registro (o cartão reflete o salvo, não o texto original) e quem guarda os novos */
@@ -125,7 +136,13 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   // #739 a edição aberta volta depois de recarregar, enquanto o registro for o mesmo de quando ela começou
   const chaveEd = proposta ? "" : `comida:ed:${p.id}`;
   const de = assinatura(previa ? [p.texto] : [p.texto, p.meal, p.total.kcal, p.total.prot]);
-  const [g] = useState(() => { const g = chaveEd ? lerRascunho<EdicaoGuardada>(chaveEd) : undefined; return g?.de === de ? g : undefined; });
+  const era = assinatura([p.texto, p.meal]);
+  const [g] = useState(() => {
+    if (!chaveEd) return undefined;
+    const meu = lerRascunho<EdicaoGuardada>(chaveEd);
+    if (meu) return meu.de === de ? meu : undefined;
+    return p.dia ? adotarOrfa(chaveEd, p.dia, era) : undefined;
+  });
   const [ed, setEd] = useState(!!g);
   const [aj, setAj] = useState<Record<string, Ajuste>>(g?.aj ?? p.ajSalvo ?? {});
   const [gtxt, setGtxt] = useState<Record<string, string>>(g?.gtxt ?? {});
@@ -136,7 +153,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const [d, setD] = useState(() => g?.d ?? { text: p.texto, meal: p.meal, ...manualIni() });
   const largar = () => { if (chaveEd) apagarRascunho(chaveEd); };
   useLayoutEffect(() => { // só a mexida grava: abrir o editor não deixa rascunho
-    if (chaveEd && ed) gravarSeMexeu(chaveEd, { de, d, aj, gtxt }, assinatura([d, aj, gtxt]) === assinatura([{ text: p.texto, meal: p.meal, ...manualIni() }, p.ajSalvo ?? {}, {}]));
+    if (chaveEd && ed) gravarSeMexeu(chaveEd, { de, dia: p.dia, era, d, aj, gtxt }, assinatura([d, aj, gtxt]) === assinatura([{ text: p.texto, meal: p.meal, ...manualIni() }, p.ajSalvo ?? {}, {}]));
   }, [ed, d, aj, gtxt]);
   useEffect(() => {
     if (!g) return;

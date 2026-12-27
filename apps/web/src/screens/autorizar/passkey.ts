@@ -1,6 +1,7 @@
 // #66 Login com a passkey (Face ID) dentro da tela de consentimento, pela mesma API do #54 (/auth/login/*).
 // Fica aqui (e não importado de screens/entrar) para a tela de consentimento não depender da casca do app.
 import { b64urlDecode, b64urlEncode } from "@ciclo/core";
+import { reterSessaoNova } from "../../lib/store/reter.ts";
 
 const buf = (s: string) => b64urlDecode(s).buffer as ArrayBuffer;
 const enc = (b: ArrayBuffer) => b64urlEncode(new Uint8Array(b));
@@ -30,6 +31,7 @@ export async function entrarComPasskey(): Promise<void> {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
   });
+  reterSessaoNova(); // #739 sessão nova: o que está no aparelho pode ser de outra conta
 }
 
 /** #62 Face ID de novo sem deslogar (/auth/reauth): o consentimento é ação sensível. #225: o servidor gira o token (cookie novo). */
