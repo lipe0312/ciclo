@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, saveLocal } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
+import { movimento } from "../../lib/dicas/nivel.ts";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { Clipe } from "../../lib/clipe/index.tsx";
 import { fmt } from "../../lib/util.ts";
@@ -35,7 +36,8 @@ const kgReps = (kg: number, reps: number) => `${fmt(kg, kg % 1 ? 1 : 0)} kg × $
  *  Na volta ("vai") enche de novo no destaque e diz "Vai!" com a série que vem (#640). */
 function AnelDescanso({ prox, vai, plan }: { prox: string; vai: boolean; plan: number }) {
   const [, set] = useState(0);
-  useEffect(() => { const t = setInterval(() => set((x) => x + 1), 250); return () => clearInterval(t); }, []);
+  useEffect(() => { // #743 no Econômico o anel anda só com o relógio de 1 s do modo treino
+    const t = setInterval(() => { if (!document.hidden && movimento().nivel !== "eco") set((x) => x + 1); }, 250); return () => clearInterval(t); }, []);
   if (!S.session.rest) return null;
   if (S.session.rest.total == null) S.session.rest = C.fixarTotal(S.session.rest, Date.now(), plan);
   const r = S.session.rest;

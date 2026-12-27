@@ -60,7 +60,8 @@ test("Botao com href travado (disabled, carregando ou motivo) não navega", () =
 test("conexão: texto curto e claro, nada quando está tudo bem", () => {
   assert.deepEqual(M.textoConexao(false, true, 0, false), ["demo", "Demonstração", "", ""]);
   assert.deepEqual(M.textoConexao(true, false, 0, false), ["fora", "Sem conexão", "salvo no aparelho", ""]);
-  assert.deepEqual(M.textoConexao(true, true, 2, false), ["fora", "Sem conexão", "salvo no aparelho", "2 alterações na fila"]);
+  assert.deepEqual(M.textoConexao(true, false, 2, false), ["fora", "Sem conexão", "salvo no aparelho", "2 alterações na fila"]);
+  assert.deepEqual(M.textoConexao(true, true, 2, false), ["pendente", "2 pendentes", "enviar agora", ""]); // #740 com rede não é "sem conexão"
   assert.deepEqual(M.textoConexao(true, true, 0, false, true), ["sync", "Não sincronizou", "tentar de novo", ""]);
   assert.deepEqual(M.textoConexao(true, true, 0, true), ["ok", "De volta online", "", ""]);
   assert.equal(M.textoConexao(true, true, 0, false), null);
