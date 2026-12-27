@@ -12,10 +12,10 @@ export const memoria = { semMarca: false };
 export const marcaAtual = () => lsGet<string | number | null>(CONFERIR, null);
 export const aConfirmar = () => memoria.semMarca || !!marcaAtual();
 
-/** O número da sessão deste aparelho: cresce a cada sessão nova e nunca volta (nem depois de Sair). O que foi pedido ou aberto sob
- *  um número antigo não sabe quem está no aparelho. */
+/** O número da sessão deste aparelho: cresce a cada sessão nova. O Sair o apaga e o próximo nasce maior (é o relógio). O que foi
+ *  pedido ou aberto sob um número antigo não sabe quem está no aparelho. */
 export const sessaoAtual = () => lsGet<number>(SESSAO, 0);
-const novaSessao = () => lsSet(SESSAO, Math.max(Date.now(), sessaoAtual() + 1));
+const novaSessao = () => { const n = Math.max(Date.now(), sessaoAtual() + 1); lsSet(SESSAO, n); return sessaoAtual() === n; };
 
 /** Apaga o que é de uma conta (o que se diz de `menosDe` fica). */
 export function apagarDaConta(menosDe?: string) {
@@ -32,14 +32,13 @@ export function marcarConferir(conta = lsGet<string | null>("ciclo:v1:conta", nu
   if (marca === 1 && typeof marcaAtual() === "string") return true;
   lsSet(CONFERIR, marca);
   if (marca === 1) return !!marcaAtual();
-  if (marcaAtual() !== marca) return false;
-  novaSessao();
-  return true;
+  return marcaAtual() === marca && novaSessao(); // sem o número gravado, uma resposta velha passaria por atual
 }
 
 /** Sessão nova (ou, com `marca` 1, tela de entrar): até o servidor confirmar, o guardado pode ser de outra pessoa. */
 export function reterSessaoNova(conta?: string | null, marca?: 1) {
   if (marcarConferir(conta, marca)) return;
-  apagarDaConta(); lsSet(CONFERIR, 1); // armazenamento cheio: sem poder marcar, apaga
-  if (!marca) novaSessao();
+  apagarDaConta(); // armazenamento cheio: sem poder marcar, apaga e tenta de novo no espaço que abriu
+  if (marcarConferir(conta, marca)) return;
+  lsSet(CONFERIR, 1); if (!marca) novaSessao();
 }

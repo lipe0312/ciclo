@@ -53,6 +53,7 @@ async function abrirPagina() {
         export { saveCheckin } from "./src/lib/diario/estado.ts";
         export { agendar as adiar, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts";
         export * as API from "./src/lib/api/index.ts";
+        export * as RETER from "./src/lib/store/reter.ts";
         export { Conexao, Orfaos } from "./src/lib/faixa/conexao.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
@@ -978,7 +979,7 @@ test("um PUT sem dono não passa por cima do que foi salvo depois no mesmo ender
   await entrar(); const m = await abrirComSinal("conta-a");
   await m.send("PUT", `/api/checkin/${m.today}`, { sleepH: 8 }); enviados.length = 0;
   m.API.enviarOrfaos(); await m.flush(); await tick();
-  assert.deepEqual([enviados, fila()], [["POST /api/food conta-a"], []]);
+  assert.deepEqual([enviados, fila().map((q) => q.body.sleepH)], [["POST /api/food conta-a"], [4]], "o coberto não vai nem conta");
 });
 
 // ---------- sessão: resposta velha do /api/state ----------
@@ -1035,11 +1036,110 @@ test("a pergunta mostra só quantidade e tipo, fala pela região da peça e desc
   assert.ok(texto(r).includes(frase), texto(r));
   assert.ok(!texto(r).includes("segredo"));
   assert.ok(texto(peca).includes(frase), "a região viva da peça diz a pergunta");
-  assert.equal([...`${texto(r)}`.matchAll(/Enviar|Descartar/g)].length, 2);
+  assert.equal(r.todos().filter((e) => e.localName === "button").length, 3);
   botao(r, "Descartar").click(); await tick();
   assert.equal(fila().length, 2, "o 1º toque só arma");
   await new Promise((ok) => setTimeout(ok, 450)); // toque colado no 1º não confirma (#432)
   botao(r, "Toque de novo").click(); await tick();
   assert.deepEqual([fila(), enviados], [[], []]);
   m.render(null, peca); m.render(null, r);
+});
+
+// ---------- coberto por um mais novo: só para a conta que cobriu ----------
+/** A (só tinha passado por #entrar) registra um check-in sem dono. */
+async function checkinOrfao() {
+  deA(); await passar(); semSinal = true; const a = await abrirNa("#hoje"); a.S.account = null;
+  await a.send("PUT", `/api/checkin/${a.today}`, { sleepH: 4 }); semSinal = false;
+}
+const orfaosDe = (m: any) => m.API.orfaos().length;
+
+test("o que B salvou no mesmo endereço não apaga nem esconde o check-in sem dono de A", async () => {
+  await checkinOrfao(); await entrar();
+  const b = await abrirComSinal("conta-b");
+  await b.send("PUT", `/api/checkin/${b.today}`, { sleepH: 9 }); enviados.length = 0;
+  assert.deepEqual([orfaosDe(b), contagem(b)], [0, [0, 0, 0]], "para B já há um mais novo: não conta nem pergunta");
+  b.API.enviarOrfaos(); b.API.descartarOrfaos(); await b.flush();
+  assert.deepEqual([enviados, fila().length], [[], 1]);
+  await entrar(); const a = await abrirComSinal("conta-a");
+  assert.equal(orfaosDe(a), 1);
+  assert.equal(a.API.enviarOrfaos(), 1); await a.flush(); await tick();
+  assert.deepEqual([enviados, fila()], [[`PUT /api/checkin/${a.today} conta-a`], []]);
+});
+
+test("duas abas: a cópia antiga não manda o PUT já coberto na outra", async () => {
+  await checkinOrfao(); const velha = await abrirComSinal("conta-a"), nova = await abrirComSinal("conta-a");
+  await nova.send("PUT", `/api/checkin/${nova.today}`, { sleepH: 9 }); enviados.length = 0;
+  assert.equal(orfaosDe(velha), 0);
+  assert.equal(velha.API.enviarOrfaos(), 0); await velha.flush(); await tick();
+  assert.deepEqual(enviados, []);
+});
+
+test("duas abas: Descartar numa não apaga o que a outra já mandou enviar", async () => {
+  await checkinOrfao(); const uma = await abrirComSinal("conta-a"), outra = await abrirComSinal("conta-a");
+  semSinal = true; uma.API.enviarOrfaos(); await tick();
+  outra.API.descartarOrfaos();
+  assert.deepEqual(fila().map((q) => q.conta), ["conta-a"]);
+  semSinal = false;
+});
+
+// ---------- "Não são meus" ----------
+test("Não são meus: esconde só para esta conta, sem apagar nem enviar; registro novo sem dono volta a perguntar", async () => {
+  deA(); await passar(); await registrarOffline();
+  const a = await abrirComSinal("conta-a"); a.API.naoSaoMeus(); await a.flush();
+  assert.deepEqual([orfaosDe(a), contagem(a), enviados, fila().length], [0, [0, 0, 0], [], 1]);
+  assert.equal(orfaosDe(await abrirComSinal("conta-a")), 0, "recarregar não volta a perguntar");
+  await entrar(); assert.equal(orfaosDe(await abrirComSinal("conta-b")), 1, "para quem entrar depois, pergunta");
+  await passar(); await registrarOffline(); await entrar();
+  const de_novo = await abrirComSinal("conta-a");
+  assert.equal(orfaosDe(de_novo), 1, "só o novo");
+  de_novo.API.descartarOrfaos();
+  assert.equal(fila().length, 1, "o que não era dela segue guardado");
+});
+
+// ---------- a pergunta: nada de saúde no texto, aviso e três ações ----------
+test("a pergunta não nomeia tipo de saúde, avisa das consequências e tem as três ações", async () => {
+  deA(); await passar(); semSinal = true; const a = await abrirNa("#hoje"); a.S.account = null;
+  for (const [metodo, rota] of [["POST", "/api/food"], ["POST", "/api/pains"], ["PUT", "/api/measurements/2026-01-05"], ["POST", "/api/inbox"]]) await a.send(metodo!, rota!, {});
+  semSinal = false; const m = await abrirComSinal("conta-a");
+  const r = document.createElement("div") as unknown as No;
+  m.render(m.h(m.Orfaos, {}), r); await new Promise((ok) => setTimeout(ok, 150));
+  assert.ok(texto(r).includes("4 registros feitos neste aparelho antes de entrar (comida, outros registros). São seus?"), texto(r));
+  assert.ok(!/\bdor\b|medidas|Chat/.test(texto(r)), texto(r));
+  assert.ok(texto(r).includes("Só envie se foi você que registrou: eles entram na sua conta. Descartar apaga de vez."), texto(r));
+  for (const acao of ["Enviar", "Não são meus", "Descartar"]) assert.ok(botao(r, acao), acao);
+  botao(r, "Não são meus").click(); await tick();
+  assert.deepEqual([fila().length, enviados, orfaosDe(m)], [4, [], 0]);
+  m.render(null, r);
+});
+
+// ---------- aparelho sem nenhuma conta conhecida, e armazenamento cheio ----------
+test("T13. sem marca e sem conta conhecida, o registro nasce sem dono e não sobe para quem entrar", async () => {
+  zerar(); ligarFila(); semSinal = true; const a = await abrirNa("#hoje"); a.S.account = null;
+  await a.send("POST", "/api/food", { text: "fictício" }); semSinal = false;
+  assert.deepEqual(semDono(), [[undefined, 1]]);
+  const m = await abrirComSinal("conta-b");
+  assert.deepEqual([enviados, orfaosDe(m)], [[], 1]);
+});
+
+test("cheio: se só o número de sessão não grava, a marca não vale como feita e o aparelho abre espaço", async () => {
+  aparelhoDeA(); const m = await abrirNa("#diario"), set = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = (k: string, v: string) => { if (k === SESSAO && g(`ciclo:v1:srv:${hoje()}`)) throw new Error("cheio"); set(k, v); };
+  try {
+    assert.equal(m.RETER.marcarConferir(), false);
+    m.reterCache();
+    assert.deepEqual([g(`ciclo:v1:srv:${hoje()}`), Number(g(SESSAO)) > 0, !!g(CONFERIR)], [null, true, true]);
+  } finally { localStorage.setItem = set; }
+});
+
+// ---------- o treino começado sem rede não some enquanto o começo dele está a caminho ----------
+test("treino começado sem rede depois do login: a rede volta, o servidor ainda não o conhece, e ele segue na tela", async () => {
+  deA(); await entrar(); semSinal = true; const m = await abrirNa("#treino"); m.S.account = null; await m.loadServer().catch(() => {});
+  m.S.session = { id: "s-739", date: m.today, startedAt: Date.now(), finishedAt: null, plan: { items: [] }, logs: {}, skipped: {} };
+  await m.send("POST", "/api/sessions", { id: "s-739", date: m.today, plan: { items: [] } });
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (u: any, i: any = {}) => (String(u) === "/api/sessions/s-739" && !semSinal ? Response.json({ error: "x" }, { status: 404 }) : f0(u, i));
+  semSinal = false; await m.loadServer();
+  assert.equal(m.S.session?.id, "s-739");
+  await m.send("POST", "/api/sessions/s-739/sets", { exerciseId: "x", setNo: 1 }); await m.flush(); await tick();
+  assert.deepEqual(enviados.map((e) => e.split(" ")[1]), ["/api/sessions", "/api/sessions/s-739/sets"], "a série espera o começo do treino");
 });
