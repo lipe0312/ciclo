@@ -2,7 +2,7 @@
 // dúvidas) → aprovação → gravação. Três jeitos: uma refeição, várias etapas no dia (sem duplicar) e o dia inteiro de uma vez.
 // `interpretarComida` é a interface que a #80 (camadas regra → parser → IA de porção) vai trocar por trás; hoje usa a base
 // de alimentos (#43, TACO) e a estimativa local. Puro, sem dependências. Texto do usuário é dado: nada aqui o executa.
-import { MEALS, MEAL_NM, guessMeal } from "./comida.ts";
+import { MEALS, MEAL_NM, guessMeal, lerQuantidades } from "./comida.ts";
 import type { Meal } from "./comida.ts";
 import { reconhecerAlimentos, ALIMENTO_BY_KEY } from "./alimentos.ts";
 import type { Alimento } from "./alimentos.ts";
@@ -70,7 +70,8 @@ export function separarRefeicoes(texto: string, padrao: Meal): { refeicao: Meal;
   const pedacos: { meal: Meal | null; ini: number; fim: number }[] = [];
   // orações separadas por pontuação; dentro de uma oração com 2+ refeições, corta no início de cada palavra-chave seguinte
   let ini = 0;
-  const fimOracoes = [...n.matchAll(/[,;.\n]/g)].map((m) => m.index!).concat(n.length);
+  // vírgula ou ponto entre dígitos é da quantidade ("1,5 banana"), não fim de oração
+  const fimOracoes = [...n.matchAll(/[;\n]|(?<!\d)[,.]|[,.](?!\d)/g)].map((m) => m.index!).concat(n.length);
   for (const fim of fimOracoes) {
     const dentro = marcas.filter((k) => k.pos >= ini && k.pos < fim);
     if (!dentro.length) pedacos.push({ meal: null, ini, fim });
@@ -108,7 +109,7 @@ export const interpretarComida: Interpretador = (e) => {
   const refeicoes = separarRefeicoes(e.texto, padrao).map(({ refeicao, texto }): RefeicaoPrevia => {
     const itens: ItemPrevia[] = [];
     let conf: Confianca = "alta";
-    for (const bruto of normTexto(texto).split(SPLIT)) {
+    for (const bruto of lerQuantidades(normTexto(texto)).split(SPLIT)) {
       const parte = bruto.trim(), limpa = parte.replace(STOP, " ").replace(/[^a-z0-9 ,.]/g, " ").replace(/\s+/g, " ").trim();
       if (!/[a-z]/.test(limpa)) continue;
       const rec = reconhecerAlimentos(limpa, e.base ?? []);

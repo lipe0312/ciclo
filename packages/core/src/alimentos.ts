@@ -2,7 +2,7 @@ import { alcoolPorDia, resumoAlcool } from "./alcool.ts";
 import type { AlcoolDia } from "./alcool.ts";
 // Comida 3.0 (#43): base de alimentos (30 comuns com unidade caseira, TACO como semente), base pessoal que vence a comum,
 // reconhecimento "3 ovos e 2 pães", o que falta hoje com 2 sugestões e o resumo da semana. Funções puras, sem dependências.
-import { foodParts, registrosQueContam } from "./comida.ts";
+import { foodParts, lerQuantidades, registrosQueContam } from "./comida.ts";
 import type { FoodEntry } from "./comida.ts";
 
 export interface Unidade { nome: string; g: number; /** plural, quando não é nome + "s" */ pl?: string }
@@ -92,7 +92,7 @@ const termosDe = (a: Alimento) => ALIMENTO_BY_KEY[a.key]?.termos ?? [norm(a.curt
 export function reconhecerAlimentos(text: string, pessoal: readonly Alimento[]): ParteReconhecida[] {
   const base = baseAlimentos(pessoal), mine = new Set(pessoal.map((a) => a.key));
   const out: ParteReconhecida[] = [];
-  for (const raw of norm(text).slice(0, 2000).split(SPLIT)) {
+  for (const raw of lerQuantidades(norm(text).slice(0, 2000)).split(SPLIT)) {
     const part = raw.trim();
     if (!part) continue;
     let best: Alimento | null = null, bestLen = 0;
