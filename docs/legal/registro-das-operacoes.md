@@ -59,7 +59,8 @@ Legenda: **C** = consentimento específico (art. 11, I); **Ct** = execução do 
 | **Contadores globais, sem pessoa:** `uso_dia`, `cerebro_gasto`, `geocode_gate`, `alimento_externo` | cota do plano grátis, custo do Chat, ritmo do Nominatim, cache de alimento | não é dado pessoal | Cloudflare D1 | rotativo | sem coluna de pessoa |
 | **Registro do pedido de apagar (`pedido_titular`, #616 a #618, ainda fora da main):** id interno aleatório, código público (só no pedido de eliminação de conta, 128 bits ou mais), tipo, categoria, estado, datas, contagens por tabela (só números), resultado da verificação, nº de tentativas e `user_id` **só enquanto o pedido está ativo** (no de categoria, enquanto a conta existe; zerado ao comprovar o da conta). **Nunca** e-mail, nome, IP, user-agent, texto digitado nem valores. Pedido desfeito fica sem ligação com a pessoa (docs/18 §4.4) | provar que o pedido foi cumprido e permitir consultar pelo código | exercício regular de direitos (pergunta 16 ao advogado) | Cloudflare D1 | **90 dias** depois de concluído; depois só total mensal | é **identificador indireto** (art. 12), nunca chamar de anônimo; prazo é **prática do projeto** |
 | **Registro de incidentes:** ver [plano-de-incidente.md](plano-de-incidente.md) | cumprir a Res. CD/ANPD 15/2024 | obrigação legal | fora do banco do app (documento interno do dono) | **5 anos** | sem dado de saúde no registro, só descrição e contagem |
-| **Log do Worker (Cloudflare)** | operar e achar erro | LI | Cloudflare / fora do BR | **a definir** (README, "Antes de publicar") | regra do projeto: **nenhum dado pessoal no log**; o log diz só o NOME do secret, nunca o valor |
+| **Log do Worker (Cloudflare)** | operar e achar erro | LI | Cloudflare / fora do BR | até 7 dias (documentação da Cloudflare; **confirmar no painel**) | o código não grava dado pessoal (o log diz só o NOME do secret, nunca o valor); log automático de invocação (URL, cabeçalhos, IP) **desligado** nos dois ambientes; a Cloudflare pode manter registros próprios de rede |
+| **Relato de erro do app** (classe, tela, versão, plataforma; sem tela de saúde) e contador por conta | achar e corrigir defeito; conter abuso | LI <!-- [advogado] LIA --> | Cloudflare / fora do BR | linha no log: até 7 dias; contador no banco: apagado em horas | listas fechadas validadas no servidor; contador com chave HMAC, sem os 4 campos; sem serviço de terceiros |
 
 **O que o app não coleta:** CPF, RG, CNS (cartão do SUS), endereço residencial, geolocalização contínua, biometria, dado de menor de 18 anos de propósito.
 
@@ -74,6 +75,7 @@ Cada direito do art. 18 tem caminho no app ou no canal, com prazo de **15 dias**
 3. Revisão a cada marco do piloto e antes de abrir para mais gente: refazer a conta do enquadramento (quantas pessoas, que escala).
 
 ## Histórico
+- 2026-12-27: relato de erro do app e prazo e proteção do log do Worker (#744).
 - 2026-12-23: respostas opcionais dos Primeiros passos (`barreira`, `acompanhar`), preferência de IA e marca de idade sem resposta, só no aparelho (#659).
 - 2026-12-23: aceite por operador e trava única do envio a terceiros; controle `na_hora` no registro do aceite (#625).
 - 2026-12-22: ditado por voz, revisão de idade, entrega a autoridade, último acesso e registro do administrador, colunas do registro do pedido, convite em legítimo interesse, espelho com base em consentimento específico (#624).
