@@ -7,6 +7,9 @@ import { lugarAtual, midiaDoExercicio } from "../../lib/lugares/index.ts";
 import "../academias/academias.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
+// #743 vídeo da regulagem com som não segue tocando com o app fora da tela; a volta fica na mesma posição, no toque da pessoa
+document.addEventListener("visibilitychange", () => { if (document.hidden) document.querySelectorAll?.<HTMLVideoElement>(".lug-midia video, .media video").forEach((v) => v.pause()); });
+
 export function MediaBox({ exId, grande = false }: { exId: string; grande?: boolean }) {
   const ex = C.EXERCISE_BY_ID[exId], gym = lugarAtual();
   const list = gym ? midiaDoExercicio(exId, gym.id) : [], eq = ex?.eq[0];

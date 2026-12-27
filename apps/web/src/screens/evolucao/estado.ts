@@ -68,7 +68,7 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
   } catch (e) {
     if (!ehFalhaDeConexao(e)) { // #506 exceção do app: não é falta de sinal. Só a classe e o ponto no código aparecem (nunca a mensagem).
       logDev("evolucao:codigo", e);
-      return { ok: false, interno: true, erro: `Não consegui montar a Evolução. Seus registros estão salvos. Tente de novo; se repetir, avise: ${detalheDoErro(e)}.` };
+      return { ok: false, interno: true, erro: `Não consegui montar a Evolução. O que já foi enviado continua guardado. Tente de novo; se repetir, avise: ${detalheDoErro(e)}.` };
     }
     const ref = refDoErro(e); // #452 "código ABC123" (5xx) para achar no log
     return { ok: false, erro: "Sem conexão ou o servidor não respondeu. Seus registros estão salvos." + (ref ? ` Código ${ref}.` : ""), rede: true };
