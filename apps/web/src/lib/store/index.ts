@@ -3,9 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
-import { marcaAtual } from "./reter.ts";
+import { marcaAtual, sessaoAtual } from "./reter.ts";
 import { aoVoltar } from "../ciclo-vida/index.ts";
-import { SERVER, api, perfilDaConta, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
+import { SERVER, api, perfilDaConta, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
@@ -145,10 +145,19 @@ export { mesclarRascunho, rascunhoPP } from "./rascunho.ts";
 let esperaVolta: (() => void) | undefined;
 function perguntarNaVolta() {
   esperaVolta ??= aoVoltar(() => {
-    if (cacheConfiavel() || S.account?.id || rotaPublica() || souContaAdmin() || souContaEmRevisao()) return;
-    void loadServer().then(commit).catch(() => {});
+    if (cacheConfiavel() || rotaPublica() || souContaAdmin() || souContaEmRevisao()) return;
+    void (S.account?.id ? soltarSePassou() : loadServer().then(commit)).catch(() => {});
   });
 }
+/** A aba logada que só passou por #entrar/#convite (marca 1) pergunta a conta ao voltar: sendo a mesma, a retenção sai sem recarregar. */
+async function soltarSePassou() {
+  const marca = marcaAtual(), sessao = sessaoAtual(), conta = S.account?.id;
+  if (marca !== 1 || !conta || rotaPublica() || souContaAdmin()) return;
+  const r = await api<{ account?: { id?: string } }>("GET", "/api/account");
+  if (sessaoAtual() !== sessao || r?.account?.id !== conta) return;
+  confirmarConta(conta, false, marca); commit();
+}
+if (typeof addEventListener === "function") addEventListener("hashchange", () => { void soltarSePassou().catch(perguntarNaVolta); });
 
 /** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. */
 export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[] } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
@@ -156,10 +165,11 @@ export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: P
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
   const { revisaoIa, revisoesGuia } = perfilSync;
-  const marca = marcaAtual(); // #739 outro login com este pedido no ar: a resposta não solta a retenção
+  const marca = marcaAtual(), sessao = sessaoAtual(); // #739 login com este pedido no ar: a resposta é velha
   const st = await api("GET", `/api/state?date=${today}`).catch((e: unknown) => { if (!cacheConfiavel()) perguntarNaVolta(); throw e; });
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
+  if (sessaoAtual() !== sessao) { if (!S.account?.id && !rotaPublica()) recarga.app(); return; } // #739 de antes de uma sessão nova: descartada
   // #739 mesma conta de antes do login: volta o que era dela. Só em página que ainda não tem nada na tela (senão a cópia velha a cobriria)
   if (confirmarConta(st.account?.id, !S.account?.id, marca) === "liberada" && !S.session) loadLocal();
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)

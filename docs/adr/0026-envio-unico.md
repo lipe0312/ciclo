@@ -22,7 +22,39 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 
 Quem depende de um item parado espera atrás dele (série atrás da sessão); os independentes seguem. A tela conta e o toque mexe só no que é da conta aberta. Duas abas juntam a fila pelo id do item: uma não apaga o que a outra guardou nem reenvia o que ela já mandou. Depois de Sair, nada do que estava no ar volta para o aparelho.
 
-**Dono do item quando não se sabe quem está no aparelho (#739).** Passou por entrar ou cadastro, ou nasceu sessão, e o servidor ainda não disse a conta: nada da fila sai e a última conta aberta não vira dona de registro novo. O item feito nesse intervalo sem conta na tela nasce sem dono e ganha a conta que o servidor confirmar, desde que sob a mesma sessão nova. Se só houve passagem por entrar, ou outro login depois, ele fica como "não foi salvo", sem envio nem descarte, até o Sair. A administração não faz essa confirmação (não tem treino) e segue como antes.
+### Dono do item e o que sai (#739)
+
+A **marca** (`cache-conferir`) diz que o aparelho ainda não sabe de quem é. Ela é uma **sessão** (entrar com passkey, código, cadastro, `/autorizar` ou Google cria uma nova, que substitui a anterior) ou só **1** (passou por `#entrar` ou `#convite`: isso nunca substitui a marca de uma sessão). Face ID de novo mantém a sessão da marca (sem nenhuma, cria uma); aceite e revisão não mexem nela. Junto há um **número de sessão**, que só cresce: resposta do `/api/state` pedida sob número antigo é descartada. A **conta confirmada** é a que o servidor disse a esta página, sem marca e sem sessão nova depois.
+
+Como o item nasce:
+
+| Situação da página | Dono |
+|---|---|
+| Há conta na tela | essa conta |
+| Sem conta, sem marca, nenhuma sessão nova desde que abriu | a última conta confirmada (A sem rede continua A) |
+| Sem conta, com marca, nenhuma sessão nova desde que abriu | sem dono, com a marca do momento (sessão ou 1) |
+| Sem conta, houve sessão nova em outra aba desde que abriu | sem dono, 1 |
+
+O que acontece com cada item:
+
+| Linha | Dono do item | Marca | Conta confirmada | Resultado |
+|---|---|---|---|---|
+| T1 | conta X | 1 ou sessão | (retido) | espera |
+| T2 | conta X | nenhuma | X, ou nenhuma (aberto sem sinal) | sobe como X; o servidor recusa se o cookie for de outra |
+| T3 | conta X | nenhuma | Y diferente de X | espera X voltar; **nunca** entra na pergunta |
+| T4 | sem dono, sessão S | S | nenhuma | espera |
+| T5 | sem dono, sessão S | S, confirmada agora | Y | sobe sozinho como Y |
+| T6 | sem dono, sessão S | outra (sessão ou 1) | (retido) | espera |
+| T7 | sem dono, sessão S que não foi a confirmada | nenhuma | Y | **pergunta** |
+| T8 | sem dono, 1 | 1 ou sessão | (retido) | espera |
+| T9 | sem dono, 1 | nenhuma | Y | **pergunta** |
+| T10 | sem dono | qualquer | nenhuma (sem sinal, ou página de antes de uma sessão nova) | espera |
+| T11 | sem dono | qualquer | administração | espera: não sobe nem pergunta |
+| T12 | antigo, sem conta e sem o campo | como hoje | como hoje | retido espera; sem marca, sai como antes (#360) |
+
+A **pergunta** fica na peça de pendentes: só quantidade e tipo, nunca o conteúdo. **Enviar** dá aos itens a conta confirmada (passam a T2, mesma chave de envio, uma vez só); **Descartar** apaga em 2 toques; sem resposta ficam guardados, sem segurar o app nem o resto da fila; **Sair** apaga tudo. Um `PUT` sem dono cujo mesmo endereço recebeu depois um registro salvo não é reenviado no Enviar (o mais novo vale).
+
+A retenção sai quando uma página nova lê o `/api/state`, quando o servidor diz outra conta, ou, na aba já logada que só passou por `#entrar`/`#convite` (marca 1), quando o servidor confirma a mesma conta da tela.
 
 ## Alternativas
 - **Id do registro criado no aparelho em todas as tabelas:** resolve criação, não soma (água), e mexe no contrato de cada rota.

@@ -28,6 +28,16 @@ export function anuncioConexao(tom: TomConexao | undefined, falhas: number, text
   return tom === "fora" ? "Sem conexão. O que você registrar fica no aparelho" : texto;
 }
 
+// a região viva é uma só (a da peça); a pergunta dos registros sem dono fala por ela
+let falar = (_: string) => {};
+/** #739 Registros feitos sem se saber de quem era o aparelho: a pergunta (./orfaos.tsx) baixa só quando há algum. */
+export function Orfaos() {
+  const [Pergunta, setPergunta] = useState<FunctionComponent<{ dizer: (t: string) => void }> | null>(null);
+  const ha = estadoDaFila().orfaos > 0;
+  useEffect(() => { if (ha && !Pergunta) import("./orfaos.tsx").then((m) => setPergunta(() => m.Pergunta), () => {}); }, [ha]);
+  return ha && Pergunta ? <Pergunta dizer={(t) => falar(t)} /> : null;
+}
+
 // o arranque (main.tsx) marca quando /api/state falhou com a rede de pé; o toque tenta de novo pela função que ele passou
 let tentar: (() => Promise<unknown>) | null = null, avisar = () => {};
 export function semSincronizar(f: (() => Promise<unknown>) | null) { tentar = f; avisar(); }
@@ -44,6 +54,7 @@ export function Conexao() {
   const [toque, setToque] = useState(false), [dito, setDito] = useState("");
   const fala = anuncioConexao(c?.[0], q.falhas, c?.[1] ?? "", toque);
   useEffect(() => { if (fala !== null) setDito(fala); }, [fala]);
+  useEffect(() => { falar = setDito; return () => { falar = () => {}; }; }, []);
   // a região viva é uma só e já está na tela antes de haver o que dizer; a peça não fala por conta própria
   const regiao = <span class="sr" role="status" key="fala">{dito}</span>;
   if (!c) return <>{regiao}</>;

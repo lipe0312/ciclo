@@ -11,7 +11,7 @@ import { Faixa, Toast, hideFaixa, setFaixaRerender, showFaixa } from "./lib/avis
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { Botao } from "./lib/ui/botao.tsx";
 import { BotaoTema } from "./lib/aparencia/botao-tema.tsx";
-import { Conexao } from "./lib/faixa/conexao.tsx";
+import { Conexao, Orfaos } from "./lib/faixa/conexao.tsx";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -159,6 +159,7 @@ export function App() {
           {comVoltar ? <Voltar route={route2} /> : <Marca />}
           <div class="row top-acoes"><Conexao /><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
+        <Orfaos />
         <Faixa />
         {/* #524 o lembrete do Diário não se repete em toda tela: aparece só na Hoje, no slot de avisos (#431) */}
         <section key={screen} class="view on" data-dir={troca.dir} data-par={troca.par} aria-label={screen}><LimiteTela chave={route2.parts.join("/")}><Tela route={route2} /></LimiteTela></section>

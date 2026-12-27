@@ -2,7 +2,7 @@
 // o JS dele junto, e a fila (lib/api) lê daqui, sem ciclo de import.
 import { lsGet, lsSet, uid } from "../util.ts";
 
-export const DONO = "ciclo:v1:cache-conta", CONFERIR = "ciclo:v1:cache-conferir";
+export const DONO = "ciclo:v1:cache-conta", CONFERIR = "ciclo:v1:cache-conferir", SESSAO = "ciclo:v1:cache-sessao";
 /** O que é de uma conta só e não traz o dono na própria chave. */
 const DA_CONTA = /^ciclo:(v1:(srv:|treinar:|rascunhos$)|pp-rascunho$)/;
 
@@ -12,6 +12,11 @@ export const memoria = { semMarca: false };
 export const marcaAtual = () => lsGet<string | number | null>(CONFERIR, null);
 export const aConfirmar = () => memoria.semMarca || !!marcaAtual();
 
+/** O número da sessão deste aparelho: cresce a cada sessão nova e nunca volta (nem depois de Sair). O que foi pedido ou aberto sob
+ *  um número antigo não sabe quem está no aparelho. */
+export const sessaoAtual = () => lsGet<number>(SESSAO, 0);
+const novaSessao = () => lsSet(SESSAO, Math.max(Date.now(), sessaoAtual() + 1));
+
 /** Apaga o que é de uma conta (o que se diz de `menosDe` fica). */
 export function apagarDaConta(menosDe?: string) {
   try {
@@ -20,15 +25,21 @@ export function apagarDaConta(menosDe?: string) {
   } catch { /* sem storage */ }
 }
 
-/** Retém sem apagar nada. Diz se a marca ficou gravada. `conta`: a última que o aparelho abriu (#360). */
-export function marcarConferir(conta = lsGet<string | null>("ciclo:v1:conta", null), marca: string | number = uid()) {
+/** Retém sem apagar nada. Diz se a marca ficou gravada. `conta`: a última que o aparelho abriu (#360). `marca` texto = sessão nova
+ *  (substitui a anterior); 1 = só passou por entrar, o que nunca substitui a marca de uma sessão. */
+export function marcarConferir(conta = lsGet<string | null>("ciclo:v1:conta", null), marca: string | 1 = uid()) {
   if (!lsGet(DONO, null) && conta) lsSet(DONO, conta); // fixa de quem é ANTES de o próximo pedido regravar o ciclo:v1:conta
+  if (marca === 1 && typeof marcaAtual() === "string") return true;
   lsSet(CONFERIR, marca);
-  return !!lsGet(CONFERIR, null);
+  if (marca === 1) return !!marcaAtual();
+  if (marcaAtual() !== marca) return false;
+  novaSessao();
+  return true;
 }
 
 /** Sessão nova (ou, com `marca` 1, tela de entrar): até o servidor confirmar, o guardado pode ser de outra pessoa. */
 export function reterSessaoNova(conta?: string | null, marca?: 1) {
   if (marcarConferir(conta, marca)) return;
   apagarDaConta(); lsSet(CONFERIR, 1); // armazenamento cheio: sem poder marcar, apaga
+  if (!marca) novaSessao();
 }

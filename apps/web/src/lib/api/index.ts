@@ -3,7 +3,7 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
-import { CONFERIR, aConfirmar, marcaAtual } from "../store/reter.ts";
+import { CONFERIR, aConfirmar, marcaAtual, sessaoAtual } from "../store/reter.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 import { marcaDaSaida, saidaPendente, saiuDesde } from "../saida/marca.ts";
 
@@ -14,7 +14,8 @@ export type Q = { method: string; path: string; body?: unknown; conta?: string; 
   /** #740 chave do envio (a mesma em todo reenvio) */ chave?: string; /** falhas do servidor seguidas */ tentativas?: number;
   /** não tentar antes de (recuo) */ depois?: number; /** o servidor pediu espera (Retry-After) até */ aguarda?: number;
   /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean;
-  /** #739 nasceu sem se saber de quem era o aparelho: a marca daquele momento. Não sai enquanto não ganhar `conta`. */ semDono?: string | number };
+  /** #739 nasceu sem se saber de quem era o aparelho: a marca daquele momento. Não sai enquanto não ganhar `conta`. */ semDono?: string | number;
+  /** #739 PUT sem dono que um registro mais novo no mesmo endereço já cobriu: no "Enviar" sai da fila sem ir */ velho?: boolean };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -70,28 +71,49 @@ let enviando = false;
 export const marcarEnviando = (v: boolean) => { if (v !== enviando) { enviando = v; listeners.forEach((f) => f()); } };
 /** #740 O item é da conta deste aparelho? O das outras fica guardado, sem contar na tela nem sair pelo toque desta. */
 export const destaConta = (q: Q) => {
-  if (q.semDono !== undefined) return true; // #739 de quem não se sabe: fica à vista como não enviado
+  if (q.semDono !== undefined) return true; // #739 de quem não se sabe: conta como esperando até virar pergunta
   const retida = filaRetida(), c = perfilDaConta.atual() ?? (retida ? null : ultimaConta);
   return c ? (contaNaFila(q) ?? c) === c : !retida || contaNaFila(q) === undefined; // retido sem conta na tela: o que tem dono é de outro
 };
 /** #739 Passou por entrar ou nasceu sessão e o servidor ainda não disse a conta: nada da fila sai e a última conta não vira dona de
  *  nada. A administração não pede /api/state (nunca confirma) e não tem treino: segue como antes. */
 export const filaRetida = () => aConfirmar() && !souContaAdmin();
-/** Conta da tela; sem ela, a última deste aparelho (#360), salvo retido: aí o item nasce sem dono. */
+/** #739 Houve sessão nova (outra aba) depois que esta página abriu: o que ela lembra da conta não vale mais. */
+let sessaoDaPagina = sessaoAtual();
+const atrasada = () => sessaoAtual() !== sessaoDaPagina;
+/** O login foi nesta página, ou o servidor acabou de dizer a conta a ela. */
+export function paginaEmDia(conta?: string) { sessaoDaPagina = sessaoAtual(); lembrarConta(conta); }
+/** A conta que o servidor confirmou a esta página, sem retenção nem sessão nova depois. null na administração. */
+const contaConfirmada = () => (filaRetida() || souContaAdmin() || atrasada() ? null : perfilDaConta.atual());
+/** Dono do item que nasce (tabela do ADR-0026): a conta da tela; sem ela, a última deste aparelho (#360), salvo quando não se sabe. */
 const donoDoItem = (conta: string | null): Pick<Q, "conta" | "semDono"> =>
-  conta ? { conta } : filaRetida() ? { semDono: marcaAtual() ?? 1 } : { conta: ultimaConta ?? undefined };
-/** #739 Sem dono e sem como ganhar um (só passou por entrar, ou houve outro login depois): não foi salvo; sai no Sair. */
-const orfao = (q: Q) => q.semDono !== undefined && (q.semDono === 1 || q.semDono !== marcaAtual());
-/** #739 O servidor disse a conta e a marca saiu: o que nasceu sob a mesma sessão nova é dela, e a fila volta a andar. */
+  conta ? { conta } : atrasada() ? { semDono: 1 } : filaRetida() ? { semDono: marcaAtual() ?? 1 } : { conta: ultimaConta ?? undefined };
+/** #739 O servidor disse a conta e a marca saiu: o que nasceu sob a mesma sessão nova é dela, e a fila volta a andar. O sem dono de
+ *  qualquer outra origem fica para a pergunta. */
 export function liberarFila(conta: string, marca: unknown) {
-  if (typeof marca === "string") {
-    const outros = conferirFila().filter((q) => q.semDono === marca); // gravados por outra aba depois que esta abriu
-    for (const q of outros) vistos.add(idDe(q));
-    queue.push(...outros);
-    for (const q of queue) if (q.semDono === marca) { q.conta = conta; delete q.semDono; }
-    changed();
-  }
+  const outros = conferirFila().filter((q) => q.semDono !== undefined); // gravados por outra aba depois que esta abriu
+  for (const q of outros) vistos.add(idDe(q));
+  queue.push(...outros);
+  if (typeof marca === "string") for (const q of queue) if (q.semDono === marca) { q.conta = conta; delete q.semDono; }
+  changed();
   if (queue.length) void import("./fila.ts").then((m) => m.contaPronta(queue, changed), () => {});
+}
+/** #739 Os sem dono que pedem a resposta da pessoa. Vazio retido, sem conta confirmada e na administração. */
+export const orfaos = (): Q[] => (contaConfirmada() ? queue.filter((q) => q.semDono !== undefined) : []);
+/** "São meus": ganham a conta confirmada e saem pela fila, cada um com a sua chave. O PUT já coberto por um mais novo não vai. */
+export function enviarOrfaos() {
+  const conta = contaConfirmada();
+  if (!conta) return;
+  const fica = queue.filter((q) => q.semDono === undefined || !q.velho);
+  for (const q of fica) if (q.semDono !== undefined) { q.conta = conta; delete q.semDono; }
+  queue.splice(0, queue.length, ...fica); changed();
+  void flush().catch(() => {});
+}
+/** A pessoa descartou o que não tem dono. Recarrega: a tela podia mostrar algum como feito. */
+export function descartarOrfaos() {
+  const fica = queue.filter((q) => q.semDono === undefined);
+  if (!contaConfirmada() || fica.length === queue.length) return;
+  queue.splice(0, queue.length, ...fica); changed(); recarga.app();
 }
 /** #739 O registro que esperou na fila chegou ao servidor: quem o pôs lá recebe a resposta (o id definitivo). */
 const entregas = new Set<(body: unknown, resposta: unknown) => void>();
@@ -103,8 +125,8 @@ let recusou = false; // a última saída da fila foi uma recusa (aparência, pla
 export const marcarRecusa = (v: boolean) => { recusou = v; };
 /** #740 Para a peça de conexão, só desta conta: a fila está saindo agora? Quantos itens há, quantos precisam da pessoa, quantos o servidor recusou? */
 export const estadoDaFila = () => {
-  const q = queue.filter(destaConta);
-  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x) || orfao(x)).length, recusados: q.filter((x) => x.falha).length };
+  const pergunta = orfaos().length, q = queue.filter((x) => destaConta(x) && !(pergunta && x.semDono !== undefined));
+  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x)).length, recusados: q.filter((x) => x.falha).length, orfaos: pergunta };
 };
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)

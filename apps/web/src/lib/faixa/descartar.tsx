@@ -5,9 +5,11 @@ import { useDoisToques } from "../../screens/conta/dois-toques.tsx";
 
 const NOME: [RegExp, string][] = [[/^\/api\/food|meal-templates/, "comida"], [/\/agua$/, "água"], [/^\/api\/(sessions|day-plan|plan-edits)/, "treino"], [/^\/api\/cardio/, "cardio"],
   [/^\/api\/checkin/, "check-in"], [/^\/api\/(checkout|diario)/, "fechamento do dia"], [/^\/api\/pains/, "dor"], [/^\/api\/measurements/, "medidas"], [/^\/api\/(inbox|chat|claude)/, "Chat"], [/^\/api\/(profile|account)/, "perfil"]];
+/** Os tipos presentes, sem repetir e sem nada do conteúdo. */
+export const tipos = (qs: readonly Q[]) => [...new Set(qs.map((q) => NOME.find(([r]) => r.test(q.path))?.[1] ?? "outros"))];
 /** O que sai (puro): "comida", "comida e treino" ou "vários tipos". */
 export function oQueSai(qs: readonly Q[]): string {
-  const t = [...new Set(qs.map((q) => NOME.find(([r]) => r.test(q.path))?.[1] ?? "outros"))];
+  const t = tipos(qs);
   return t.length > 2 ? "vários tipos" : t.join(" e ");
 }
 

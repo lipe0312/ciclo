@@ -52,6 +52,8 @@ async function abrirPagina() {
         export { send, flush, queue, estadoDaFila, descartarRecusados } from "./src/lib/api/index.ts";
         export { saveCheckin } from "./src/lib/diario/estado.ts";
         export { agendar as adiar, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts";
+        export * as API from "./src/lib/api/index.ts";
+        export { Conexao, Orfaos } from "./src/lib/faixa/conexao.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
     },
@@ -352,10 +354,13 @@ test("3. a aba de A já aberta não solta a marca que protege o login de B; o su
   await abrirNa("#convite/x");
   assert.equal(g(CONFERIR), "1");
   await a.loadServer();
-  assert.equal(g(CONFERIR), "1");
+  assert.equal(g(CONFERIR), null, "só passou por entrar e o servidor diz a mesma conta: a aba logada solta");
   localStorage.removeItem(CONFERIR);
   a.reterCache(); // o que as telas de entrar chamam no sucesso
-  assert.ok(g(CONFERIR));
+  const marca = g(CONFERIR);
+  assert.ok(marca && marca !== "1");
+  await a.loadServer();
+  assert.equal(g(CONFERIR), marca, "a marca de um login a aba antiga não solta");
 });
 
 test("4. aba sem sinal e sem conta carregada não grava o treino de A no aparelho que já é de B", async () => {
@@ -737,14 +742,14 @@ test("QB2. sem login no meio, a conta que o servidor disser (mesmo em outra pág
   assert.deepEqual(fila(), []);
 });
 
-test("QB3. se outra conta entrou depois, o item não vai para ela nem some: fica como não salvo até o Sair", async () => {
+test("QB3. se outra conta entrou depois, o item não vai para ela nem some: vira pergunta", async () => {
   const b = await bSemRede(); await comidaDeB(b);
   semSinal = false; (await abrirNa("#entrar")).reterCache();
   const a = await abrirComSinal("conta-a");
   await a.flush(); a.descartarRecusados();
   assert.deepEqual(enviados, []);
   assert.equal(fila().length, 1);
-  assert.deepEqual([a.estadoDaFila().total, a.estadoDaFila().falhas, a.estadoDaFila().recusados], [1, 1, 0]);
+  assert.deepEqual([a.estadoDaFila().total, a.estadoDaFila().recusados, a.estadoDaFila().orfaos], [0, 0, 1]);
   a.limparNavegador();
   assert.equal(g(QK), null);
 });
@@ -786,7 +791,7 @@ test("CC. armazenamento cheio e sem rede: a fila ficou só na memória, o rascun
     await new Promise((r) => setTimeout(r, 80));
     assert.ok((g(RK) ?? "").includes("nota fict"), g(RK) ?? "rascunho apagado");
     assert.equal(solto, 0, "o registro no prazo do Desfazer segue guardado");
-  } finally { localStorage.setItem = set; }
+  } finally { localStorage.setItem = set; a.queue.length = 0; }
 });
 
 test("o registro que sobe pela fila ganha o id do servidor e volta a aceitar edição, sem recarregar", async () => {
@@ -805,7 +810,7 @@ test("QB5. só passou por entrar, sem login: o que foi registrado não sai para 
   const b = await abrirNa("#hoje"); await comidaDeB(b);
   const a = await abrirComSinal("conta-a");
   assert.deepEqual(enviados, []);
-  assert.deepEqual([fila().length, a.estadoDaFila().falhas], [1, 1]);
+  assert.deepEqual([fila().length, a.estadoDaFila().orfaos], [1, 1]);
 });
 
 test("retido, nada da fila sai, nem pela aba que já tinha a conta; confirmado, sai uma vez", async () => {
@@ -834,4 +839,207 @@ test("a aba com a cópia antiga não desfaz o dono que outra aba deu ao item", a
   const [{ semDono: _, ...item }] = fila(); ls(QK, [{ ...item, conta: "conta-b" }]); // outra aba confirmou e adotou
   await comidaDeB(b);
   assert.deepEqual(fila().map((q) => q.conta), ["conta-b", undefined]);
+});
+
+// ---------- dono do item × marca × conta confirmada: uma prova por linha da tabela do ADR-0026 ----------
+const M_ = () => g(CONFERIR), SESSAO = "ciclo:v1:cache-sessao";
+const comida = (extra: object) => ({ method: "POST", path: "/api/food", body: { text: "fictício" }, em: Date.now(), chave: `t-${++item}`, ...extra });
+/** A pessoa entrou agora (passkey, código, cadastro): sessão nova, como o irPara das telas. */
+const entrar = async () => { const sinal = semSinal; semSinal = false; (await abrirNa("#entrar")).reterCache(); semSinal = sinal; };
+const passar = () => abrirNa("#entrar"); // passou pela tela de entrar e saiu sem concluir
+/** Aparelho de A sem nada retido. */
+const deA = () => { zerar(); ls(DONO, "conta-a"); ls("ciclo:v1:conta", "conta-a"); ligarFila(); contaDoServidor = "conta-a"; semSinal = false; };
+/** Abre, registra sem sinal e devolve o que nasceu. */
+async function registrarOffline() {
+  semSinal = true; const m = await abrirNa("#hoje"); m.loadLocal(); await m.loadServer().catch(() => {}); m.S.account = null;
+  await m.send("POST", "/api/food", { text: "almoço fictício" });
+  semSinal = false; return m;
+}
+const contagem = (m: any) => { const e = m.estadoDaFila(); return [e.total, e.falhas, e.orfaos]; };
+const semDono = () => fila().map((q) => [q.conta, q.semDono]);
+
+test("T1. conta conhecida com o aparelho retido: espera", async () => {
+  deA(); ls(QK, [comida({ conta: "conta-a" })]); await passar();
+  semSinal = true; const m = await abrirNa("#hoje"); semSinal = false; await m.flush();
+  assert.deepEqual([enviados, fila().length], [[], 1]);
+});
+
+test("T2. conta conhecida sem marca e aberto sem sinal: sobe como ela quando a rede volta", async () => {
+  deA(); const m = await registrarOffline();
+  assert.deepEqual(semDono(), [["conta-a", undefined]]);
+  await m.flush(); assert.deepEqual(enviados, ["POST /api/food conta-a"]);
+});
+
+test("T3. de outra conta: espera a dona voltar e nunca entra na pergunta", async () => {
+  deA(); ls(QK, [comida({ conta: "conta-a" })]); await entrar();
+  const b = await abrirComSinal("conta-b");
+  assert.deepEqual([enviados, contagem(b)], [[], [0, 0, 0]]);
+  b.API.descartarOrfaos(); b.API.enviarOrfaos(); await b.flush();
+  assert.deepEqual([enviados, fila().map((q) => q.conta)], [[], ["conta-a"]]);
+});
+
+test("T4. sem dono, da sessão da marca, antes de confirmar: espera, sem pergunta", async () => {
+  deA(); await entrar(); const m = await registrarOffline();
+  assert.deepEqual(semDono(), [[undefined, JSON.parse(M_()!)]]);
+  await m.flush(); assert.deepEqual([enviados, contagem(m)], [[], [1, 0, 0]]);
+});
+
+test("T5. confirmada a mesma sessão: sobe sozinho, também depois de passar de novo por #entrar (a marca da sessão fica)", async () => {
+  deA(); await entrar(); const marca = M_(); await registrarOffline();
+  await passar(); assert.equal(M_(), marca, "passar por #entrar não troca a marca da sessão");
+  (await passar()).reterCache("mesma"); assert.equal(M_(), marca, "o Face ID de novo mantém a sessão");
+  const m = await abrirComSinal("conta-a");
+  assert.deepEqual([enviados, fila(), contagem(m)], [["POST /api/food conta-a"], [], [0, 0, 0]]);
+});
+
+test("T6. sem dono de uma sessão com a marca de outra: espera", async () => {
+  deA(); await entrar(); await registrarOffline(); await entrar();
+  semSinal = true; const m = await abrirNa("#hoje"); semSinal = false; await m.flush();
+  assert.deepEqual([enviados, contagem(m)], [[], [1, 0, 0]]);
+});
+
+test("T7. a sessão confirmada não é a do item: não sobe, vira pergunta", async () => {
+  deA(); await entrar(); await registrarOffline(); await entrar();
+  const m = await abrirComSinal("conta-b");
+  assert.deepEqual([enviados, contagem(m), fila().length], [[], [0, 0, 1], 1]);
+});
+
+test("T8. sem dono e sem sessão (só passou por entrar), retido: espera", async () => {
+  deA(); await passar(); const m = await registrarOffline();
+  assert.deepEqual(semDono(), [[undefined, 1]]);
+  await m.flush(); assert.deepEqual([enviados, contagem(m)], [[], [1, 0, 0]]);
+});
+
+test("T9. sem sessão, com a conta confirmada: pergunta, mesmo que o login tenha vindo depois", async () => {
+  deA(); await passar(); await registrarOffline(); await entrar();
+  const m = await abrirComSinal("conta-a");
+  assert.deepEqual([enviados, contagem(m)], [[], [0, 0, 1]]);
+});
+
+test("T10. sem conta confirmada (sem sinal, ou página de antes de um login): sem pergunta e nada sai", async () => {
+  deA(); await passar(); await registrarOffline(); const velha = await abrirComSinal("conta-a");
+  assert.deepEqual(contagem(velha), [0, 0, 1]);
+  semSinal = true; const fria = await abrirNa("#hoje"); semSinal = false;
+  assert.equal(fria.estadoDaFila().orfaos, 0);
+  await entrar(); // outra aba entrou: a `velha` segue com a conta A na tela
+  assert.equal(velha.estadoDaFila().orfaos, 0);
+  velha.API.enviarOrfaos(); velha.API.descartarOrfaos(); await velha.flush();
+  assert.deepEqual([enviados, semDono()], [[], [[undefined, 1]]]);
+});
+
+test("T10b. o que se escreve numa página sem conta, aberta antes do login em outra aba, não é de ninguém", async () => {
+  deA(); semSinal = true; const velha = await abrirNa("#hoje"); velha.S.account = null;
+  await entrar(); contaDoServidor = "conta-b"; semSinal = false; await abrirComSinal("conta-b");
+  semSinal = true; await velha.send("POST", "/api/food", { text: "fictício" }); semSinal = false;
+  assert.deepEqual(semDono(), [[undefined, 1]]);
+});
+
+test("T11. conta de administração: não envia nem pergunta", async () => {
+  deA(); await passar(); await registrarOffline(); ls("ciclo:v1:admin", true);
+  const m = await abrirNa("#pessoas"); m.S.account = { id: "conta-adm" }; await m.flush();
+  m.API.enviarOrfaos(); await m.flush();
+  assert.deepEqual([enviados, m.estadoDaFila().orfaos, fila().length], [[], 0, 1]);
+});
+
+test("T12. item antigo, sem conta e sem o campo: retido espera; sem marca sai como antes", async () => {
+  deA(); ls(QK, [comida({})]); await passar();
+  semSinal = true; const m = await abrirNa("#hoje"); semSinal = false; await m.flush();
+  assert.deepEqual(enviados, []);
+  const n = await abrirComSinal("conta-a");
+  assert.deepEqual([enviados, n.estadoDaFila().orfaos], [["POST /api/food conta-a"], 0]);
+});
+
+// ---------- as respostas à pergunta ----------
+test("Enviar: os itens ganham a conta atual e saem uma vez, pela mesma chave; o resto da fila não esperava por eles", async () => {
+  deA(); await passar(); await registrarOffline(); const chave = fila()[0].chave;
+  ls(QK, [...fila(), comida({ conta: "conta-a" })]);
+  const m = await abrirComSinal("conta-a");
+  assert.deepEqual([enviados.length, fila().map((q) => q.chave)], [1, [chave]], "o item com dono sai sem esperar a resposta");
+  const chaves: string[] = [], f0 = globalThis.fetch;
+  globalThis.fetch = async (u: any, i: any = {}) => { if (i.method === "POST") chaves.push(i.headers?.["X-Ciclo-Envio"]); return f0(u, i); };
+  const de_novo = await abrirComSinal("conta-a");
+  assert.equal(de_novo.estadoDaFila().orfaos, 1, "sem resposta, a pergunta continua");
+  de_novo.API.enviarOrfaos(); de_novo.API.enviarOrfaos(); await de_novo.flush(); await m.flush(); await tick();
+  assert.deepEqual([chaves, fila()], [[chave], []]);
+});
+
+test("Descartar: saem só os sem dono; Sair apaga tudo", async () => {
+  deA(); await passar(); await registrarOffline(); await entrar(); ls(QK, [...fila(), comida({ conta: "conta-z" })]);
+  const m = await abrirComSinal("conta-a");
+  m.API.descartarOrfaos();
+  assert.deepEqual(fila().map((q) => q.conta), ["conta-z"]);
+  await passar(); await registrarOffline(); const n = await abrirComSinal("conta-a"); n.limparNavegador();
+  assert.equal(g(QK), null);
+});
+
+test("um PUT sem dono não passa por cima do que foi salvo depois no mesmo endereço", async () => {
+  deA(); await passar(); semSinal = true; const a = await abrirNa("#hoje"); a.S.account = null;
+  await a.send("PUT", `/api/checkin/${a.today}`, { sleepH: 4 }); await a.send("POST", "/api/food", { text: "fictício" });
+  await entrar(); const m = await abrirComSinal("conta-a");
+  await m.send("PUT", `/api/checkin/${m.today}`, { sleepH: 8 }); enviados.length = 0;
+  m.API.enviarOrfaos(); await m.flush(); await tick();
+  assert.deepEqual([enviados, fila()], [["POST /api/food conta-a"], []]);
+});
+
+// ---------- sessão: resposta velha do /api/state ----------
+function estadoLento() {
+  const f0 = globalThis.fetch; let solta!: () => void, preso = false;
+  globalThis.fetch = async (u: any, i: any = {}) => {
+    if (preso || !String(u).startsWith("/api/state")) return f0(u, i);
+    preso = true; const r = await f0(u, i); await new Promise<void>((ok) => { solta = ok; }); return r;
+  };
+  return () => solta();
+}
+
+test("S6. /api/state de A que chega depois do login de B não solta a marca nem apaga nada", async () => {
+  deA(); const solta = estadoLento();
+  const a = await abrirNa("#hoje"); a.S.account = null; const lento = a.loadServer(); await tick();
+  await entrar(); ls(RK, { conta: "conta-b", itens: { x: { em: Date.now(), v: 1 } } });
+  const marca = M_(); solta(); await lento;
+  assert.deepEqual([g(DONO), M_(), !!g(RK), a.S.account], [JSON.stringify("conta-a"), marca, true, null]);
+});
+
+test("S9. a mesma resposta velha, com B já confirmado (aba congelada): descartada, e o registro de B é de B", async () => {
+  deA(); const solta = estadoLento();
+  const a = await abrirNa("#hoje"); a.S.account = null; const lento = a.loadServer(); await tick();
+  await entrar(); await abrirComSinal("conta-b"); solta(); await lento;
+  assert.deepEqual([g(DONO), M_(), a.S.account], [JSON.stringify("conta-b"), null, null]);
+  const b = await registrarOffline();
+  assert.deepEqual(semDono(), [["conta-b", undefined]]);
+  assert.ok(Number(g(SESSAO)) > 0);
+  const n = Number(g(SESSAO)); b.limparNavegador(); await entrar(); assert.ok(Number(g(SESSAO)) > n, "o número nunca volta");
+});
+
+// ---------- a aba logada que só passou por #entrar/#convite ----------
+test("S5. a aba logada volta de #convite e o servidor confirma a mesma conta: a fila volta a andar sem recarregar", async () => {
+  deA(); const a = await abrirNa("#hoje"); await a.loadServer();
+  location.hash = "#convite"; dispatchEvent(new Event("hashchange"));
+  assert.equal(M_(), "1");
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (u: any, i: any = {}) => (String(u) === "/api/account" && !semSinal ? Response.json({ account: { id: "conta-a" } }) : f0(u, i));
+  semSinal = true; await a.send("POST", "/api/food", { text: "fictício" }); semSinal = false;
+  await a.flush(); assert.deepEqual(enviados, []);
+  location.hash = "#hoje"; dispatchEvent(new Event("hashchange")); await tick(); await tick(); await a.flush(); await tick();
+  assert.deepEqual([M_(), enviados], [null, ["POST /api/food conta-a"]]);
+});
+
+// ---------- a pergunta na tela ----------
+test("a pergunta mostra só quantidade e tipo, fala pela região da peça e descarta em 2 toques", async () => {
+  deA(); await passar(); semSinal = true; const a = await abrirNa("#hoje"); a.S.account = null;
+  await a.send("POST", "/api/food", { text: "segredo da refeição" }); await a.send("PUT", `/api/checkin/${a.today}`, { note: "segredo do check-in" });
+  semSinal = false; const m = await abrirComSinal("conta-a");
+  const peca = document.createElement("div") as unknown as No, r = document.createElement("div") as unknown as No;
+  m.render(m.h(m.Conexao, {}), peca); m.render(m.h(m.Orfaos, {}), r);
+  await new Promise((ok) => setTimeout(ok, 150));
+  const frase = "2 registros feitos neste aparelho antes de entrar (comida, check-in). São seus?";
+  assert.ok(texto(r).includes(frase), texto(r));
+  assert.ok(!texto(r).includes("segredo"));
+  assert.ok(texto(peca).includes(frase), "a região viva da peça diz a pergunta");
+  assert.equal([...`${texto(r)}`.matchAll(/Enviar|Descartar/g)].length, 2);
+  botao(r, "Descartar").click(); await tick();
+  assert.equal(fila().length, 2, "o 1º toque só arma");
+  await new Promise((ok) => setTimeout(ok, 450)); // toque colado no 1º não confirma (#432)
+  botao(r, "Toque de novo").click(); await tick();
+  assert.deepEqual([fila(), enviados], [[], []]);
+  m.render(null, peca); m.render(null, r);
 });

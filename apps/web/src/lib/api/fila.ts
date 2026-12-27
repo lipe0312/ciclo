@@ -44,9 +44,12 @@ export async function minhaVez(item: Q, fila: Q[], noAr: Map<Q, Promise<void>>) 
 /** O registro novo entrou: a versão antiga e recusada dele não pode voltar por cima no "Tentar de novo". Devolve se tirou alguma. */
 export function superar(item: Q, fila: Q[]): boolean {
   if (item.method === "POST") return false;
+  // #739 o PUT sem dono mais antigo no mesmo endereço não pode passar por cima deste se a pessoa o mandar depois
+  let cobriu = false;
+  if (item.method === "PUT") for (const q of fila) if (q.semDono !== undefined && !q.velho && q.method === "PUT" && q.path === item.path && (q.em ?? 0) <= (item.em ?? 0)) q.velho = cobriu = true;
   const velhas = fila.filter((q) => q !== item && q.falha && q.method !== "POST" && q.path === item.path && contaNaFila(q) === contaNaFila(item));
   for (const q of velhas) fila.splice(fila.indexOf(q), 1);
-  return velhas.length > 0;
+  return cobriu || velhas.length > 0;
 }
 
 /** Mais uma falha deste item (sem `e` = a rede caiu): recuo próprio e, no limite, para e espera a pessoa, a rede ou o app voltar. */
