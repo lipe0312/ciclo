@@ -1,0 +1,14 @@
+{
+  "molde": "terra",
+  "implemento": {"barra": null, "parede": {"y": -0.15}},
+  "pegada": {"dedos": "leve"},
+  "montagem": {"maos": "livre", "parede": -0.56, "parede_eixo": "x", "mao_giro": 60, "mao_ponto": [0.56, -0.22, 1.16]},
+  "angulos": {"ombro_abducao": [15, 24, 36, 50, 63, 76], "cotovelo": 8, "pronacao": 90, "joelho": [10, 12, 14, 16, 18, 18], "tornozelo": [3, 3, 2, 1, 0, 0], "quadril_recuo": null, "tronco": [3, 18, 33, 48, 63, 75], "pescoco": [0, -2, -4, -6, -8, -10]},
+  "outro_lado": {"montagem": {"maos": "chao"}, "pegada": {"dedos": "aberta"}, "angulos": {"quadril": [-8, -6, -4, -3, -2, -2], "quadril_abducao": 0, "joelho": [32, 22, 14, 10, 8, 8], "tornozelo": 0, "polo": [[0.6, -0.2, -1], [0.6, -0.2, -1], [0.6, -0.2, -1], [0.6, -0.2, -1], [0.6, -0.2, -1], [0.6, -0.2, -1]]}},
+  "encosta": [["mao", "parede", 5, "outro"]],
+  "camera": {"azimute": 143, "elevacao": 13},
+  "adaptacao": "Os graus são estimativa: tronco até 75°, joelho de apoio de 10 a 18°. A mão na parede é a do lado da perna livre (a fonte usa a do outro lado), num ponto fixo, para aparecer e não tapar a perna que trabalha. A parede aparece translúcida.",
+  "fontes": [
+    {"titulo": "Single-Leg Romanian Deadlift (LGND Barbell Co)", "url": "https://lgndbarbellco.com/blogs/training/single-leg-romanian-deadlift", "leitura": "página inteira, por resumo automático", "usado_para": "apoio leve da mão, joelho um pouco dobrado, quadril para trás, perna de trás acompanhando o tronco, quadril virado para o chão, costas retas"}
+  ]
+}

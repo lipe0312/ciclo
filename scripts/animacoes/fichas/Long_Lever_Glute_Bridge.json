@@ -1,0 +1,9 @@
+{
+  "molde": "ponte",
+  "montagem": {"ponta_alta": 35, "mao_ponto": [0.29, -0.08, 0.045]},
+  "angulos": {"joelho": [70, 61.8], "tronco": [-90, -111.1], "pescoco": [4, 14]},
+  "adaptacao": "Nenhuma fonte dá medida: o joelho ficou em 70° no chão e 62° em cima, contra 108° e 90° da ponte comum. A ponta do pé sai 35° do chão porque o catálogo pede o apoio nos calcanhares; a fonte prefere a sola inteira.",
+  "fontes": [
+    {"titulo": "Long-lever glute bridge (Open Beast Mode)", "url": "https://openbeastmode.com/exercises/long-lever-glute-bridge/", "leitura": "página inteira, por resumo automático", "usado_para": "pés mais longe do quadril que na ponte comum, força nos calcanhares, subir só até onde a lombar não arqueia"}
+  ]
+}

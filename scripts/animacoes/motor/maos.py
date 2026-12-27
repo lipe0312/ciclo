@@ -18,6 +18,11 @@ def barra_costas(s, q, raiz, preso): return no_tronco(s, q, preso, s.trap, lambd
 def barra_frente(s, q, raiz, preso):
     """barra na frente dos ombros (claviculas); o cotovelo aponta para "polo" (os altos)"""
     return no_tronco(s, q, preso, s.clav, lambda T: polo(q, T))
+def barra_quadril(s, q, raiz, preso):
+    """barra deitada na dobra do quadril (elevacao pelvica), encostada pela protecao; as maos a seguram dos lados, com o cotovelo na direcao de "polo" """
+    c = s.c; v = c.v; alto = c.qua[2] + .08; frente = v[(np.abs(v[:, 0]) < .09) & (np.abs(v[:, 2] - alto) < .015), 1].min()
+    def braco(T, S, H, R): preso["barra"] = H["root"] + R["root"] @ (np.array([0, frente - .030, alto]) - c.c("root")); return c.braco_ik(S, preso["barra"] + np.array([s.meia, 0, 0]), X, polo(q, T), q["punho"])
+    return braco, "garra"
 def chao(s, q, raiz, preso):
     """palma aberta apoiada (no chao ou na parede): no ponto que a base achou ou em mao_ponto (banco)"""
     G = s.cache["mao"] if "mao" in s.cache else np.array(s.m["mao_ponto"], float); dh, n = palma(s)
@@ -38,4 +43,4 @@ def neutro(s, q, raiz, preso):
     """o mesmo pegador, com a palma para dentro e o cotovelo na direcao de "polo" (ver ik_mao em cena.py)"""
     return barra(s, q, raiz, preso)
 
-MAOS = {f.__name__: f for f in (livre, barra, neutro, barra_costas, barra_frente, chao, antebraco, alca, alca_ombro)}
+MAOS = {f.__name__: f for f in (livre, barra, neutro, barra_costas, barra_frente, barra_quadril, chao, antebraco, alca, alca_ombro)}

@@ -95,8 +95,9 @@ def prancha(s, q):
     if "mao" not in s.cache: s.cache["mao"] = busca(s.q(0), 0., mao)[1]
     raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0], q.get("dobra", 0)); q["tronco"] = th; return raiz, pe, fd
 def palma(s):
-    """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora."""
-    g = np.radians(s.m["mao_giro"]); dedos, n = (Z, FR) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * X, n
+    """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora.
+    parede_eixo: "x" = parede de lado; a palma vai para fora e mao_giro leva os dedos para a frente"""
+    g = np.radians(s.m["mao_giro"]); lado = s.m.get("parede_eixo") == "x"; dedos, n = ((Z, X) if lado else (Z, FR)) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * (FR if lado else X), n
 def punho_chao(s, G): return G - fr(*palma(s)) @ s.c.palma
 
 def pendurado(s, q):
@@ -109,12 +110,15 @@ def ajoelhado(s, q):
     else: pe = na_ponta(s, np.array([w, K[1] + c.L4 * .97 + .04, h + c.dedo[2]]), 82)
     return raiz, pe, -Z + .2 * FR
 def ponte(s, q):
-    """ombros e pes fixos, quadril sobe e desce (ponte, elevacao pelvica, prancha no antebraco). O pe fica onde o joelho da ficha pede em u = pes_em."""
+    """ombros e pes fixos, quadril sobe e desce (ponte, elevacao pelvica, prancha no antebraco). O pe fica onde o joelho da ficha pede em u = pes_em.
+    montagem.ponta_alta: graus que a ponta do pe sai do chao, girando no calcanhar (so o calcanhar apoia)"""
     c = s.c; w, fre = pes(s); m = s.m; solto = lambda x: c.tronco(x, np.zeros(3))[3]
     if "S" not in s.cache: s.cache["S"] = np.array([0, 0, m["ombro_altura"]]) if "ombro_altura" in m else no_assento(s) + solto(s.q(0)) * [0, 1, 1]
     raiz_ = lambda x: s.cache["S"] - solto(x) * [0, 1, 1]
     if "pe" not in s.cache:
         x = s.q(m.get("pes_em", 0)); Rb, o = coxa(s, x); Q = raiz_(x) + o; pe = na_ponta(s, np.array([w, 0, c.dedo[2]]), m["calcanhar"]) if "calcanhar" in m else dict(tor=np.array([w, 0, c.tor[2]]), frente=fre, cima=Z)
+        if "ponta_alta" in m:  # o pe gira em volta do calcanhar e desce ate o ponto mais baixo dele voltar ao chao
+            R = rot(X, -m["ponta_alta"]); baixo = ((c.v[(c.v[:, 0] > 0) & (c.v[:, 2] < c.tor[2])] - c.tor) @ R.T)[:, 2].min(); pe = dict(tor=np.array([w, 0, -baixo]), frente=R @ fre, cima=R @ Z)
         D = s.dist(x["joelho"]); pe["tor"] = pe["tor"] * [1, 0, 1] + Y * (Q[1] - np.sign((Rb @ Z)[1]) * np.sqrt(D*D - (pe["tor"][2] - Q[2])**2 - (w - Q[0])**2)); s.cache["pe"] = pe
     return raiz_(q), s.cache["pe"], coxa(s, q)[0] @ FR + (0 if "calcanhar" in m else .5) * FR
 

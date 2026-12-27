@@ -1,0 +1,14 @@
+{
+  "molde": "ponte",
+  "implemento": {"colchonete": null, "banco": {"atravessado": 0.125, "altura": 0.4}, "barra": {"meia": 0.8, "anilhas": [[0.19, 0.034], [0.15, 0.026]], "protecao": 1}},
+  "pegada": {"meia_largura": 0.31, "polegar": "fechado"},
+  "montagem": {"maos": "barra_quadril", "ombro_altura": 0.52, "assento_altura": null, "pes_em": 1},
+  "angulos": {"punho": 0, "tronco": [-55, -92.8], "joelho": [101, 88], "toracica": [0, 8], "pescoco": [10, 38], "polo": [[1, 0, 0], [1, 0, 0]]},
+  "encosta": [["ombro", "banco", 10], ["tronco", "barra", 0]],
+  "fases": [{"nome": "quadril embaixo", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}, {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.2, "esforco": true}, {"nome": "pausa no topo", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true}, {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false}, {"nome": "quadril embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}],
+  "camera": {"azimute": 42, "elevacao": 12},
+  "adaptacao": "A altura do banco (40 cm), os graus (tronco de 55° a 93°, joelho em 88° em cima) e o movimento da cabeça são estimativa. A proteção é uma almofada na barra.",
+  "fontes": [
+    {"titulo": "Hip Thrust Form Guide (Your PT)", "url": "https://your-pt.com/exercises/hip-thrust/", "leitura": "página inteira, por resumo automático", "usado_para": "borda do banco embaixo das escápulas, barra com proteção na dobra do quadril, canela quase vertical em cima, tronco paralelo ao chão sem arquear, queixo recolhido, pausa em cima"}
+  ]
+}
