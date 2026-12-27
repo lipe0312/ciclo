@@ -33,7 +33,8 @@ async function boot() {
   // #506 chunk que sumiu num deploy: 1 recarga (lib/tela-lenta/recarga.ts); com treino em andamento ou texto sendo digitado, só avisa.
   // Antes de qualquer await e também na demonstração: o 1º import() pode falhar antes do servidor responder.
   setPodeRecarregar(() => !running());
-  setAvisoRecarga(() => toast("Nova versão do app", { tom: "info", acao: { rotulo: "Recarregar", fn: () => location.reload() } }));
+  const avisarVersao = () => toast("Nova versão do app", { tom: "info", acao: { rotulo: "Recarregar", fn: () => location.reload() } });
+  setAvisoRecarga(avisarVersao);
   addEventListener("vite:preloadError", () => { recarregarPorChunk(); });
   let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
@@ -65,7 +66,7 @@ async function boot() {
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
     }
     // #62 service worker novo: fora do JS inicial (lib/atualizar/sw.ts)
-    if ("serviceWorker" in navigator) void import("./lib/atualizar/sw.ts").then((m) => m.registrarSw(running), () => {});
+    if ("serviceWorker" in navigator) void import("./lib/atualizar/sw.ts").then((m) => m.registrarSw(running, avisarVersao), () => {});
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
     iniciarAtualizacao(async () => {
