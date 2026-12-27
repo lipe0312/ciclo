@@ -1,0 +1,61 @@
+{
+  "molde": "agachamento",
+  "implemento": {
+    "barra": null
+  },
+  "montagem": {
+    "maos": "livre",
+    "pes_meia_largura": 0.18,
+    "pes_giro": 14
+  },
+  "pegada": {
+    "dedos": "aberta"
+  },
+  "angulos": {
+    "joelho": [
+      8,
+      66,
+      118
+    ],
+    "tornozelo": [
+      4,
+      20,
+      31
+    ],
+    "tronco": [
+      3,
+      24,
+      36
+    ],
+    "punho": 0,
+    "quadril_recuo": [
+      0,
+      -0.02,
+      0
+    ],
+    "ombro_abducao": [
+      90,
+      108,
+      118
+    ],
+    "ombro_plano": 90,
+    "ombro_rotacao": 0,
+    "cotovelo": 6,
+    "pronacao": 180
+  },
+  "adaptacao": "As fontes não dão graus: o joelho vai a 118°, com a coxa paralela ao chão, e o tronco a 36°. Os braços sobem um pouco acima da horizontal do tronco para ficarem à frente.",
+  "fontes": [
+    {
+      "titulo": "Bodyweight Squat (Protocol)",
+      "url": "https://stayonprotocol.com/exercises/bodyweight-squat",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "calcanhares na largura dos ombros, pontas para fora, braços à frente na altura dos ombros, coxa paralela ao chão, erros"
+    },
+    {
+      "titulo": "Bodyweight squat (RepCount)",
+      "url": "https://www.repcountapp.com/exercises/bodyweight-squat",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "pé inteiro no chão, joelhos na direção dos pés"
+    }
+  ]
+}
