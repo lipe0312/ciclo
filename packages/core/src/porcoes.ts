@@ -3,7 +3,7 @@
 // e teto de sanidade. Sem número = 1 porção média, com a suposição escrita; o número só vale para o alimento que acompanha.
 // Saída no formato da prévia da #81 (`interpretarComida`), com confiança 0..1, origem e suposições por item.
 // Fontes das medidas: docs/comida-medidas-caseiras.md. Puro, sem dependências; o texto do usuário é dado, nunca instrução.
-import { guessMeal } from "./comida.ts";
+import { guessMeal, lerQuantidades } from "./comida.ts";
 import { ALIMENTO_BY_KEY, baseAlimentos, escRe } from "./alimentos.ts";
 import type { Alimento } from "./alimentos.ts";
 import { HORA_REFEICAO, MAX_DUVIDAS, normTexto, resolverData, separarRefeicoes } from "./comida-conversa.ts";
@@ -67,7 +67,7 @@ export const MEDIDA_NM: Record<string, [string, string]> = {
 };
 /** Termos (regex sem acento) de cada medida, na ordem de prioridade; o espelho (#270) reaproveita esta lista. */
 export const MEDIDA_TERMOS_FONTE: readonly (readonly [string, string])[] = [
-  ["colheres? de sopa", "colher de sopa"], ["colheres? de cha|colherzinhas?", "colher de cha"], ["colheres?|colheradas?", "colher de sopa"],
+  ["colher(?:es)? de sopa", "colher de sopa"], ["colher(?:es)? de cha|colherzinhas?", "colher de cha"], ["colher(?:es)?|colheradas?", "colher de sopa"],
   ["conchas?", "concha"], ["escumadeiras?", "escumadeira"], ["copos? americanos?", "copo americano"], ["copos? de requeijao", "copo de requeijao"],
   ["copos?", "copo"], ["xicaras?", "xicara"], ["pratos? rasos?", "prato raso"], ["pratos? fundos?", "prato fundo"],
   ["pratao|prato cheio|prato daqueles|pratada|pratos? bem servidos?", "pratao"], ["pratos?", "prato"], ["punhados?", "punhado"],
@@ -230,7 +230,7 @@ const limpar = (parte: string) => parte.replace(STOP, " ").replace(/[^a-z0-9 ,.]
 /** Estimativa de um texto (sem separar refeições): o que a tela mostra enquanto a pessoa fala. */
 export function estimarItens(texto: string, pessoal: readonly Alimento[], pessoais: readonly PorcaoPessoal[]): { itens: ItemPorcao[]; kcal: number; prot: number; naoReconhecidos: string[] } {
   const base = baseAlimentos(pessoal), itens: ItemPorcao[] = [], nao: string[] = [];
-  for (const bruto of normTexto(String(texto ?? "").slice(0, 2000)).split(SPLIT)) {
+  for (const bruto of lerQuantidades(normTexto(String(texto ?? "").slice(0, 2000))).split(SPLIT)) {
     const parte = bruto.trim(), limpa = limpar(parte);
     if (!/[a-z]/.test(limpa)) continue;
     const it = estimarParte(parte, limpa, base, pessoais);
@@ -281,7 +281,7 @@ export function interpretarPorcoes(e: EntradaPorcoes): InterpretacaoPorcoes {
   let zeroDito = false;
   const refeicoes = separarRefeicoes(e.texto, padrao).map(({ refeicao, texto }) => {
     const itens: ItemPorcaoPrevia[] = [];
-    for (const bruto of normTexto(texto).split(SPLIT)) {
+    for (const bruto of lerQuantidades(normTexto(texto)).split(SPLIT)) {
       const parte = bruto.trim(), limpa = limpar(parte);
       if (!/[a-z]/.test(limpa)) continue;
       const it = estimarParte(parte, limpa, base, pessoais);
