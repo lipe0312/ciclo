@@ -118,9 +118,11 @@ class Corpo:
         Rfa = fr(b["d2"], b["f2"]) @ s.Ffa.T; Rh = fr(b["dh"], b["nh"]) @ s.Fh.T; tf = torcao(Rh @ Rfa.T, b["d2"])
         R["lowerarm01.L"] = rot(b["d2"], .3 * tf) @ Rfa; R["lowerarm02.L"] = rot(b["d2"], .78 * tf) @ Rfa; R["wrist.L"] = Rh
         H["lowerarm01.L"] = b["E"]; H["lowerarm02.L"] = b["E"] + b["d2"] * np.linalg.norm(s.c("lowerarm02.L") - s.cot); H["wrist.L"] = b["W"]
-        K, A = s.ik(Q, pe["tor"], s.L3, s.L4, joelho_polo); d3, d4 = nrm(K - Q), nrm(A - K); Rco = fr(d3, joelho_polo) @ s.Fco.T; Rsw = rmin(R["root"] @ s.d3r, d3) @ R["root"]; tc = torcao(Rco @ Rsw.T, d3)
+        K, A = s.ik(Q, pe["tor"], s.L3, s.L4, joelho_polo); d3, d4 = nrm(K - Q), nrm(A - K); eixo = np.cross(A - Q, joelho_polo)  # eixo do joelho: a frente da coxa e da canela gira em volta dele e nunca vira para tras
+        Rco = fr(d3, np.cross(eixo, d3)) @ s.Fco.T; Rsw = rmin(R["root"] @ s.d3r, d3) @ R["root"]; tc = torcao(Rco @ Rsw.T, d3)
         R["upperleg01.L"] = rot(d3, .5 * tc) @ Rsw; R["upperleg02.L"] = Rco; H["upperleg01.L"] = Q; H["upperleg02.L"] = Q + Rco @ (s.c("upperleg02.L") - s.qua)
-        Rca = fr(d4, pe.get("canela", joelho_polo)) @ s.Fca.T; Rpe = fr(pe["frente"], pe["cima"]) @ s.Fpe.T; tp = torcao(Rpe @ Rca.T, d4)
+        Rca = fr(d4, np.cross(eixo, d4)) @ s.Fca.T; Rpe = fr(pe["frente"], pe["cima"]) @ s.Fpe.T; tp = torcao(Rpe @ Rca.T, d4)
+        giro = max(abs(tc), abs(torcao(Rca @ Rco.T, d4)))  # quanto a coxa torce na bacia, ou a canela na coxa
         R["lowerleg01.L"] = Rca; R["lowerleg02.L"] = rot(d4, .5 * tp) @ Rca; H["lowerleg01.L"] = K; H["lowerleg02.L"] = K + d4 * np.linalg.norm(s.c("lowerleg02.L") - s.joe); R["foot.L"] = Rpe; H["foot.L"] = A
         cur = {"garra": (62, 88, 50), "fechada": (62, 88, 50), "aberta": (4, 4, 2), "leve": (28, 34, 20)}[dedos]; tr = np.zeros((len(s.ossos), 3, 3)); th = np.zeros((len(s.ossos), 3))
         for k in s.ordem:
@@ -142,7 +144,7 @@ class Corpo:
         fl = R["root"].T @ d3  # coxa no referencial da bacia
         med = dict(ombro_elevacao=ang(b["d"], -(T @ Z)), cotovelo=ang(b["d"], b["d2"]), punho=ang(b["d2"], b["dh"]) * (-1 if b["d2"] @ b["nh"] > 0 else 1),
                    pronacao=float(np.degrees(np.arctan2(b["nh"] @ np.cross(b["d2"], b["f2"]), b["nh"] @ b["f2"])) % 360),
-                   quadril=float(np.degrees(np.arctan2(-fl[1], -fl[2]))), joelho=ang(d3, d4), tornozelo=90 - ang(-d4, pe["frente"]), tronco=q["tronco"], lombar=q.get("lombar", 0))
+                   quadril=float(np.degrees(np.arctan2(-fl[1], -fl[2]))), joelho=ang(d3, d4), torcao_perna=giro, tornozelo=90 - ang(-d4, pe["frente"]), tronco=q["tronco"], lombar=q.get("lombar", 0))
         return dict(R=tr, H=th, med=med, S=S, E=b["E"], W=b["W"], G=b["W"] + fr(b["dh"], b["nh"]) @ s.garra, eixo_mao=np.cross(b["dh"], b["nh"]), Fmao=fr(b["dh"], b["nh"]), K=K, A=A, Q=Q, T=T, Rn=R, Hn=H, erro=max(b.get("erro", 0), float(np.linalg.norm(A - pe["tor"]))))
     def pesos(s, P):
         """braco no alto (de 90 a 160 graus): a axila fica com o tronco em vez de estufar para o lado; o peso tirado do braco vai para os ossos do tronco"""

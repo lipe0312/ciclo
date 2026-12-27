@@ -15,22 +15,18 @@ def na_ponta(s, bola, sobe):
     """pe apoiado na bola do pe, com o calcanhar levantado em graus (90 = pe em pe, como na prancha)"""
     c = s.c; p = np.radians(sobe); fr2 = np.array([0, -np.cos(p), -np.sin(p)]); ci = np.array([0, -np.sin(p), np.cos(p)]); return dict(tor=bola - fr(fr2, ci) @ c.Fpe.T @ (c.dedo - c.tor), frente=fr2, cima=ci, dedo_R=fr(FR, Z))
 def perna_livre(s, q, raiz):
-    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril".
-    montagem.joelho_fundo: 1 = joelho que passa de 90 graus; a canela segue a propria frente em vez de virar 180 graus."""
+    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril"."""
     Rb, o = coxa(s, q); a, h, k, t = (np.radians(q.get(x, 0)) for x in ("quadril", "quadril_abducao", "joelho", "tornozelo")); f = np.cos(a) * FR + np.sin(a) * Z; d = np.cos(h) * (np.sin(a) * FR - np.cos(a) * Z) + np.sin(h) * X
     d4 = np.cos(k) * d - np.sin(k) * f; p = np.cos(k) * f + np.sin(k) * d; pe = dict(tor=raiz + o + Rb @ (s.c.L3 * d + s.c.L4 * d4), frente=Rb @ (np.cos(t) * p - np.sin(t) * d4), cima=Rb @ (-np.cos(t) * d4 - np.sin(t) * p))
-    if s.m.get("joelho_fundo"): pe["canela"] = Rb @ p
     return pe, Rb @ f
 
 def em_pe(s, q):
     """pe_y e pe_z deslocam o pe (passada, degrau); pe_x o afasta para o lado (positivo = pernas abertas); calcanhar o levanta.
-    joelho_fundo: a canela segue a propria frente (perna de tras do afundo).
     Salto: pe_z tira os pes do chao e a bacia sobe junto"""
     c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w + q.get("pe_x", 0), .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
     if "calcanhar" in q: pe = na_ponta(s, tor + (c.dedo - c.tor) * [0, 1, 1], q["calcanhar"]); tor = pe["tor"]
     a, k = np.radians(q.get("tornozelo", q["joelho"] * .5)), np.radians(q["joelho"]); avanca = c.L4 * np.sin(a) - c.L3 * np.sin(k - a)
     Q = np.array([o[0], tor[1] + avanca * fre[1] + q.get("quadril_recuo", 0), 0]); Q[2] = altura(s.dist(q["joelho"]), Q, tor)
-    if s.m.get("joelho_fundo"): K = c.ik(Q, tor, c.L3, c.L4, fre)[0]; d3, d4 = nrm(K - Q), nrm(tor - K); pe["canela"] = nrm(d3 - d4 * (d3 @ d4))
     return Q - o, pe, fre
 def supino(s, q):
     w, fre = pes(s); return no_assento(s), dict(tor=np.array([w, -.44, s.c.tor[2]]), frente=fre, cima=Z), nrm(fre + .9 * Z)
