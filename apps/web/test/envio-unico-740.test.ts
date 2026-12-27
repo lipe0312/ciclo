@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { instalarNavegador } from "./mini-dom.ts";
+import { instalarNavegador, type No } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#hoje");
@@ -16,13 +16,13 @@ let ouve = new Map<string, (() => void)[]>();
 const ouvinte = (t: string, f: () => void) => { ouve.set(t, [...(ouve.get(t) ?? []), f]); };
 Object.assign(globalThis, { addEventListener: ouvinte }); Object.assign(document, { addEventListener: ouvinte });
 const dispara = (t: string) => ouve.get(t)?.forEach((f) => f());
-type Pedido = { m: string; p: string; body: any; chave: string | null };
+type Pedido = { m: string; p: string; body: any; chave: string | null; conta: string | null };
 let pedidos: Pedido[] = [], registros = new Map<string, string>(), avisos: string[] = [];
 /** O que acontece com cada pedido: null = responde bem; "antes" = cai sem chegar; "depois" = grava e a resposta se perde; Response = erro. */
 let rede: (x: Pedido) => null | "antes" | "depois" | "corta" | "portal" | Response = () => null;
 let sinal: AbortSignal | undefined;
 (globalThis as any).fetch = async (p: string, init?: any) => {
-  const h = init?.headers ?? {}, x: Pedido = { m: init?.method ?? "GET", p, body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body ?? null, chave: h["X-Ciclo-Envio"] ?? null };
+  const h = init?.headers ?? {}, x: Pedido = { m: init?.method ?? "GET", p, body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body ?? null, chave: h["X-Ciclo-Envio"] ?? null, conta: h["X-Ciclo-Conta"] ?? null };
   pedidos.push(x); sinal = init?.signal;
   const r = rede(x);
   if (r === "antes") throw new TypeError("Failed to fetch");
@@ -41,7 +41,9 @@ const abrir = async () => import(`${pathToFileURL(join(dir, "m.mjs")).href}?v=${
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), "ciclo-740-"));
   await build({
-    stdin: { contents: `export { api, send, flush, queue, perfilDaConta, setHttpErrorHandler, tentarDeNovo, estadoDaFila } from "./src/lib/api/index.ts"; export { textoConexao } from "./src/lib/faixa/conexao.tsx";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { api, send, flush, queue, perfilDaConta, setHttpErrorHandler, tentarDeNovo, descartarRecusados, recarga, enfileirar, estadoDaFila } from "./src/lib/api/index.ts"; export { textoConexao } from "./src/lib/faixa/conexao.tsx";
+      export { limparNavegador } from "./src/screens/conta/comum.tsx"; export { agendar as adiar, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts"; export { saveCheckin, D } from "./src/lib/diario/estado.ts";
+      export { Checkin } from "./src/screens/diario/checkin.tsx"; export { default as TreinoAtual } from "./src/screens/perfil/treino-atual.tsx"; export { Toast } from "./src/lib/aviso/toast.tsx"; export { S, commit } from "./src/lib/store/index.ts"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: join(dir, "m.mjs"), write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
@@ -68,14 +70,20 @@ test("item da fila: 5xx, 429, 408 e 401 mantêm a série; sucesso tira", async (
   assert.equal(M.queue.length, 0); assert.equal(registros.size, 1);
 });
 
-test("recusa definitiva não some calada: avisa, fica marcada e só sai depois de a pessoa insistir", async () => {
+test("recusa definitiva não some calada: avisa, fica marcada, continua depois de insistir e só sai com sucesso ou descarte", async () => {
   await naFila(() => comida("arroz"));
   rede = () => erro(400);
   await M.flush();
   assert.equal(M.queue.length, 1); assert.equal(M.estadoDaFila().falhas, 1); assert.equal(avisos.length, 1);
   pedidos = []; await M.flush(); assert.equal(pedidos.length, 0, "não gira");
   await M.tentarDeNovo();
-  assert.equal(pedidos.length, 1); assert.equal(M.queue.length, 0); assert.equal(avisos.length, 2);
+  assert.equal(pedidos.length, 1); assert.equal(avisos.length, 2);
+  assert.equal(M.queue.length, 1, "recusado de novo: continua"); assert.equal(guardada().length, 1); assert.equal(M.estadoDaFila().recusados, 1);
+  await naFila(() => comida("feijão")); assert.equal(M.queue.length, 2);
+  let recarregou = 0; M.recarga.app = () => recarregou++;
+  M.descartarRecusados(); // o pendente que não foi recusado não vai junto
+  assert.deepEqual(guardada().map((q) => q.body.text), ["feijão"]); assert.equal(recarregou, 1, "a tela mostrava o registro descartado");
+  rede = () => null; await M.tentarDeNovo(); assert.equal(M.queue.length, 0); assert.equal(registros.size, 1);
 });
 
 test("o registro novo tira o antigo recusado: insistir não desfaz a correção; perfil novo não passa na frente do antigo", async () => {
@@ -204,4 +212,115 @@ test("a peça de conexão não diz que salvou antes da confirmação", () => {
   assert.deepEqual(t(1), ["pendente", "1 pendente", "enviar agora", ""]);
   assert.deepEqual(t(3, { falhas: 1 }), ["falhou", "1 não foi salva", "tentar de novo", "3 alterações na fila"]);
   for (const x of [t(2, { enviando: true }), t(1), t(3, { falhas: 2 })]) assert.doesNotMatch(x!.join(" "), /salvo|sem conexão/i);
+});
+
+// ---- segunda rodada: os casos que as revisões acharam ----
+/** Relógio falso: passa `ms` em passos de meio segundo e devolve os pedidos feitos. */
+async function passa(t: any, ms: number) {
+  pedidos = [];
+  for (let s = 0; s < ms; s += 500) { t.mock.timers.tick(500); for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); }
+  return pedidos.length;
+}
+test("erro do servidor (ou Retry-After) seguido de queda de rede: o recuo vale e, no limite, vira falha visível", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  for (const r of [() => erro(500), () => erro(429, undefined, { "Retry-After": "30" })]) {
+    await novoApp(); rede = r; await comida("arroz"); assert.equal(M.queue.length, 1);
+    t.mock.timers.setTime(Date.now() + 400_000); rede = () => "antes";
+    const minuto = await passa(t, 60_000); assert.ok(minuto <= 8, `${minuto} pedidos em 1 min`);
+    await passa(t, 40 * 60_000); assert.equal(await passa(t, 20 * 60_000), 0, "parou de tentar sozinho");
+    assert.equal(M.estadoDaFila().falhas, 1); assert.equal(guardada().length, 1, "parou, mas guardou");
+    rede = () => null; dispara("online"); await passa(t, 1000); assert.equal(M.queue.length, 0, "a rede voltou");
+  }
+});
+
+test("muitos itens com o recuo vencido e o servidor ocupado: sem rajada; quem espera outro não acorda o relógio", async (t) => {
+  await naFila(async () => { for (let i = 0; i < 6; i++) await comida(`item ${i}`); });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  rede = () => erro(429); await M.flush().catch(() => {}); t.mock.timers.setTime(Date.now() + 400_000);
+  await M.flush().catch(() => {}); const n = await passa(t, 30_000); assert.ok(n <= 10, `${n} pedidos em 30 s`);
+});
+
+test("sair com um envio no ar: a falha que chega depois não regrava nada no aparelho", async () => {
+  for (const como of ["mesma aba", "outra aba", "perfil"]) {
+    await novoApp(); localStorage.clear();
+    const f = globalThis.fetch; let derruba!: () => void; const seguiu: string[] = [];
+    (globalThis as any).fetch = (p: string) => (seguiu.push(p), new Promise((_, rej) => { derruba = () => rej(new TypeError("timeout")); }));
+    try {
+      const envio = como === "perfil" ? M.send("PATCH", "/api/profile", { data: { minutes: 30 } }) : comida("arroz da ana");
+      M.perfilDaConta.atual = () => "ana"; await tick(40);
+      localStorage.setItem("ciclo:v1:saindo", "1");
+      if (como === "outra aba") { localStorage.removeItem("ciclo:v1:queue"); localStorage.removeItem("ciclo:v1:saindo"); localStorage.setItem("ciclo:v1:saiu", "1"); }
+      else M.limparNavegador();
+      derruba(); await envio.catch(() => {}); await tick(40);
+      assert.doesNotMatch(localStorage.getItem("ciclo:v1:queue") ?? "", /arroz|minutes/, como); assert.equal(M.queue.length, 0, como);
+      if (como !== "outra aba") { seguiu.length = 0; M.enfileirar("POST", "/api/food", { text: "tardio" }); dispara("online"); await tick(40); assert.deepEqual(seguiu, [], como); assert.doesNotMatch(localStorage.getItem("ciclo:v1:queue") ?? "", /tardio/); }
+    } finally { globalThis.fetch = f; }
+  }
+});
+
+test("item de outra conta não conta na tela, não sai e não é mexido pelo toque desta", async () => {
+  await naFila(() => comida("arroz")); rede = () => erro(400); await M.flush(); await naFila(() => comida("feijão"));
+  const antes = JSON.stringify(M.queue); assert.equal(M.estadoDaFila().total, 2);
+  M.perfilDaConta.atual = () => "bia"; rede = () => null; pedidos = [];
+  assert.deepEqual([M.estadoDaFila().falhas, M.estadoDaFila().recusados, M.estadoDaFila().total], [0, 0, 0]);
+  await M.tentarDeNovo(); M.recarga.app = () => {}; M.descartarRecusados(); dispara("online"); await tick(40);
+  assert.equal(JSON.stringify(M.queue), antes); assert.equal(pedidos.length, 0);
+});
+
+test("duas abas: uma não apaga o que a outra guardou nem ressuscita o que ela já mandou", async () => {
+  await naFila(() => comida("comum"));
+  const A = M, B = await novoApp("ana", false), manda = (X: any, text: string) => X.send("POST", "/api/food", { text });
+  rede = () => "antes"; await manda(A, "da A"); await manda(B, "da B");
+  assert.deepEqual(guardada().map((q) => q.body.text).sort(), ["comum", "da A", "da B"]);
+  rede = () => null; await A.flush(); assert.deepEqual(guardada().map((q) => q.body.text), ["da B"]);
+  pedidos = []; await B.flush();
+  assert.deepEqual(pedidos.map((x) => x.body.text), ["da B"], "o que a A mandou não sai de novo"); assert.equal(guardada().length, 0);
+});
+
+test("duas abas: a versão antiga de um registro não volta por cima da nova", async () => {
+  const ck = (X: any, energy: number) => X.send("PUT", "/api/checkin/2026-01-05", { energy });
+  await naFila(() => ck(M, 1)); const A = M, B = await novoApp("ana", false);
+  await ck(B, 5); pedidos = []; await A.flush(); assert.equal(pedidos.length, 0); assert.equal(guardada().length, 0);
+});
+
+test("aberto sem sinal (a tela ainda sem conta): o envio leva o dono do item; recusado por ser de outra conta, fica guardado", async () => {
+  await comida("aquece"); await novoApp(null); pedidos = []; // o aparelho lembra a ana
+  await comida("arroz"); assert.equal(pedidos.at(-1)!.conta, "ana");
+  rede = () => erro(409, "conta_mudou"); assert.equal(await comida("feijão"), null);
+  assert.equal(M.queue.length, 1); assert.equal(guardada()[0].conta, "ana");
+});
+
+test("fechar o app com o Desfazer no ar: a comida é gravada antes e sai com a mesma chave; depois de Sair, nada", async () => {
+  const adia = () => M.adiar({ id: "p1", texto: "Comida registrada", conta: "ana", saida: { url: "/api/food", corpo: { text: "ovo" } }, desfazer() {}, efetivar: async () => {} }, 60_000);
+  adia(); rede = () => "antes"; M.efetivarNaSaida(); await tick();
+  assert.equal(guardada().length, 1, "o keepalive falhou e a comida ficou"); assert.equal(guardada()[0].chave, pedidos.at(-1)!.chave);
+  adia(); rede = () => "depois"; M.efetivarNaSaida(); await tick();
+  await novoApp(); rede = () => null; await M.flush(); assert.equal(registros.size, 2); assert.equal(guardada().length, 0);
+  adia(); M.efetivarNaSaida(); await tick(); assert.equal(guardada().length, 0, "chegou: não fica pendente"); assert.equal(registros.size, 3);
+  adia(); M.limparNavegador(); pedidos = []; M.efetivarNaSaida(); await tick(); assert.equal(pedidos.length, 0); assert.equal(guardada().length, 0);
+});
+
+test("check-in: só diz salvo quando o servidor confirmou", async () => {
+  const v = { sleepH: 7, energy: 2, soreness: 1, stress: 2, food: 0 };
+  assert.equal(await M.saveCheckin("2026-01-05", v), "ok");
+  rede = () => "antes"; assert.equal(await M.saveCheckin("2026-01-05", v), "fila"); M.queue.length = 0;
+  rede = () => erro(400); assert.equal(await M.saveCheckin("2026-01-05", v), "erro");
+});
+
+test("check-in e treino atual: a tela só escreve \"salvo\" com a confirmação; sem ela, diz que está neste aparelho", async () => {
+  (globalThis as any).window ??= globalThis; (document as any).getElementById ??= () => null; // o ditado do check-in pergunta ao navegador
+  const raiz = document.createElement("div") as unknown as No, texto = () => raiz.textContent.replace(/\s+/g, " ");
+  const toca = async (Tela: any, rotulo: RegExp) => {
+    M.render(null, raiz); M.render(M.h("div", {}, M.h(Tela, {}), M.h(M.Toast, {})), raiz); await tick(150);
+    const b = raiz.todos().find((e) => e.localName === "button" && rotulo.test(e.textContent)); assert.ok(b, texto()); b.click(); await tick(120);
+    return raiz.todos().find((e) => /toast-raiz/.test(e.className))!.textContent;
+  };
+  await M.send("PATCH", "/api/profile", { data: { minutes: 30 } }).catch(() => {}); M.perfilDaConta.atual = () => "ana"; M.queue.length = 0; // o store carregado assume a conta
+  const checkin = () => { M.D.checkins = {}; M.S.week.checkins = {}; M.S.ui.ckDraft = { date: M.D.sel, sleepH: 7, energy: 0, soreness: 0, stress: 0, food: 0, weightKg: null }; return toca(M.Checkin, /Salvar/); };
+  M.S.profile = { ...M.S.profile, treinoAtual: { divisoes: [{ nome: "Treino A", grupos: ["biceps"], exercicios: [{ nome: "Rosca fictícia", grupo: "biceps" }] }] } };
+  const treino = () => toca(M.TreinoAtual, /Concluir Treino A/);
+  assert.match(await checkin(), /Check-in salvo/); assert.match(await treino(), /Treino A salvo/);
+  rede = () => "antes";
+  for (const t of [await checkin(), await treino()]) { assert.match(t, /guardado neste aparelho/); assert.doesNotMatch(t, /salvo/i); }
+  assert.doesNotMatch(texto(), /Treino A salvo/); M.render(null, raiz);
 });

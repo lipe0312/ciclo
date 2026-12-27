@@ -1,8 +1,9 @@
 // #504 Conexão: a pílula de status e a faixa "Sem conexão" viraram uma peça só, leve, no cabeçalho. Só aparece quando há o que dizer:
 // sem rede (ou com alterações na fila), o servidor não respondeu ao abrir ("Não sincronizou", toque tenta de novo), "De volta online"
 // por 3 s quando o sinal volta, e "Demonstração" no ?demo. #740 com a rede de pé e alterações na fila: enviando, pendente ou falhou (nunca "salvo"). Sem vidro, brilho nem emoji. No celular o texto quebra em duas linhas curtas.
+import type { FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { SERVER, estadoDaFila, queue, tentarDeNovo } from "../api/index.ts";
+import { SERVER, estadoDaFila, tentarDeNovo } from "../api/index.ts";
 
 export type TomConexao = "demo" | "fora" | "sync" | "ok" | "enviando" | "pendente" | "falhou";
 const alteracoes = (n: number) => `${n} ${n === 1 ? "alteração" : "alterações"}`;
@@ -23,15 +24,19 @@ export function semSincronizar(f: (() => Promise<unknown>) | null) { tentar = f;
 
 export function Conexao() {
   const [, setT] = useState(0), [voltou, setVoltou] = useState(false), [tentando, setTentando] = useState(false);
-  const fora = !!SERVER && (!navigator.onLine || queue.length > 0), antes = useRef(fora), caiu = useRef(false);
+  const [Descartar, setDescartar] = useState<FunctionComponent<{ n: number }> | null>(null);
+  const q = estadoDaFila(), fora = !!SERVER && (!navigator.onLine || q.total > 0), antes = useRef(fora), caiu = useRef(false);
   if (!navigator.onLine) caiu.current = true; // #740 a fila que esperou só o servidor termina em "Tudo enviado"
   useEffect(() => { const f = () => setT((x) => x + 1); avisar = f; addEventListener("online", f); addEventListener("offline", f); return () => { avisar = () => {}; removeEventListener("online", f); removeEventListener("offline", f); }; }, []);
   useEffect(() => { const era = antes.current; antes.current = fora; if (!era || fora) return; setVoltou(true); const t = setTimeout(() => { setVoltou(false); caiu.current = false; }, 3000); return () => clearTimeout(t); }, [fora]);
-  const c = textoConexao(!!SERVER, navigator.onLine, queue.length, voltou && !fora, !!tentar, { ...estadoDaFila(), semQueda: !caiu.current });
+  useEffect(() => { if (q.recusados && !Descartar) import("./descartar.tsx").then((m) => setDescartar(() => m.Descartar), () => {}); }, [q.recusados > 0]);
+  const c = textoConexao(!!SERVER, navigator.onLine, q.total, voltou && !fora && !q.recusou, !!tentar, { ...q, semQueda: !caiu.current });
   if (!c) return null;
   const [tom, a, b, sr] = c;
   const dentro = <><i aria-hidden="true" /><span class="cx-t"><span>{a}</span>{b && <span class="cx-b"><span class="cx-sep"> · </span>{b}</span>}{sr && <span class="sr"> · {sr}</span>}</span></>;
-  if (tom === "pendente" || tom === "falhou") return <button type="button" class={`conexao ${tom}`} onClick={() => void tentarDeNovo()}>{dentro}</button>;
+  if (tom === "pendente" || tom === "falhou") return <div class="conexao-par">
+    <button type="button" class={`conexao ${tom}`} onClick={() => void tentarDeNovo()}>{dentro}</button>
+    {tom === "falhou" && q.recusados > 0 && Descartar && <Descartar n={q.recusados} />}</div>;
   if (tom === "sync") return <button type="button" class="conexao sync" aria-busy={tentando || undefined} disabled={tentando}
     onClick={() => { const f = tentar; if (!f) return; setTentando(true); void f().then(() => semSincronizar(null), () => {}).finally(() => setTentando(false)); }}>{dentro}</button>;
   return <p class={`conexao ${tom}`} role="status">{dentro}</p>;

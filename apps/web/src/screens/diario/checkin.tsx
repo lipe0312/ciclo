@@ -36,7 +36,9 @@ export function Checkin() {
     if (miss.length) return setFalta(`Falta: ${miss.map((k) => CK[k].nm.toLowerCase()).join(", ")}`);
     if (v.weightKg != null && (v.weightKg < 30 || v.weightKg > 250)) return setFalta("Peso entre 30 e 250 kg");
     const { date, ...vals } = v; S.ui.ckDraft = null; setFalta("");
-    saveCheckin(date, vals); setEditando(false); toast("Check-in salvo");
+    // #740 "salvo" só com a confirmação; antes dela, onde está de verdade (a recusa já tem o próprio aviso)
+    const espera = setTimeout(() => toast("Check-in guardado neste aparelho, enviando", { tom: "info" }), 600); setEditando(false);
+    void saveCheckin(date, vals).then((r) => { clearTimeout(espera); if (r !== "erro") toast(r === "ok" ? "Check-in salvo" : "Check-in guardado neste aparelho. Envia quando der", r === "ok" ? {} : { tom: "info" }); });
   }
   const ontem = C.lastDays(d, 2)[0];
   // salvo e sem edição: recolhe numa linha com a prontidão, o conselho e o resumo (preview D-04 §2.2 A)

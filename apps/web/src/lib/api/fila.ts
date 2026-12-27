@@ -1,6 +1,7 @@
 import { ENVIO_TENTATIVAS, ENVIO_VALIDADE_MS, destinoDoEnvio, dependeDe, impressaoDoEnvio, recuoDoEnvio } from "@ciclo/core/envio-unico";
 import { uid } from "../util.ts";
-import { api, avisarRecusa, contaNaFila, escritaDePerfil, HttpError, marcarEnviando, parado, perfilDaConta, rotaPublica } from "./index.ts";
+import { saidaPendente } from "../saida/marca.ts";
+import { api, avisarRecusa, conferirFila, contaNaFila, destaConta, escritaDePerfil, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
 import type { Q } from "./index.ts";
 
 const APARENCIA = "/api/preferencias";
@@ -22,8 +23,9 @@ export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
 }
 
 // ---- #740 quando cada item sai (a regra é do core: envio-unico.ts, ADR-0026) ----
-let quedas = 0; // quedas de rede seguidas
-/** Item em que a rede caiu: na próxima vez vai depois dos independentes, para um pedido que sempre trava não prender a fila. */
+let tropecos = 0; // drenagens seguidas que pararam no meio (rede caiu, servidor ocupado ou fora): espaçam a próxima
+/** Item em que a rede caiu: na próxima vez vai depois dos independentes, para um pedido que sempre trava não prender a fila. O recuo dele
+ *  só segura o relógio: um envio novo da pessoa pode ser a rede de volta, e o tenta junto. */
 let caiu = new WeakSet<Q>();
 /** Itens que dependem da conta (entrar, aceitar, liberar): sem relógio, senão ficariam perguntando para sempre. */
 let daConta = new WeakSet<Q>();
@@ -47,17 +49,20 @@ export function superar(item: Q, fila: Q[]): boolean {
   return velhas.length > 0;
 }
 
-function anotarFalha(item: Q, e: HttpError) {
+/** Mais uma falha deste item (sem `e` = a rede caiu): recuo próprio e, no limite, para e espera a pessoa, a rede ou o app voltar. */
+function anotarFalha(item: Q, e?: HttpError) {
   item.tentativas = (item.tentativas ?? 0) + 1;
-  if (e.status === 429) item.tentativas = Math.min(item.tentativas, ENVIO_TENTATIVAS - 1); // limite de uso passa: não conta para parar
-  if (e.espera) item.aguarda = Date.now() + e.espera; // o tempo que o servidor pediu vale no lugar do nosso
+  // limite de uso passa e aparelho sem rede volta sozinho: não contam para parar
+  if (e?.status === 429 || (!e && navigator.onLine === false)) item.tentativas = Math.min(item.tentativas, ENVIO_TENTATIVAS - 1);
+  delete item.depois;
+  if (e?.espera) item.aguarda = Date.now() + e.espera; // o tempo que o servidor pediu vale no lugar do nosso
   else item.depois = Date.now() + recuoDoEnvio(item.tentativas);
 }
 /** Resposta de erro de uma escrita direta: true = guarda na fila (falha passageira ou da conta). Perfil e aparência têm tela própria para o
- *  erro; conta trocada recarrega o app (#360) e saída pendente não guarda nada (#626). */
+ *  erro; conta trocada recarrega o app (#360; sem conta na tela não há recarga: fica com o dono) e saída pendente não guarda nada (#626). */
 export function guardar(item: Q, e: HttpError): boolean {
   const d = destinoDoEnvio(item.method, e.status, codigo(e));
-  if (temTela(item) || d === "feito" || d === "recusado" || /^(conta_mudou|saindo|reauth)$/.test(codigo(e) ?? "")) return false;
+  if (temTela(item) || d === "feito" || d === "recusado" || /^(saindo|reauth)$/.test(codigo(e) ?? "") || (codigo(e) === "conta_mudou" && perfilDaConta.atual())) return false;
   if (d === "tentar") anotarFalha(item, e); else daConta.add(item);
   return true;
 }
@@ -68,27 +73,33 @@ const aoVoltarOApp = (f: () => void) => document.addEventListener("visibilitycha
 let ouvindo = false;
 /** A próxima tentativa sozinha, na hora do item que vence primeiro. Quem depende da pessoa ou da conta não entra na conta. */
 export function agendar(fila: Q[], mudou: () => void) {
-  clearTimeout(relogio);
+  if (relogio) clearTimeout(relogio);
+  relogio = undefined;
   if (fila.length && !ouvindo) { ouvindo = true; aoVoltarOApp(() => { retomar(fila, mudou).catch(() => {}); }); } // só quem já teve algo pendente ouve
-  const atual = perfilDaConta.atual(), agora = Date.now();
-  const horas = fila.filter((q) => !q.falha && !parado(q) && !q.precisaFaceId && !daConta.has(q) && (!atual || (contaNaFila(q) ?? atual) === atual))
-    .map((q) => Math.max(q.depois ?? (q.aguarda ? 0 : agora + recuoDoEnvio(quedas)), q.aguarda ?? 0));
+  const agora = Date.now();
+  const horas = saidaPendente() ? [] : fila.filter((q, i) => !q.falha && !parado(q) && !q.precisaFaceId && !daConta.has(q) && destaConta(q) && !presoPor(q, fila.slice(0, i)))
+    .map((q) => {
+      const pedida = esperaDaConta(fila, contaNaFila(q)); // recuo já vencido não é "agora": quem não saiu espera a próxima rodada
+      return Math.max((q.depois ?? 0) > agora ? q.depois! : pedida > agora ? 0 : agora + recuoDoEnvio(tropecos), pedida);
+    });
   if (!horas.length) return;
-  relogio = setTimeout(() => { limparFila(fila, mudou).catch(() => {}); }, Math.min(3_600_000, Math.max(500, Math.min(...horas) - agora)));
+  relogio = setTimeout(() => { relogio = undefined; limparFila(fila, mudou).catch(() => {}); }, Math.min(3_600_000, Math.max(500, Math.min(...horas) - agora)));
   (relogio as { unref?: () => void }).unref?.(); // só no teste (Node)
 }
 /** Os dados da conta carregaram (abriu, entrou, foi liberada): quem esperava por ela sai em instantes. */
 export function contaPronta(fila: Q[], mudou: () => void) { daConta = new WeakSet(); agendar(fila, mudou); }
 /** A rede ou o app voltou: o recuo zera e quem tinha parado ganha mais uma chance. A espera pedida pelo servidor continua valendo. */
 export async function retomar(fila: Q[], mudou: () => void) {
-  if (!fila.length || rotaPublica()) return; // #633 tela sem sessão não busca nem manda dado
-  for (const q of fila) { delete q.depois; if (q.tentativas && parado(q)) q.tentativas--; }
+  if (!fila.length || rotaPublica() || saidaPendente()) return; // #633 tela sem sessão não busca nem manda dado
+  tropecos = 0;
+  for (const q of fila) if (destaConta(q)) { delete q.depois; if (q.tentativas && parado(q)) q.tentativas--; }
   return limparFila(fila, mudou);
 }
-/** A pessoa tocou em "Tentar de novo". */
+/** A pessoa tocou em "Tentar de novo": só o que é da conta dela. */
 export async function insistir(fila: Q[], mudou: () => void) {
   await ultima?.tarefa.catch(() => {});
-  for (const q of fila) { if (q.falha || parado(q)) q.insistiu = true; delete q.falha; delete q.depois; delete q.aguarda; delete q.tentativas; }
+  tropecos = 0;
+  for (const q of fila) if (destaConta(q)) { if (q.falha || parado(q)) q.insistiu = true; delete q.falha; delete q.depois; delete q.aguarda; delete q.tentativas; }
   await limparFila(fila, mudou);
 }
 
@@ -101,8 +112,11 @@ export async function chaveDoArquivo(path: string, arquivo: Blob): Promise<strin
 
 async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null) {
   let falhas = 0;
+  marcarRecusa(false);
   const depois = new Set(fila.filter((q, i) => caiu.has(q) || presoPor(q, fila.slice(0, i).filter((a) => caiu.has(a)))));
   for (const item of [...fila.filter((q) => !depois.has(q)), ...depois]) {
+    if (saidaPendente()) return; // #626
+    conferirFila(); // o que outra aba já mandou não sai de novo
     const lugar = fila.indexOf(item);
     if (lugar < 0) continue; // saiu no meio (a pessoa saiu da conta)
     const perfil = escritaDePerfil(item.method, item.path);
@@ -118,7 +132,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     if (!conta && (perfil || item.path === APARENCIA)) { fila.splice(lugar, 1); mudou(); continue; }
     // #740 recusado, parado, no recuo ou atrás de alguém que não foi: fica, e os independentes seguem
     if (item.chave && !item.falha && !item.insistiu && Date.now() - (item.em ?? Infinity) > ENVIO_VALIDADE_MS) { item.falha = "Esperou mais de 30 dias neste aparelho."; mudou(); } // o servidor já não o reconheceria: só com a pessoa
-    if (item.falha || parado(item) || Date.now() < Math.max(temTela(item) ? 0 : item.depois ?? 0, esperaDaConta(fila, conta)) || presoPor(item, fila.slice(0, lugar))) continue;
+    if (item.falha || (parado(item) && !temTela(item)) || Date.now() < Math.max(temTela(item) || caiu.has(item) ? 0 : item.depois ?? 0, esperaDaConta(fila, conta)) || presoPor(item, fila.slice(0, lugar))) continue;
     // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
     // antes do #360, sem dono, sai com a conta da tela, como antes
     // #630 há quanto tempo a escrita do perfil espera: se o campo foi corrigido depois, o servidor não a grava
@@ -128,12 +142,13 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     marcarEnviando(true);
     try {
       const r = await api<{ saved?: boolean }>(item.method, item.path, corpo, undefined, conta ?? atual, item.chave);
-      quedas = 0; caiu.delete(item); superar(item, fila);
+      tropecos = 0; caiu.delete(item); superar(item, fila);
       if (r?.saved === false && item.method === "POST" && item.path.endsWith("/sets")) throw new HttpError("Uma série não entrou: o treino já tinha terminado ou mudou em outro aparelho.", 422, null);
     } catch (e) {
-      if (!(e instanceof HttpError)) { quedas++; caiu.add(item); throw e; }
-      quedas = 0; caiu.delete(item);
-      const code = codigo(e), destino = destinoDoEnvio(item.method, e.status, code);
+      if (!(e instanceof HttpError)) { tropecos++; caiu.add(item); anotarFalha(item); if (fila.includes(item)) mudou(); throw e; }
+      caiu.delete(item);
+      const code = codigo(e), destino = destinoDoEnvio(item.method, e.status, code, item.path);
+      if (destino !== "tentar") tropecos = 0;
       if (destino === "esperar") {
         // nada foi gravado: #565 conta em revisão, #322 sessão renovada, #360 cookie de outra conta, sem sessão ou aceite pendente
         if (item.path === APARENCIA && code === "reauth") { item.precisaFaceId = true; mudou(); } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
@@ -143,13 +158,15 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       }
       if (destino === "tentar") {
         anotarFalha(item, e); mudou();
-        if (e.status === 429 || ++falhas >= 3) return; // servidor ocupado ou fora: não insiste com o resto agora
+        if (e.status === 429 || ++falhas >= 3) { tropecos++; return; } // servidor ocupado ou fora: não insiste com o resto agora
         continue;
       }
-      // #638 o plano mudou em outro aparelho: a tela do treino já avisa e adota o de lá
-      if (destino === "recusado" && code !== "plano_mudou") {
-        avisarRecusa(e);
-        if (!item.insistiu && item.path !== APARENCIA) { item.falha = e.message; mudou(); continue; }
+      // recusado: fica na fila, marcado, até dar certo ou a pessoa descartar. Só dois saem sozinhos, porque não são registro: a aparência
+      // (a Conta mostra o erro) e o plano trocado em outro aparelho (#638: a tela do treino já avisa e adota o de lá)
+      if (destino === "recusado") {
+        if (code !== "plano_mudou") avisarRecusa(e);
+        if (code !== "plano_mudou" && item.path !== APARENCIA) { item.falha = e.message; mudou(); continue; }
+        marcarRecusa(true);
       }
     }
     const i = fila.indexOf(item);

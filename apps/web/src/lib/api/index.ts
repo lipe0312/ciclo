@@ -4,7 +4,7 @@ import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ci
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
-import { saidaPendente } from "../saida/marca.ts";
+import { marcaDaSaida, saidaPendente, saiuDesde } from "../saida/marca.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
@@ -30,6 +30,7 @@ export let queue: Q[] = lsGet<Q[]>(QK, []);
 // liberada. O resto do item segue como PATCH: um PUT sem a idade apagaria a que o servidor tem.
 let limpou = false;
 for (const q of queue) {
+  delete q.depois; if (q.tentativas! >= ENVIO_TENTATIVAS) q.tentativas = ENVIO_TENTATIVAS - 1; // #740 app reaberto: mais uma chance, sem esperar o recuo de antes
   const d = escritaDePerfil(q.method, q.path) ? (q.body as { data?: { age?: number } } | undefined)?.data : undefined;
   if (d && d.age! > 0 && d.age! < IDADE_MINIMA) { delete d.age; q.method = "PATCH"; limpou = true; }
 }
@@ -38,14 +39,38 @@ const listeners = new Set<() => void>();
 export const onQueue = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
 /** #740 Escritas no ar (envio → promessa do fim). Ficam gravadas no aparelho junto da fila: o app morto no meio as acha ao reabrir. */
 const noAr = new Map<Q, Promise<void>>();
-const gravarFila = () => lsSet(QK, noAr.size ? [...queue, ...noAr.keys()] : queue);
+const idDe = (q: Q) => q.chave ?? `${q.method} ${q.path} ${q.em} ${q.conta}`;
+/** #740 O que esta aba já viu gravado. Era visto e sumiu do aparelho: outra aba concluiu (ou a pessoa saiu), então sai daqui também. */
+let vistos = new Set(queue.map(idDe));
+/** Acerta a fila desta aba com o aparelho. Devolve o que é só de outra aba. */
+export function conferirFila(): Q[] {
+  const disco = lsGet<Q[]>(QK, []), ids = new Set(disco.map(idDe)), foi = (q: Q) => vistos.has(idDe(q)) && !ids.has(idDe(q));
+  for (let i = queue.length; i--;) if (foi(queue[i]!)) queue.splice(i, 1);
+  for (const q of [...noAr.keys()]) if (foi(q)) noAr.delete(q);
+  return disco.filter((q) => !vistos.has(idDe(q)));
+}
+function gravarFila() {
+  const alheios = conferirFila(), meus = [...queue, ...noAr.keys()];
+  lsSet(QK, alheios.length ? [...alheios, ...meus].sort((a, b) => (a.em ?? 0) - (b.em ?? 0)) : meus);
+  const ids = new Set(lsGet<Q[]>(QK, []).map(idDe)); // o aparelho pode ter recusado gravar
+  vistos = new Set(meus.map(idDe).filter((x) => ids.has(x)));
+}
+/** #740 A pessoa saiu: nada do que estava na fila ou no ar volta para o aparelho. */
+export function esvaziarFila() { queue.length = 0; noAr.clear(); vistos = new Set(); }
 const changed = () => { gravarFila(); listeners.forEach((f) => f()); };
 /** #740 Falhou vezes demais para tentar sozinho: espera a rede, o app voltar ou o toque. */
 export const parado = (q: Q) => (q.tentativas ?? 0) >= ENVIO_TENTATIVAS;
 let enviando = false;
 export const marcarEnviando = (v: boolean) => { if (v !== enviando) { enviando = v; listeners.forEach((f) => f()); } };
-/** #740 Para a peça de conexão: a fila está saindo agora? Quantos itens precisam da pessoa? */
-export const estadoDaFila = () => ({ enviando, falhas: queue.filter((q) => q.falha || parado(q)).length });
+/** #740 O item é da conta deste aparelho? O das outras fica guardado, sem contar na tela nem sair pelo toque desta. */
+export const destaConta = (q: Q) => { const c = contaDoAparelho(); return !c || (contaNaFila(q) ?? c) === c; };
+let recusou = false; // a última saída da fila foi uma recusa (aparência, plano trocado): não é "Tudo enviado"
+export const marcarRecusa = (v: boolean) => { recusou = v; };
+/** #740 Para a peça de conexão, só desta conta: a fila está saindo agora? Quantos itens há, quantos precisam da pessoa, quantos o servidor recusou? */
+export const estadoDaFila = () => {
+  const q = queue.filter(destaConta);
+  return { enviando, recusou, total: q.length, falhas: q.filter((x) => x.falha || parado(x)).length, recusados: q.filter((x) => x.falha).length };
+};
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
 let ouveEscrita: () => void = () => {};
@@ -199,15 +224,16 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
   const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: conta ?? ultimaConta ?? undefined, em, ...(perfil ? {} : { chave: uid() }) };
   let fim = () => {}, fila: typeof import("./fila.ts") | undefined;
+  const saida = marcaDaSaida(), saindo = !!saidaPendente(); // #626 com a saída pendente, nada da pessoa volta para o aparelho
   // o perfil não é gravado antes: tem rascunho próprio, e a idade de um menor não pode ficar no aparelho (#565)
-  if (!perfil) { noAr.set(item, new Promise((r) => { fim = r; })); gravarFila(); }
-  const pousou = () => { if (noAr.delete(item) && lsGet(QK, null)) gravarFila(); fim(); }; // sem a chave no aparelho, a pessoa saiu: nada volta
+  if (!perfil && !saindo) { noAr.set(item, new Promise((r) => { fim = r; })); gravarFila(); }
+  const pousou = () => { if (noAr.delete(item)) gravarFila(); fim(); };
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
     fila = await import("./fila.ts");
     await flush();
     await fila.minhaVez(item, queue, noAr);
-    const r = await api<T>(method, path, body, undefined, conta, item.chave);
+    const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave); // sempre com o dono do item
     pousou();
     if (fila.superar(item, queue)) changed();
     return r;
@@ -220,13 +246,23 @@ export async function send<T = any>(method: string, path: string, body?: unknown
       if (!ehContaEmRevisao(e) && !planoMudou && !(path === "/api/preferencias" && code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
-    noAr.delete(item); queue.push(item); changed(); fim(); fila?.agendar(queue, changed); return null;
+    conferirFila();
+    const meu = perfil || noAr.delete(item); fim();
+    if (saindo || saiuDesde(saida) || !meu) return null; // a pessoa saiu, ou outra aba já mandou este
+    queue.push(item); changed(); fila?.agendar(queue, changed); return null;
   }
 }
-/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
-export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
-  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined, em: Date.now(), chave: uid() }); changed();
+/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`.
+ *  #740 Devolve o item (com a chave), ou null se a pessoa está saindo. */
+export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()): Q | null {
+  if (saidaPendente()) return null;
+  const item: Q = { method, path, body, conta: conta ?? ultimaConta ?? undefined, em: Date.now(), chave: uid() };
+  queue.push(item); changed();
+  void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {});
+  return item;
 }
+/** #740 O servidor confirmou um item por fora da fila (o keepalive do `pagehide`). */
+export function concluir(item: Q) { const i = queue.indexOf(item); if (i >= 0) { queue.splice(i, 1); changed(); } }
 /** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
 export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
   for (const q of queue) {
@@ -240,5 +276,13 @@ export function flush(soPerfilDaConta?: string | null): Promise<void> {
 }
 /** #740 "Tentar de novo": tudo o que espera sai agora, inclusive o recusado. */
 export const tentarDeNovo = (): Promise<void> => import("./fila.ts").then((m) => m.insistir(queue, changed)).catch(() => {});
+/** #740 A pessoa desistiu do que o servidor recusou. Recarrega: a tela ainda mostrava o registro como feito. */
+export function descartarRecusados() {
+  const fica = queue.filter((q) => !q.falha || !destaConta(q));
+  if (fica.length === queue.length) return;
+  queue.splice(0, queue.length, ...fica); changed(); recarga.app();
+}
+// #740 outra aba mexeu na fila
+addEventListener("storage", (e) => { if (e?.key === QK) { conferirFila(); listeners.forEach((f) => f()); } });
 addEventListener("online", () => { if (queue.length) import("./fila.ts").then((m) => m.retomar(queue, changed)).catch(() => {}); changed(); });
 addEventListener("offline", changed);

@@ -76,6 +76,10 @@ a.linha,button.linha{cursor:pointer}
 /* ---- conexão (casca): uma peça só para sem rede, sem sincronizar, fila e "De volta online"; mesmo toque do botão, sem vidro nem brilho ---- */
 .conexao{display:flex;align-items:center;gap:var(--sp-2);min-width:0;min-height:32px;margin:0;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font:inherit;font-size:13px;font-weight:600;line-height:1.25;text-align:left}
 button.conexao{min-height:var(--alvo);cursor:pointer}
+.conexao-par{display:flex;gap:var(--sp-2);min-width:0}
+.conexao.descartar{min-width:var(--alvo);color:var(--sub)}
+@media (max-width:559px){.conexao-par{flex-direction:column;gap:var(--sp-1);align-items:flex-end}.conexao-par .cx-t{white-space:nowrap}}
+.conexao.descartar.armado{color:var(--txt);border-color:var(--st-atencao,var(--warn))}
 .conexao>.cx-t{min-width:0}
 @media (max-width:559px){.conexao{font-size:12px;padding:var(--sp-1) var(--sp-2b)}.conexao .cx-b{display:block;font-weight:500;color:var(--sub)}.conexao .cx-sep{display:none}} /* duas linhas curtas no celular: nada é cortado */
 .top-acoes{gap:var(--sp-2);min-width:0;margin-left:auto;justify-content:flex-end}
