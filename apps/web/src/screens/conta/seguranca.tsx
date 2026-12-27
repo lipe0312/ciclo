@@ -3,6 +3,7 @@
 import type { ComponentType } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core/google";
+import { destinoSemTexto } from "@ciclo/core/entrar-retomar";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { replace } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
@@ -43,6 +44,8 @@ export function Seguranca() {
     }
   };
   useEffect(() => { load().catch(() => setErro("Não deu para carregar os aparelhos.")); }, []);
+  // #741 entrou por código de recuperação: a passkey nova se cria aqui, e daqui dá para voltar à tela em que a pessoa estava
+  const [volta] = useState(() => destinoSemTexto(new URLSearchParams(location.hash.split("?")[1] ?? "").get("volta")));
   // #170 volta do Google (?google=<código>): só códigos conhecidos viram texto; a URL fica limpa
   useEffect(() => {
     const c = C.codigoGoogle(new URLSearchParams(location.hash.split("?")[1] ?? "").get("google"));
@@ -66,6 +69,7 @@ export function Seguranca() {
   return <div class="aj">
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {codigos.length > 0 && <Codigos codigos={codigos} onOk={() => setCodigos([])} />}
+    {volta !== "#hoje" && <Botao cheio href={volta}>Voltar aonde eu estava</Botao>}
     {soPasskey && <div class="note" role="alert"><Icon id="info" /><span>Você entrou com um código de recuperação. A administração entra só com passkey: crie a passkey deste aparelho abaixo e confirme com o Face ID. Por 24 h depois disso, trocar o e-mail, apagar passkey e gerar códigos ficam travados.</span></div>}
 
     {avisos.map((s) => <Cartao tag="section" cls="conta-sec conta-aviso" key={s.id} role="alert" aria-labelledby={`av-${s.id}`}>

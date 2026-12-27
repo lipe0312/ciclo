@@ -1,7 +1,7 @@
 // #66 Tela de consentimento do OAuth do MCP. A identidade é o DESTINO (host da redirect_uri, conferido contra a allowlist
 // OAUTH_REDIRECT_HOSTS), nunca o nome que o cliente escolheu no registro. Permitir pede o Face ID recente
 // (exigirFaceId da #62), mesmo com sessão, e o aceite dos termos em dia. Depois, o navegador volta para o destino com um código de uso único.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { DADOS_SAUDE_IA } from "@ciclo/core/dados-ia";
 import { CONTA_MUDOU_MSG, ErroApi, api, confirmarFaceId, contaDaTela, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
 import { classeBotao, classeCartao } from "../../lib/ui/classes.ts"; // página própria do build: só as classes, sem o JS do app (#504)
@@ -24,6 +24,9 @@ export function Autorizar({ req }: { req: string }) {
   const [fase, setFase] = useState<Fase>("carregando");
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
+  // #744 a tela caiu ou saiu com o Face ID aberto: o permitir que viria depois não é enviado
+  const vivo = useRef(true);
+  useEffect(() => () => { vivo.current = false; }, []);
 
   // #322 a conta mostrada é a que o Face ID e o decidir amarram (contaDaTela); recarregar troca as duas juntas
   // "vencido" só quando o servidor disser (404 code "vencido"); falha de rede ou 5xx é erro temporário, com "Tentar de novo"
@@ -37,6 +40,7 @@ export function Autorizar({ req }: { req: string }) {
   useEffect(() => { if (/^[0-9a-f]{32}$/.test(req)) carregar(); else { setFase("vencido"); setErro("Link incompleto: volte ao app que pediu a conexão e tente de novo."); } }, []);
 
   async function decidir(permitir: boolean, jaFezFaceId = false): Promise<void> {
+    if (!vivo.current) return;
     setErro(""); setBusy(true);
     try {
       const r = await api<{ redirect: string }>("POST", "/oauth/decidir", { req, permitir });
