@@ -1,0 +1,19 @@
+{
+  "molde": "leg_press",
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"pes_meia_largura": 0.11, "pes_giro": 0, "placa_inclina": 0, "pes_altura": 0.05},
+  "angulos": {"joelho": 9, "tornozelo": [18, -32]},
+  "fases": [
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.4, "esforco": false},
+    {"nome": "empurra", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true},
+    {"nome": "ponta dos pés", "de": 1, "ate": 1, "segundos": 0.5, "esforco": true},
+    {"nome": "volta alongando", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false}
+  ],
+  "camera": {"azimute": 99, "elevacao": 1},
+  "adaptacao": "As fontes não dão graus: joelho parado a 9°, tornozelo de 18° para cima a 32° para baixo, e os tempos, são estimativa.",
+  "fontes": [
+    {"titulo": "Calf raises on the leg press (Home of the Strong)", "url": "https://www.homeofthestrong.com/en/blogs/news/waden-an-der-leg-press", "leitura": "página inteira, por resumo automático", "usado_para": "ponta do pé na borda de baixo com o calcanhar solto, joelhos quase retos e parados, alongar embaixo sem quicar"},
+    {"titulo": "Calf raises (Wikipedia)", "url": "https://en.wikipedia.org/wiki/Calf_raises", "leitura": "página inteira, por resumo automático", "usado_para": "joelho quase travado e quadril e joelho parados: só o pé se mexe"}
+  ]
+}

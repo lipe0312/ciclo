@@ -12,7 +12,7 @@
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
 | [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-26 | `4938acc1c1adaee372e4c8127223b427f6741b1fc1555fe5bb21532480a304b8` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-26 | `bfdd6b05331d3cf45e186d74c4bceb0ec68740f4c9bec6765d4e5a6587953129` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-26 | `69431509c3b36e2ef2dd5c4ecd83333c275800ed42a86dd4876039a9989fdfcf` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; as telas legais só mostram o que foi publicado) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.

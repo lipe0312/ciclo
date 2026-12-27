@@ -11,7 +11,7 @@
 // #433 (D-05, só o visual): o convite com a marca, a frase e um .pri de 56 px no terço de baixo; cada passo com Voltar, "Passo N de 3 · …"
 // e ×; Continuar nunca fica apagado: com algo faltando, o erro aparece em linha embaixo do campo ou da caixa e a tela rola até o primeiro.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { AvisoApp } from "./aviso-app.tsx";
@@ -21,7 +21,9 @@ import { Instalar } from "./instalar.tsx";
 import { Tema } from "./tema.tsx";
 import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
-import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
+import { chaveDoConvite } from "@ciclo/core/entrar-retomar";
+import { guardarPasso, limparPasso, passoGuardado } from "./passo.ts";
+import { conviteRecusado, conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
 import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
 import type { Catalogo, Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
@@ -40,7 +42,9 @@ interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailM
 type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
 /** #433 a palavra de cada etapa da conta no topo ("Passo 1 de 3 · Conta"). */
 const PALAVRA: Partial<Record<Etapa, string>> = { setup: "Código", conta: "Conta", entrar: "Acesso", boas: "Acesso novo", faceid: "Acesso novo" };
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string) { limparPasso(); location.hash = h; location.reload(); }
+
+const soCampos = ({ email, nome, sobrenome }: { email: string; nome: string; sobrenome: string }) => ({ email, nome, sobrenome });
 
 /** `catalogo` só os testes trocam (o "depois de publicar"): em produção é o do core, o mesmo do servidor. */
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalogo = CATALOGO }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void; catalogo?: Catalogo }) {
@@ -54,7 +58,14 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const [fatal, setFatal] = useState("");
   const [busy, setBusy] = useState(false);
   const [etapa, setEtapa] = useState<Etapa>(modo === "dono" ? "setup" : "convite");
-  const [f, setF] = useState({ setup: "", email: "", nome: "", sobrenome: "" });
+  // #741 recarregou no meio: o rascunho só volta para o mesmo convite (ou para o primeiro acesso do dono), sem código e sem as caixas
+  const chave = useMemo(() => (modo === "dono" ? "dono" : chaveDoConvite(codigo ?? "")), [modo, codigo]);
+  const [guardado] = useState(() => {
+    const g = passoGuardado(), cad = g?.passo === modo && g.cad?.chave === chave ? g.cad : undefined;
+    if (g?.cad && !cad) guardarPasso(modo); // de outro convite: sai do aparelho já, antes de o servidor responder
+    return cad;
+  });
+  const [f, setF] = useState(() => ({ setup: "", email: "", nome: "", sobrenome: "", ...(modo === "dono" && guardado ? soCampos(guardado) : {}) }));
   const [esc, setEsc] = useState<Escolhas>({}); // #376 cada caixa do aceite: nada marcado ao abrir
   const [codigos, setCodigos] = useState<string[]>([]);
   const [contaNova, setContaNova] = useState<string | undefined>(); // #398 a conta que acabou de ser criada: dona da preferência do passo 2
@@ -62,17 +73,31 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const [pedeRoboSetup, setPedeRoboSetup] = useState(false); // o servidor pediu a verificação no passo do código (depois de 3 falhas)
   const [agora, setAgora] = useState(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const formRef = useRef<HTMLFormElement>(null), botFace = useRef<HTMLElement>(null);
   const [sair, setSair] = useState(false); // #376 o × pede confirmação: o que foi preenchido se perde
   const [tentou, setTentou] = useState(false); // #433 tocou em Continuar com algo faltando: o erro aparece em linha, embaixo do que falta
   const largo = useLargo();
 
+  const [semPrevia, setSemPrevia] = useState(""), [vez, setVez] = useState(0); // #741 a prévia não veio (limite, servidor ou rede): dá para tentar de novo
+  /** O convite não segue nesta tela. O rascunho só sai do aparelho se a recusa é definitiva. */
+  const encerrar = (e: unknown, t = erroCadastro(e)) => { if (conviteRecusado(e)) limparPasso(); setFatal(t); };
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
-    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "" })); })
-      .catch((e) => setFatal(e instanceof HttpError && e.status < 500 && e.status !== 429 ? e.message : e instanceof HttpError ? erroCadastro(e) : "Sem conexão. Abra o link de novo quando tiver internet."));
-  }, [codigo]);
+    setSemPrevia("");
+    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => {
+      const g = p.reset ? null : guardado;
+      setPrev(p); setEtapa(p.reset ? "boas" : g?.etapa === "conta" ? "conta" : g?.etapa === "aceite" ? PASSOS[0] ?? "entrar" : "convite");
+      setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "", ...(g ? soCampos(g) : {}) }));
+    })
+      .catch((e) => (e instanceof HttpError && e.status < 500 && e.status !== 429 ? encerrar(e, e.message) : setSemPrevia(erroCadastro(e))));
+  }, [codigo, vez]);
   useEffect(() => { titulo.current?.focus({ preventScroll: true } as FocusOptions); setErro(""); setSair(false); setTentou(false); }, [etapa]);
+  // #741 a cada mudança, o passo e os campos não secretos ficam guardados nesta aba (recuperar o acesso não tem campo: só o passo)
+  useEffect(() => {
+    if (codigos.length || (modo === "convite" && !prev)) return;
+    if (prev?.reset) return guardarPasso(modo);
+    guardarPasso(modo, { cad: { chave, etapa: etapa === "convite" || etapa === "setup" ? "inicio" : etapa === "conta" ? "conta" : "aceite", email: f.email, nome: f.nome, sobrenome: f.sobrenome } });
+  }, [etapa, f.email, f.nome, f.sobrenome, prev]);
   // a contagem do convite anda sozinha (a cada 30 s basta: ela mostra dias, horas e minutos)
   useEffect(() => {
     if (modo !== "convite" || noApp.app) return;
@@ -136,13 +161,14 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
     try {
       const r = await criarPasskey(body);
       setContaNova(r.conta);
-      if (r.codigos?.length) { setCodigos(r.codigos); setEtapa("codigos"); } else irPara("#hoje");
+      if (r.codigos?.length) { guardarPasso("criada"); setCodigos(r.codigos); setEtapa("codigos"); } else irPara("#hoje");
     } catch (e) {
       const code = (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : null) ?? "";
-      if (conviteSemSaida(e)) { setFatal(erroCadastro(e)); return; }
+      if (conviteSemSaida(e)) { encerrar(e); return; }
       setErro(erroCadastro(e));
       if (code === "setup_errado") setEtapa("setup"); // o código ou o e-mail estavam errados: volta para eles
       else if (code === "cadastro") setEtapa("conta"); // nome ou sobrenome recusados pelo servidor: volta para eles
+      else setTimeout(() => botFace.current?.focus(), 0); // #741 o botão ficou travado durante o Face ID e perdeu o foco
     } finally { setBusy(false); novoToken(); }
   };
 
@@ -156,7 +182,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
       if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
       location.assign(r.url);
     } catch (e) {
-      if (conviteSemSaida(e)) { setFatal(erroCadastro(e)); return; }
+      if (conviteSemSaida(e)) { encerrar(e); return; }
       setErro(erroCadastro(e)); setBusy(false); novoToken();
     }
   };
@@ -166,9 +192,12 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   if (fatal) return <Casca><div class="en-intro"><h1>Este convite não abre</h1><ErroEn>{fatal}</ErroEn>
     <p class="sub">Sem convite válido? Peça um novo a quem administra o app.</p></div>
     <div class="en-pe"><Botao grande cheio onClick={onSair}><IcEn nome="voltar" />Voltar ao início</Botao></div></Casca>;
+  if (semPrevia) return <Casca><div class="en-intro"><h1>Não deu para abrir o convite agora</h1><ErroEn>{semPrevia}</ErroEn>
+    <p class="sub">{guardado ? "Isto não gasta o convite, e o que você preencheu está guardado." : "Isto não gasta o convite."}</p></div>
+    <div class="en-pe"><Botao v="pri" grande cheio onClick={() => setVez((n) => n + 1)}>Tentar de novo</Botao><Botao v="texto" cheio onClick={onSair}>Voltar ao início</Botao></div></Casca>;
   if (modo === "convite" && !prev) return <Casca><div class="en-intro" aria-busy="true"><p class="sub">Abrindo o convite…</p></div></Casca>;
 
-  const aviso = erro && <ErroEn>{erro}</ErroEn>;
+  const aviso = erro && <ErroEn id="cad-erro">{erro}</ErroEn>;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} invisivel onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
   /** #376/#433 Continuar com algo faltando: rola e põe o foco no primeiro campo ou caixa (ou escolha) que falta. Roda depois de o erro aparecer. */
   const focarFalta = () => setTimeout(() => {
@@ -285,7 +314,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
       {sem && <Dica estado="info" texto>{sem}</Dica>}
       <div class="en-pe">
         {verificacao}
-        <Botao v="pri" grande cheio type="submit" disabled={busy || !!sem || !contaPronta}>{faceId("Criar conta com Face ID")}</Botao>
+        <Botao v="pri" grande cheio type="submit" refEl={botFace} aria-describedby={erro ? "cad-erro" : undefined} disabled={busy || !!sem || !contaPronta}>{faceId("Criar conta com Face ID")}</Botao>
         {aviso}
         {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}><span class="en-g" aria-hidden="true" />Continuar com o Google</Botao>}
         {!contaPronta ? <Dica estado="falta" role="status" cls="en-centro">{!dadosOk || !aceiteOk ? "Volte e complete os passos anteriores." : "Esperando a verificação contra robôs…"}</Dica>
@@ -299,7 +328,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
       {sem && <Dica estado="info" texto>{sem}</Dica>}
       <div class="en-pe">
         {verificacao}
-        <Botao v="pri" grande cheio disabled={busy || !!sem || (robo && !token)} onClick={criar}>{faceId("Criar Face ID neste aparelho")}</Botao>
+        <Botao v="pri" grande cheio refEl={botFace} aria-describedby={erro ? "cad-erro" : undefined} disabled={busy || !!sem || (robo && !token)} onClick={criar}>{faceId("Criar Face ID neste aparelho")}</Botao>
         {aviso}
       </div>
     </div>}

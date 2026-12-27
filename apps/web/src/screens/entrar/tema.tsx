@@ -13,6 +13,7 @@ import { perfilDaConta } from "../../lib/api/index.ts";
 import "./entrar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Casca, ErroEn, TopoEn } from "./casca.tsx";
+import { limparPasso } from "./passo.ts";
 
 const PASSOU = (conta?: string | null) => `ciclo:tema-passo:${conta ?? ""}`; // um flag por conta: outra conta no mesmo aparelho refaz o passo
 /** Já passou por este passo (Continuar ou Pular) neste aparelho: voltar a ele (botão Voltar do navegador) não o refaz. Some com a saída da conta (localStorage limpo). */
@@ -82,7 +83,7 @@ function TemaCurto({ travado }: { travado: boolean }) {
 export default function Personalizar() {
   const conta = perfilDaConta.atual() ?? undefined, ja = passouDoTema(conta);
   // o passo do Google abre em Reishi escuro, sem herdar o cache do aparelho (de outra pessoa ou de antes); Pular mantém isso
-  useState(() => { if (!ja) voltarAoPadrao(); });
+  useState(() => { limparPasso(); if (!ja) voltarAoPadrao(); }); // #741 conta criada pelo Google: o rascunho do cadastro não fica
   useEffect(() => { if (ja) location.replace("#hoje"); }, [ja]); // já passou: Voltar do navegador não reabre o passo
   return ja ? null : <Tema conta={conta} onFim={() => { location.hash = "#hoje"; }} />; // a conta da sessão que o Google abriu (sem GET no clique)
 }
