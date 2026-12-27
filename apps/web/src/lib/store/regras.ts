@@ -145,6 +145,7 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 // A estimativa local é a do core (a mesma do servidor); o Claude confere com a TACO depois (fonte "claude").
 export const estimateFood = C.estimateFood;
 export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean }
+export interface ValoresRefeicao { kcal?: number; prot?: number }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
 export interface DietHist { date: string; before: number; after: number; adjust: number; tdee: number | null; trendKgWeek: number | null; code: string; reason: string }
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
@@ -377,10 +378,11 @@ export function deleteFood(id: string) {
     if (row?.bebida) { S.food.push(row); recalcularAlcool(row.date); commit(); }
   });
 }
-export function saveTemplate(name: string, text: string, meal: C.Meal | null) {
-  const e = C.estimateFood(text), t: Template = { id: uid(), name, meal, text, kcal: e.kcal || null, prot: e.prot || null };
+/** `v` = o que o cartão mostrava (com a correção da pessoa). O que faltar sai da mesma estimativa da tela; prato desconhecido fica sem número. */
+export function saveTemplate(name: string, text: string, meal: C.Meal | null, v: ValoresRefeicao = {}) {
+  const e = estimarTexto(text), t: Template = { id: uid(), name, meal, text, kcal: v.kcal ?? (e.kcal || null), prot: v.prot ?? (e.prot || null) };
   DIET.templates.push(t);
-  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
+  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal, ...(t.kcal != null ? { kcal: t.kcal } : {}), ...(t.prot != null ? { protein: t.prot } : {}) }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
 }
 export function deleteTemplate(id: string) {
   DIET.templates = DIET.templates.filter((t) => t.id !== id);

@@ -54,7 +54,7 @@ export function falasGuardadas(dia: string): FalaGuardada[] {
 }
 
 // ---------- folha "Salvar como refeição" ----------
-export type FolhaSalvar = { text: string; meal: Meal | null; name: string };
+export type FolhaSalvar = { text: string; meal: Meal | null; name: string; /** os números do cartão */ v?: { kcal?: number; prot?: number } };
 export const folhaSalvar = () => lerRascunho<FolhaSalvar>(SALVAR);
 export const guardarFolhaSalvar = (f: FolhaSalvar) => gravarRascunho(SALVAR, f);
 export const apagarFolhaSalvar = () => apagarRascunho(SALVAR);
