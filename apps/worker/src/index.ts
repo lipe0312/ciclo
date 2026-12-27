@@ -3,7 +3,7 @@ import type { AuthUser, Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
 import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
-import { definirAmbienteLog, erroInterno, logarErro } from "./erro-log.ts";
+import { definirAmbienteLog, erroInterno, foiPrevista, logarErro } from "./erro-log.ts";
 import { ERRO_APP_PATH, handleErroApp } from "./erro-app.ts";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp, recusarMcp } from "./mcp.ts";
@@ -50,7 +50,7 @@ const areaDe = (path: string) => ["/api", "/auth", "/mcp", "/oauth", "/.well-kno
 
 /** #744 Rede de segurança: 5xx que um módulo devolveu sem registrar (sem `ref`) ganha a linha no log e o código na resposta. */
 async function comRastro(res: Response, area: string): Promise<Response> {
-  if (res.status < 500) return res;
+  if (res.status < 500 || foiPrevista(res)) return res;
   const corpo = res.headers.get("Content-Type")?.includes("json") ? await res.clone().json().catch(() => null) as Record<string, unknown> | null : null;
   if (corpo?.ref) return res;
   const ref = logarErro("worker", area, Object.assign(new Error(), { name: `Http${res.status}` }));
@@ -71,7 +71,8 @@ async function rotear(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
 
   // #66 OAuth 2.1 do MCP: metadata, registro dinâmico, authorize, token, revoke e a decisão da tela /autorizar.
   if (url.pathname.startsWith("/.well-known/") || url.pathname.startsWith("/oauth/")) {
-    const r = await handleOauth(req, env, async (r2, e) => (await authenticateApi(r2, e).catch(() => null))?.user ?? null);
+    // #744 banco fora ao ler a sessão não é "sem sessão": sobe para o handleOauth, que registra e responde 500 do protocolo
+    const r = await handleOauth(req, env, async (r2, e) => (await authenticateApi(r2, e))?.user ?? null);
     if (r) return r;
   }
 
@@ -131,7 +132,8 @@ async function rotear(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     // CSRF: escrita só da própria origem (o app não usa CORS)
     if (req.method !== "GET" && req.method !== "HEAD") {
       const origin = req.headers.get("Origin");
-      if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
+      // #744 o relato exige Origin (o fetch do navegador sempre o manda em POST): ausente também é recusado
+      if (origin ? origin !== url.origin : url.pathname === ERRO_APP_PATH) return json({ error: "origem inválida" }, 403);
     }
     let a;
     try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
@@ -173,7 +175,11 @@ export default {
     const rotina = (nome: string, f: () => Promise<unknown>) => ctx.waitUntil((async () => f())().catch((e) => { logarErro("cron", nome, e); }));
     // #216 cron do espelho (domingo 06:00 UTC): só o env staging o declara; fora dele não faz nada. Não roda as outras rotinas.
     if (c.cron === ESPELHO_CRON) {
-      if (espelhoLigado(env)) rotina("espelho", () => rodarEspelhoSemanal(env, c.scheduledTime));
+      // #744 a rotina resolve com o código da falha (não lança): o código vira a classe na linha do log
+      if (espelhoLigado(env)) rotina("espelho", async () => {
+        const r = await rodarEspelhoSemanal(env, c.scheduledTime);
+        if (r !== "ok" && r !== "desligado") throw Object.assign(new Error(), { name: `Espelho_${r}` });
+      });
       return;
     }
     rotina("push-descanso", () => sendDueRests(env));

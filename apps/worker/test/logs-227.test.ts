@@ -50,7 +50,8 @@ test("mcp: erro de ferramenta e de resources/read não logam a mensagem", async 
   quebrar(env, /health_exam/);
   let r: any; let log = await espiarConsole(async () => { r = await mcp(env, tok, "ciclo_exame_pendente"); });
   assert.equal(r.status, 200); assert.equal(r.data.result.isError, true);
-  assert.match(log, /mcp ciclo_exame_pendente \/mcp Error amb=local ref=[A-Z2-9]{6}/); // #744 registro padronizado assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
+  // #744 registro padronizado
+  assert.match(log, /mcp ciclo_exame_pendente \/mcp Error amb=local ref=[A-Z2-9]{6}/); assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
   const env2 = makeEnv(), tok2 = await token(env2);
   quebrar(env2, /FROM profile/);
   log = await espiarConsole(async () => { r = await call(env2, "POST", "/mcp", { bearer: tok2, body: { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: "ciclo://contexto" } } }); });
@@ -177,7 +178,7 @@ test("oauth: erro que não é HttpError responde corpo genérico, sem a mensagem
   const bloco = src.slice(i, src.indexOf("\n  }\n", i));
   // #744 o corpo ganhou só o código de correlação, gerado aqui (nada da exceção)
   assert.match(bloco, /const ref = logarErro\("oauth", /);
-  assert.match(bloco, /return json\(\{ error: "server_error", error_description: `erro interno \(código \$\{ref\}\)`, ref \}, 500\)/);
+  assert.match(bloco, /const r = json\(\{ error: "server_error", error_description: `erro interno \(código \$\{ref\}\)`, ref \}, 500\);\n    return publico \? cors\(r\) : r;/);
   assert.ok(!/String\(\s*e\s*\)|\.message/.test(bloco.replace(/oErro\([^\n]*\n/, "")), "fora do ramo HttpError, nada da exceção");
   assert.ok(!/new Error\(/.test(src), "oauth.ts não lança Error cru");
 });

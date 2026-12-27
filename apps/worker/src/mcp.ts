@@ -418,6 +418,7 @@ const SEM_ESCOPO = "esta conexão só tem o escopo ler: reconecte permitindo esc
 const semEscopo = (m: Rpc, u: AuthUser) => m.method === "tools/call" && !POR_NOME.get(String(m.params?.name))?.readOnly && POR_NOME.has(String(m.params?.name)) && !podeEscrever(u.escopo ?? "ler escrever");
 
 async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<unknown | null> {
+  if (typeof m?.method !== "string") return err(null, -32600, "requisição inválida"); // #744 [null], primitivo ou sem method
   switch (m.method) {
     case "initialize": {
       const v = String(m.params?.protocolVersion ?? "");

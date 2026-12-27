@@ -30,6 +30,11 @@ export function logarErro(escopo: string, rota: string, e: unknown): string {
   return ref;
 }
 
+const previstas = new WeakSet<Response>();
+/** #744 5xx que é resposta esperada (conta em revisão, teto de clientes), não falha: a rede de segurança do index.ts não registra. */
+export const recusaPrevista = (r: Response) => { previstas.add(r); return r; };
+export const foiPrevista = (r: Response) => previstas.has(r);
+
 /** #744 Uma linha por relato do app. Os 4 valores já vêm de lista fechada (core `lerRelatoErro`). */
 export const logarRelato = (r: RelatoErro) => console.error("erro-app", ...(amb ? [amb] : []), `classe=${r.classe}`, `tela=${r.tela}`, `versao=${r.versao}`, `plataforma=${r.plataforma}`);
 

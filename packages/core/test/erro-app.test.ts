@@ -6,6 +6,8 @@ import { RELATOS_POR_SESSAO, classeDoErro, ignorarErro, lerRelatoErro, podeRelat
 const CANARIO = "Maria Fictícia maria@exemplo.test 82,5 kg";
 const erro = (name: string, message = CANARIO, extra: object = {}) => Object.assign(new Error(message), { name, ...extra });
 const bom = { classe: "TypeError", tela: "hoje", versao: "Ab_1-cD9", plataforma: "web" };
+const VERSOES = ["Ab_1-cD9", "dev"];
+const ler = (c: unknown) => lerRelatoErro(c, VERSOES);
 
 test("classe: só a lista fechada; o resto é 'outro' e a mensagem nunca entra", () => {
   assert.equal(classeDoErro(new TypeError(CANARIO)), "TypeError");
@@ -21,6 +23,14 @@ test("tela: só o nome da rota, da lista; parâmetro, id e código de convite fi
   assert.equal(telaDoHash("#convite/CODIGO-SECRETO"), "convite");
   assert.equal(telaDoHash("#claude"), "chat");
   assert.equal(telaDoHash("#maria@exemplo.test"), "outro");
+  assert.equal(telaDoHash("autorizar"), "autorizar", "a página de consentimento diz a própria tela");
+});
+
+test("tela de saúde nunca é nomeada: vira 'outro' no app e no Worker", () => {
+  for (const t of ["comida", "corpo", "diario", "dores", "comovoce", "exames", "checkin"]) {
+    assert.equal(telaDoHash(`#${t}/x`), "outro", t);
+    assert.equal(ler({ ...bom, tela: t })?.tela, "outro", t);
+  }
 });
 
 test("não vira relato: sem rede, erro que o app já mostrou, cancelamento e chunk que sumiu", () => {
@@ -46,18 +56,19 @@ test("teto por sessão e sem repetir", () => {
   assert.equal(podeRelatar(cheio.slice(1), "novo"), true);
 });
 
-test("validação estrita: 4 campos, valor fora da lista vira 'outro'", () => {
-  assert.deepEqual(lerRelatoErro(bom), bom);
-  assert.deepEqual(lerRelatoErro({ classe: CANARIO, tela: CANARIO, versao: CANARIO, plataforma: CANARIO }), { classe: "outro", tela: "outro", versao: "outro", plataforma: "outro" });
-  assert.equal(lerRelatoErro({ ...bom, versao: "dev" })?.versao, "dev");
+test("validação estrita: 4 campos, valor fora da lista vira 'outro'; versão que o servidor não conhece vira 'outra'", () => {
+  assert.deepEqual(ler(bom), bom);
+  assert.deepEqual(ler({ classe: CANARIO, tela: CANARIO, versao: CANARIO, plataforma: CANARIO }), { classe: "outro", tela: "outro", versao: "outra", plataforma: "outro" });
+  assert.equal(ler({ ...bom, versao: "Marilene" })?.versao, "outra", "8 letras no formato de hash não bastam");
+  assert.equal(ler({ ...bom, versao: "dev" })?.versao, "dev");
 });
 
 test("validação estrita: campo extra, campo faltando ou tipo errado é recusado", () => {
-  assert.equal(lerRelatoErro({ ...bom, mensagem: CANARIO }), null);
-  assert.equal(lerRelatoErro({ ...bom, stack: "x" }), null);
+  assert.equal(ler({ ...bom, mensagem: CANARIO }), null);
+  assert.equal(ler({ ...bom, stack: "x" }), null);
   const { classe, ...sem } = bom;
-  assert.equal(lerRelatoErro(sem), null);
-  assert.equal(lerRelatoErro({ ...bom, classe: 1 }), null);
-  for (const v of [null, "x", 1, [], [bom]]) assert.equal(lerRelatoErro(v), null);
-  assert.equal(lerRelatoErro(JSON.parse('{"__proto__":"x","tela":"hoje","versao":"dev","plataforma":"web"}')), null);
+  assert.equal(ler(sem), null);
+  assert.equal(ler({ ...bom, classe: 1 }), null);
+  for (const v of [null, "x", 1, [], [bom]]) assert.equal(ler(v), null);
+  assert.equal(ler(JSON.parse('{"__proto__":"x","tela":"hoje","versao":"dev","plataforma":"web"}')), null);
 });
