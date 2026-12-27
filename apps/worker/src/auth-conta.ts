@@ -297,8 +297,7 @@ async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge:
   const id = field(cred, "id", 1400);
   const pk = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.alg, p.counter, p.last_used_at FROM passkeys p WHERE p.id = ?1")
     .bind(id).first<{ id: string; user_id: string; public_key: string; alg: "ES256" | "RS256"; counter: number; last_used_at: number | null }>();
-  if (!pk) throw new HttpError(401, "passkey não reconhecida neste app");
-  if (esperado !== undefined && pk.user_id !== esperado) throw new HttpError(401, "use a passkey desta conta");
+  if (!pk || (esperado !== undefined && pk.user_id !== esperado)) throw new HttpError(401, "passkey não reconhecida neste app"); // #741 uma resposta só: não diz se é de outra conta
   const resp = (cred as Record<string, unknown>).response;
   const cdBytes = dec(field(resp, "clientDataJSON")), adBytes = dec(field(resp, "authenticatorData")), sig = dec(field(resp, "signature"));
   const err = checkClientData(new TextDecoder().decode(cdBytes), { type: "webauthn.get", challenge, origin });
@@ -542,7 +541,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now) });
     // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
-    return json({ ok: true, papel: await papelDe(env, uid) }, 200, { "Set-Cookie": s.cookie });
+    return json({ ok: true, papel: await papelDe(env, uid), conta: uid }, 200, { "Set-Cookie": s.cookie }); // #741 `conta`: outra conta não recebe o destino da anterior
   }
   // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
   // continua (criação, via, aparelho, aviso), mas com token e id novos; o cookie antigo deixa de valer.
@@ -587,7 +586,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       if (m && m.uid === uid && m.sid === cur.row.sid) throw sessaoGirada();
       throw entrarDeNovo();
     }
-    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
+    return json({ ok: true, conta: uid }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
   }
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {

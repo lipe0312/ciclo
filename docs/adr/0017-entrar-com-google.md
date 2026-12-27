@@ -1,5 +1,5 @@
 # ADR-0017 · Entrar com Google sem dependência
-**Status:** aceito (issue #170; decisões D1 e N1 do `docs/15`) · revisto na #232 (assinatura do id_token verificada, ASVS V9.1)
+**Status:** aceito (issue #170; decisões D1 e N1 do `docs/15`) · revisto na #232 (assinatura do id_token verificada, ASVS V9.1) e na #741 (volta à tela)
 
 **Contexto:** só a passkey deixa de fora quem usa Android barato ou PC sem leitor de digital. Senha própria foi descartada (N1): o PBKDF2 do Workers grátis não cabe nos 10 ms de CPU, e senha + código pode ser roubada por phishing. O Google cobre esses aparelhos, traz a verificação em duas etapas do próprio Google e não deixa senha nenhuma no Ciclo.
 
@@ -16,6 +16,12 @@
   - **Falha fechada:** sem chaves (rede, status, JSON ou nenhuma chave boa), o login com Google volta com a mensagem genérica "O Google não respondeu agora. Tente de novo em instantes." e não conta como falha de quem entra. A passkey não depende disso. Assinatura recusada conta como falha (IP e limite global do Google).
   - As claims são lidas **do mesmo texto verificado** e conferidas no core depois: `iss` ∈ {`https://accounts.google.com`, `accounts.google.com`}, `aud` = client id (lista só com `azp` = client id), `exp` e `iat` com folga de 60 s, `nonce`, `email_verified === true` e `sub`.
 - **state de 128 bits, nonce e code_verifier** num `auth_challenge` (kind `google`, 10 min), **gasto na leitura** (`DELETE … RETURNING`). O state fica preso ao navegador pelo cookie `__Host-ciclo-g` (`HttpOnly; Secure; SameSite=Lax; Path=/`, 10 min), apagado no retorno.
+- **Volta à tela em que a pessoa estava (#741), só no *entrar*:**
+  - O `POST /auth/google/inicio` aceita `volta`, guardada no mesmo `auth_challenge` (10 min, gasta na leitura; sem migration). Só vale tela do app com ids e filtros de lista fechada (`destinoSemTexto`, no core). O app tira o texto livre (`texto` do Chat, `q` da busca) e o id do lugar em Academias, que nasce do nome digitado, antes de enviar; o servidor **recusa** o que vier com ele e abre o Hoje. Motivo: quem entra pode ser outra pessoa no mesmo aparelho.
+  - O destino só entra na resposta, no acerto ou no erro, **depois de conferido o cookie do state**, e é conferido de novo na leitura.
+  - Se o pedido venceu no servidor, vale a cópia já limpa que o app guardou nesta aba (`sessionStorage`, 30 min).
+  - Na entrada por passkey, o login e o "Face ID de novo" dizem qual conta entrou (`conta`): o destino completo só vale para a mesma conta; para outra, vai o limpo. Pelo código de recuperação a pessoa segue indo para Conta → Segurança, com o caminho de volta.
+  - "Entrar de outro jeito", na tela dos 7 dias, leva ao login completo: não destrava a sessão que pediu o Face ID.
 - **Três intenções:**
   - *entrar*: `GET /auth/google/inicio?intencao=entrar` (302 para o Google). Sessão `via = 'google'`.
   - **Reautenticação:** `select_account` só escolhe a conta, não pede a senha do Google de novo. Por isso o pedido leva `max_age=300` e o login com Google só marca o `reauth_at` (vale como "Face ID de novo" nas ações sensíveis) quando o `auth_time` do id_token mostra um login no Google dos últimos 5 min (com folga de 60 s). Sem `auth_time`, a pessoa entra, mas a ação sensível pede confirmação. Escolhemos `max_age` em vez de `prompt=login`, que o Google não documenta. Conferir no teste de campo (#168) se o Google manda o `auth_time`.

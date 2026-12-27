@@ -67,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-23", sha256: "c8d0d506a41165d2776c1052a5b9d97253f5b973ee507c7e5c174ccdf3ffd9c9", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
+    doc: "medicao", versao: "2026-12-26", sha256: "53544326e457dd5b4e5ff3033b5f7a853b470fb69036c08528de7e79cc07e1aa", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -168,7 +168,7 @@ export const CATALOGO: Catalogo = {
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-23", revogavel: true, efeitoRevogar: "apagar_detalhes" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-26", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -225,7 +225,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "transferencia_ia@2026-12-23": "2e48d4d3d9a7224cb6ddbe86536f1a8f5fe76259e8e6be9ac9c1d16fd6dad278",
   "transferencia_off@2026-12-23": "66362aa28afd288faa4dbb946b07926a2b87925c08cb7eea4f171b12aa5042a6",
   "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
-  "medicao_detalhada@2026-12-23": "07ed9409eb1b1ae4a49e5f5db090a9a369fbefabc0ae7f08701fc68e35209605", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
+  "medicao_detalhada@2026-12-26": "bd60d93b6d03ca9acb3cf80401ca76ec9fae4e89120beed482de3894d005a6d5", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
   "transferencia_app_openai@2026-12-23": "c57e4eac685a563b5dc78c28f497eb445f863635ed7784a7587926e334965e63", // #625
   "transferencia_app_anthropic@2026-12-23": "d559b42e51c37fadbf136fc1636de5b11648780d6bada725efcdea1db69a4ec0", // #625
   "transferencia_app_cloudflare@2026-12-23": "79a4ed7c31c5b68a6a42411a65a7a9ac5a911588d1451f4f85dbe8b4e9b3e48d", // #625
