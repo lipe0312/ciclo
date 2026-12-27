@@ -25,13 +25,15 @@ const FECHADOS: Record<string, (v: string) => boolean> = {
   m: um(MUSCLE_IDS), eq: (v) => Object.hasOwn(EQUIPMENT_BY_ID, v), t: um(["forca", "cardio"]), p: um(PERIODOS_EVO), de: data, ate: data, j: um(["4", "12"]),
 };
 const ID = /^[\w-]{1,80}$/;
+/** Telas cujo id nasce do que a pessoa digitou (o do lugar é o nome dele, `placeIdFor`): só a tela. Os outros ids são do catálogo, sorteados, data ou passo. */
+const ID_DIGITADO = new Set(["academias"]);
 
 /** #741 O destino sem nada que a pessoa escreveu: tela, ids e parâmetros de lista fechada. É o único que vai ao servidor, que fica guardado
  *  e que vale quando quem entra é outra conta. */
 export function destinoSemTexto(volta: unknown): string {
   const [caminho, consulta = ""] = destinoInterno(volta).split("?");
   const partes = caminho.slice(1).split("/").filter(Boolean);
-  if (!partes.slice(1).every((p) => ID.test(p))) return `#${partes[0]}`;
+  if (ID_DIGITADO.has(partes[0]) || !partes.slice(1).every((p) => ID.test(p))) return `#${partes[0]}`;
   const q = [...new URLSearchParams(consulta)].filter(([k, v]) => Object.hasOwn(FECHADOS, k) && FECHADOS[k](v)).map(([k, v]) => `${k}=${v}`).join("&");
   return `#${partes.join("/")}${q ? `?${q}` : ""}`;
 }

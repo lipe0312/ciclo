@@ -297,8 +297,7 @@ async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge:
   const id = field(cred, "id", 1400);
   const pk = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.alg, p.counter, p.last_used_at FROM passkeys p WHERE p.id = ?1")
     .bind(id).first<{ id: string; user_id: string; public_key: string; alg: "ES256" | "RS256"; counter: number; last_used_at: number | null }>();
-  if (!pk) throw new HttpError(401, "passkey não reconhecida neste app");
-  if (esperado !== undefined && pk.user_id !== esperado) throw new HttpError(401, "use a passkey desta conta");
+  if (!pk || (esperado !== undefined && pk.user_id !== esperado)) throw new HttpError(401, "passkey não reconhecida neste app"); // #741 uma resposta só: não diz se é de outra conta
   const resp = (cred as Record<string, unknown>).response;
   const cdBytes = dec(field(resp, "clientDataJSON")), adBytes = dec(field(resp, "authenticatorData")), sig = dec(field(resp, "signature"));
   const err = checkClientData(new TextDecoder().decode(cdBytes), { type: "webauthn.get", challenge, origin });

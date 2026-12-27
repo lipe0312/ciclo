@@ -481,7 +481,7 @@ test("#741 volta de fora, script ou cabeçalho injetado: nada disso chega ao Loc
   const { env, corpo, inv } = await base();
   await retorno(env, await inicio(env, "criar", { body: corpo }), { sub: "g-ana", email: inv.data.email });
   const noBanco = (state: string) => JSON.parse(env.DB.raw.prepare("SELECT data FROM auth_challenge WHERE id = ?").get(state).data).volta;
-  for (const volta of ["https://mau.exemplo/", "//mau.exemplo", "#//mau.exemplo", "javascript:alert(1)", "#javascript:alert(1)", "#hoje\r\nSet-Cookie: a=b", "#entrar?volta=%23treino", "#convite/ABCD", "#chat?texto=minha%20dor", "#treino/exercicios?q=dor", 7, ["#treino"]]) {
+  for (const volta of ["https://mau.exemplo/", "//mau.exemplo", "#//mau.exemplo", "javascript:alert(1)", "#javascript:alert(1)", "#hoje\r\nSet-Cookie: a=b", "#entrar?volta=%23treino", "#convite/ABCD", "#chat?texto=minha%20dor", "#treino/exercicios?q=dor", "#academias/clinica-dor-joelho/editar", 7, ["#treino"]]) {
     const ini = await inicio(env, "entrar", { body: { volta } });
     assert.equal(noBanco(ini.state), "#hoje", JSON.stringify(volta));
     assert.equal((await retorno(env, ini, { sub: "g-ana" })).loc, "/#hoje");

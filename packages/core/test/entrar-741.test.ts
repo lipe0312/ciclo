@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { PASSO_VALIDADE_MS, chaveDoConvite, destinoInterno, destinoSemTexto, lerPasso, montarPasso } from "../src/entrar-retomar.ts";
+import { novoIdPersonalizado } from "../src/exercicio-personalizado.ts";
+import { placeIdFor } from "../src/lugares.ts";
 
 const T = Date.UTC(2026, 11, 26, 12);
 const cad = { chave: "resumo-ficticio", etapa: "conta" as const, email: "bia@exemplo.com", nome: "Bia", sobrenome: "Teste" };
@@ -52,10 +54,15 @@ test("chave do convite: uma por código, sem o código dentro, e a mesma com ou 
 });
 
 test("volta sem texto livre: some o que a pessoa escreveu, ficam a tela, os ids e os filtros de lista fechada", () => {
+  const cus = novoIdPersonalizado();
   for (const [v, r] of [
     ["#chat?texto=minha%20dor%20no%20ombro", "#chat"], ["#treino/exercicios?q=dor&m=peito&eq=&t=forca", "#treino/exercicios?m=peito&t=forca"],
     ["#treino/exercicios?m=texto-livre&t=escrevi", "#treino/exercicios"], ["#evolucao/treino?p=custom&de=2026-12-01&ate=2026-12-20", "#evolucao/treino?p=custom&de=2026-12-01&ate=2026-12-20"],
     ["#evolucao?p=__proto__&constructor=x", "#evolucao"], ["#treino/exercicio/Face_Pull", "#treino/exercicio/Face_Pull"], ["#perfil/minha%20dor", "#perfil"], ["#diario/dia/2026-12-25", "#diario/dia/2026-12-25"],
+    // o id do lugar nasce do nome que a pessoa digitou (placeIdFor)
+    [`#academias/${placeIdFor("Clínica dor joelho", [])}/editar`, "#academias"], ["#academias/clinica-dor-joelho/aparelho/leg_press?eq=leg_press", "#academias"], ["#academias/novo", "#academias"], ["#academias", "#academias"],
+    // os outros ids não saem de texto: exercício próprio é sorteado
+    [`#treino/exercicio/${cus}`, `#treino/exercicio/${cus}`],
     ["//mau.exemplo", "#hoje"], ["#entrar", "#hoje"], [7, "#hoje"],
   ] as const) { assert.equal(destinoSemTexto(v), r, String(v)); assert.equal(destinoSemTexto(r), r, "limpar de novo não muda"); }
 });

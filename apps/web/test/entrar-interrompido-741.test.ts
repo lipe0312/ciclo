@@ -250,6 +250,19 @@ test("a sessão de A venceu e quem entra é B: B vê a tela, nunca o que A escre
   assert.doesNotMatch(gravados.join("\n"), /ombro/);
 });
 
+test("lugar com nome digitado: o id não vai ao Google, não fica no aparelho e não abre para outra conta; a mesma conta volta a ele", async () => {
+  const rota = "#academias/clinica-dor-joelho/editar", volta = encodeURIComponent(rota);
+  await assert.rejects(() => M.api("GET", "/api/x", undefined, undefined, "conta-bia"));
+  for (const [conta, destino] of [["conta-bia", rota], ["conta-caio", "#academias"]]) {
+    recargas = 0; respostas["/auth/login"] = () => Response.json({ ok: true, conta });
+    await abrir(`#entrar?volta=${volta}`); tocar("Entrar com Face ID"); await ate(() => recargas === 1, "entrou", 4000); assert.equal(nav.loc.hash, destino);
+  }
+  respostas["/auth/google/inicio"] = () => Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth?state=x" });
+  await abrir(`#entrar?volta=${volta}`); await livre("Continuar com o Google"); tocar("Continuar com o Google"); await ate(() => saidas.length, "foi ao Google", 4000);
+  assert.equal(pedidos.find((x) => x.p === "/auth/google/inicio")!.body.volta, "#academias");
+  assert.doesNotMatch(gravados.join("\n"), /joelho/);
+});
+
 test("o pedido do Google venceu e voltou sem destino: vale o guardado neste aparelho", async () => {
   respostas["/auth/google/inicio"] = () => Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth?state=x" });
   await abrir("#entrar?volta=%23comida"); await livre("Continuar com o Google"); tocar("Continuar com o Google"); await ate(() => saidas.length, "foi ao Google", 4000);
