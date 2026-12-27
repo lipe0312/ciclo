@@ -67,7 +67,7 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 Quando o app quebra num aparelho com a sua sessão, ele manda ao servidor um **relato** para o defeito ser corrigido. **Não é medição de uso**: só sai quando há erro.
 
 - **Vão só quatro coisas, de listas fechadas:** o tipo do erro (por exemplo, `TypeError`), o nome da tela, a versão do app e se é web ou aplicativo. **Nunca** a mensagem do erro, o que você digitou, o endereço da página ou o seu nome. Telas de saúde (Comida, Corpo, Diário, dores, como você se vê) aparecem como "outro".
-- **A linha que o app grava não leva nada que identifique você:** vira uma linha no registro técnico do app na Cloudflare, guardado por até **7 dias**. No banco fica só um contador, para limitar a quantidade, ligado a um código derivado da sua conta e apagado em horas.
+- **A linha que o app grava não leva nada que identifique você:** vira uma linha no registro técnico do app na Cloudflare, guardado por até **7 dias**. No banco fica só um contador, para limitar a quantidade, ligado a um código derivado da sua conta, apagado do banco em horas e das cópias de segurança em até **7 dias**.
 - A Cloudflare, que hospeda o app, pode manter registros próprios de rede (como o endereço IP).
 
 <!-- [advogado] Relato de erro: legítimo interesse (art. 7º, IX) para corrigir defeito, sem dado de saúde; confirmar e incluir na LIA. Prazo de 7 dias é o da documentação da Cloudflare: confirmar no painel. -->

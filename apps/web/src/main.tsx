@@ -27,6 +27,8 @@ iniciarCaptura(); // #744 antes de tudo: o que o boot() soltar também é visto
 // #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
 setHttpErrorHandler((msg, e) => { if (e?.status === 401 && (e.data as { code?: string } | null)?.code !== "sessao_renovada") return; toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined); });
 async function boot() {
+  const aviso = document.getElementById("falha-abrir"); // #744 o JS rodou: o aviso por atraso do index.html sai de cena
+  if (aviso) aviso.hidden = true;
   aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
   // #506 chunk que sumiu num deploy: 1 recarga (lib/tela-lenta/recarga.ts); com treino em andamento ou texto sendo digitado, só avisa.
   // Antes de qualquer await e também na demonstração: o 1º import() pode falhar antes do servidor responder.
@@ -86,6 +88,6 @@ async function boot() {
 // #744 exceção antes do 1º desenho nunca deixa #app vazio: o aviso estático do index.html; recarregar é só no toque (sem laço)
 boot().catch((e) => {
   const aviso = document.getElementById("falha-abrir");
-  if (aviso) aviso.hidden = false;
+  if (aviso) { aviso.setAttribute("class", "entrar-app"); aviso.hidden = false; aviso.focus(); }
   relatarErro(e);
 });

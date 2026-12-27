@@ -125,7 +125,7 @@ async function rotear(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
       const origin = req.headers.get("Origin");
       if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
     }
-    return handleAuth(req, env, async (r, e) => (await authenticateApi(r, e).catch(() => null))?.user ?? null);
+    return handleAuth(req, env, async (r, e) => (await authenticateApi(r, e))?.user ?? null); // #744 banco fora sobe: o handleAuth registra e responde 5xx
   }
 
   if (url.pathname.startsWith("/api/")) {

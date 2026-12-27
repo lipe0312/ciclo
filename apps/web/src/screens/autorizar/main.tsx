@@ -33,3 +33,6 @@ else {
   </section>
 </main>, raiz));
 }
+// #744 o módulo rodou até aqui: o aviso por atraso do autorizar.html sai de cena
+const aviso = document.getElementById("falha-abrir");
+if (aviso) aviso.hidden = true;

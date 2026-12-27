@@ -265,3 +265,35 @@ test("Workers Logs sem o log automático de invocação (URL, cabeçalhos e IP) 
   const c = JSON.parse(txt.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_m, s) => s ?? "").replace(/,(\s*[}\]])/g, "$1"));
   for (const [nome, o] of [["produção", c.observability], ["staging", c.env.staging.observability]]) assert.deepEqual(o, { enabled: true, logs: { enabled: true, invocation_logs: false } }, nome);
 });
+
+test("versões: resposta que não é ok não fica em cache; busca pendurada não prende o próximo relato", async () => {
+  const pagina = () => new Response('<script type="module" crossorigin src="/assets/main-Ab_1-cD9.js"></script>');
+  let chamadas = 0;
+  const env = makeEnv({ ASSETS: { fetch: async () => (++chamadas <= 2 ? new Response("fora", { status: 500 }) : pagina()) } });
+  const l = await espiar(async () => { for (let i = 0; i < 2; i++) assert.equal((await relatar(env, { ...bom, versao: "Ab_1-cD9" })).status, 204); });
+  assert.deepEqual(l.map((x) => /versao=(\S+)/.exec(x)![1]), ["outra", "Ab_1-cD9"]);
+
+  let n = 0;
+  const preso = makeEnv({ ASSETS: { fetch: () => (++n <= 2 ? new Promise<Response>(() => {}) : Promise.resolve(pagina())) } });
+  const l2 = await espiar(async () => {
+    void relatar(preso, bom); // fica pendurado nos assets
+    while (n < 2) await new Promise((r) => setTimeout(r, 5));
+    const r = await Promise.race([relatar(preso, bom), new Promise<null>((ok) => setTimeout(() => ok(null), 2000).unref())]);
+    assert.equal(r?.status, 204, "o segundo relato ficou preso na promessa do primeiro");
+  });
+  assert.equal(l2.length, 1);
+});
+
+test("/auth: banco fora ao achar a conta é 500 com registro, não 401, e não soma falha ao IP", async () => {
+  const env = makeEnv(); quebrar(env, /FROM user WHERE email/);
+  for (const caminho of ["/auth/register/options", "/auth/register"]) {
+    let r: any;
+    const l = await espiar(async () => { r = await call(env, "POST", caminho, { user: "ana", body: {}, headers: { Origin: ORIGEM } }); });
+    if (caminho === "/auth/register") { assert.notEqual(r.status, 401, r.text); continue; }
+    assert.equal(r.status, 500, `${caminho}: ${r.status} ${r.text}`);
+    assert.deepEqual(l, [`auth ${caminho} Error amb=local ref=${r.data.ref}`]);
+  }
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_rate_limit WHERE key LIKE 'f:%'").get().n, 0);
+  const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /authenticateApi\([^)]*\)\.catch/, "nem no /auth nem no OAuth");
+});

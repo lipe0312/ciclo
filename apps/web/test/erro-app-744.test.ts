@@ -2,7 +2,7 @@
 // no teto; o que o app já trata não vira relato; o relato leva só classe, tela, versão e plataforma. Tudo fictício.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -171,4 +171,36 @@ test("o App avisa qual tela desenhou (#claude e rota inexistente não são o nom
   await ate(() => pedidos.some((p) => p.path === "/api/erro-app"));
   assert.equal(JSON.parse(pedidos.find((p) => p.path === "/api/erro-app")!.init.body as string).tela, "hoje");
   M.render(null, r);
+});
+
+test("hash desconhecido: 'Ir para o início' limpa o erro; o aviso é um alerta com a explicação e recebe o foco", async () => {
+  zerar();
+  let quebra = true;
+  const Tela = () => { if (quebra) throw new RangeError("x"); return M.h("p", {}, "tela ok"); };
+  const focados: No[] = [], antes = (No.prototype as any).focus;
+  (No.prototype as any).focus = function (this: No) { focados.push(this); };
+  try {
+    nav.loc.hash = "#naoexiste";
+    const r = nova();
+    M.render(M.h(M.LimiteTela, { chave: "hoje" }, M.h(Tela, {})), r);
+    await ate(() => /Tentar de novo/.test(texto(r)));
+    const alertas = r.todos().filter((n) => n.getAttribute("role") === "alert");
+    assert.equal(alertas.length, 1, "um alerta só, sem aninhar");
+    assert.match(texto(alertas[0]!), /Não consegui montar esta tela.*se repetir, avise/);
+    assert.equal(alertas[0]!.getAttribute("tabindex"), "-1");
+    assert.equal(focados.filter((n) => n === alertas[0]).length, 1, "o foco vai ao aviso uma vez");
+    quebra = false;
+    r.todos().find((n) => n.localName === "a" && /Ir para o início/.test(texto(n)))!.click();
+    await ate(() => /tela ok/.test(texto(r)));
+    assert.match(texto(r), /tela ok/);
+  } finally { (No.prototype as any).focus = antes; }
+});
+
+test("a frase da Evolução não promete 'registros salvos'", () => {
+  for (const a of ["limite.tsx", "estado.ts"]) {
+    const src = readFileSync(join(import.meta.dirname, "..", "src/screens/evolucao", a), "utf8");
+    const frases = src.match(/Não consegui montar a Evolução[^"`]*/g) ?? [];
+    assert.ok(frases.length, a);
+    for (const f of frases) assert.match(f, /O que já foi enviado continua guardado\./, `${a}: ${f}`);
+  }
 });

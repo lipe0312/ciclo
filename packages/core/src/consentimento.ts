@@ -47,7 +47,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-27", sha256: "e7469ecc89398b19a122f492f71ba46083d515ce9b14cdf33b1e54043f002b4f", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
+    doc: "privacidade", versao: "2026-12-27", sha256: "50c92898da1c8d61c2b5cce399a12e42750a17f39bc6c91bf9a7dd6a333a86b6", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -67,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-27", sha256: "83bf1e035f51ee6e6f66160185b17ff59bd3d565099dcaccfd0788b0f6b3447d", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
+    doc: "medicao", versao: "2026-12-27", sha256: "2efb614c42f4686b6ea6dca429a377ea51c01ce047582c04f640b4ff6de70134", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",

@@ -3,4 +3,4 @@ import type { ComponentChildren } from "preact";
 import { LimiteTela } from "../../lib/erro-app/limite.tsx";
 
 export const LimiteErro = ({ children }: { children?: ComponentChildren }) =>
-  <LimiteTela frase="Não consegui montar a Evolução. Seus registros estão salvos.">{children}</LimiteTela>;
+  <LimiteTela frase="Não consegui montar a Evolução. O que já foi enviado continua guardado.">{children}</LimiteTela>;

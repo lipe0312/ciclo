@@ -10,9 +10,9 @@
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-27 | `e7469ecc89398b19a122f492f71ba46083d515ce9b14cdf33b1e54043f002b4f` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-27 | `50c92898da1c8d61c2b5cce399a12e42750a17f39bc6c91bf9a7dd6a333a86b6` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-27 | `83bf1e035f51ee6e6f66160185b17ff59bd3d565099dcaccfd0788b0f6b3447d` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-27 | `2efb614c42f4686b6ea6dca429a377ea51c01ce047582c04f640b4ff6de70134` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; as telas legais só mostram o que foi publicado) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.

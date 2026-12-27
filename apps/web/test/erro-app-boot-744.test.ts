@@ -32,13 +32,24 @@ const prepararJanela = () => Object.assign(globalThis, { window: globalThis, req
 const intervalo = globalThis.setInterval;
 (globalThis as any).setInterval = (f: () => void, ms: number) => { const t = intervalo(f, ms); t.unref(); return t; };
 
-test("index.html tem a tela mínima de recuperação: escondida, sem script e com recarga só no toque", () => {
-  const html = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
-  const bloco = /<div id="falha-abrir"[^>]*\bhidden\b[^>]*>(.*?)<\/div>/s.exec(html)?.[1];
-  assert.ok(bloco, "sem #falha-abrir escondido");
-  assert.match(bloco, /<a [^>]*href=""[^>]*>Tentar de novo<\/a>/);
-  assert.doesNotMatch(bloco, /<script|onclick|http-equiv|registros/i);
+test("as duas páginas têm o aviso estático: sem script, aparece por atraso em CSS (mesmo com 'reduzir movimento'), com role=alert", () => {
+  for (const [arquivo, frase] of [["index.html", /O que já foi enviado continua guardado/], ["autorizar.html", /Nada foi permitido/]] as const) {
+    const html = readFileSync(join(import.meta.dirname, "..", arquivo), "utf8");
+    const [, atributos, bloco] = /<div id="falha-abrir"([^>]*)>(.*?)<\/div>/s.exec(html) ?? [];
+    assert.ok(bloco, `${arquivo}: sem #falha-abrir`);
+    assert.match(atributos!, /class="[^"]*\bespera\b[^"]*"/, arquivo);
+    assert.match(atributos!, /role="alert"/, arquivo); assert.match(atributos!, /tabindex="-1"/, arquivo);
+    assert.doesNotMatch(atributos!, /\bhidden\b/, `${arquivo}: tem de aparecer sozinho se o JS nunca rodar`);
+    assert.match(bloco, frase, arquivo);
+    assert.match(bloco, /<a [^>]*href=""[^>]*>Tentar de novo<\/a>/);
+    assert.doesNotMatch(bloco, /<script|onclick|http-equiv|registros/i);
+    const css = /<style>([^<]*#falha-abrir[^<]*)<\/style>/.exec(html)?.[1] ?? "";
+    assert.match(css, /#falha-abrir\.espera\{visibility:hidden;animation:falha-abrir 0s (1[5-9]|[2-9]\d)s forwards!important\}/, `${arquivo}: atraso longo, que o 'animation:none' do reduzir movimento não apaga`);
+    assert.match(css, /@keyframes falha-abrir\{to\{visibility:visible\}\}/);
+  }
 });
+
+const aviso = () => { let focos = 0; const n = Object.assign(new No(1, "div"), { hidden: false, focus() { focos++; } }); n.setAttribute("class", "entrar-app espera"); return { n, focos: () => focos }; };
 
 test("boot que lança antes de desenhar: mostra a recuperação, relata e não recarrega sozinho", async () => {
   const { mem } = instalarNavegador("#hoje");
@@ -49,11 +60,13 @@ test("boot que lança antes de desenhar: mostra a recuperação, relata e não r
   (globalThis as any).location.reload = () => { recargas++; };
   (globalThis as any).fetch = async (path: string, init?: RequestInit) => { pedidos.push({ path, body: init?.body as string }); return path === "/api/erro-app" ? new Response(null, { status: 204 }) : Response.json({ error: "x" }, { status: 503 }); };
   Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
-  const falha = Object.assign(new No(1, "div"), { hidden: true });
+  const { n: falha, focos } = aviso();
   (document as any).getElementById = (id: string) => { if (id === "app") throw new RangeError("falha fictícia antes do desenho"); return id === "falha-abrir" ? falha : null; };
   await entrada("src/main.tsx");
   await ate(() => !falha.hidden && pedidos.some((p) => p.path === "/api/erro-app"));
   assert.equal(falha.hidden, false, "a tela de recuperação não apareceu");
+  assert.doesNotMatch(falha.getAttribute("class")!, /espera/, "na falha conhecida aparece na hora");
+  assert.equal(focos(), 1, "o foco vai ao aviso");
   assert.equal(recargas, 0);
   assert.equal(JSON.parse(pedidos.find((p) => p.path === "/api/erro-app")!.body!).classe, "RangeError");
 });
@@ -69,10 +82,12 @@ test("/autorizar que quebra ao desenhar: diz que nada foi permitido, não decide
   // resposta fora do formato (escopos não é lista): a tela lança ao desenhar
   (globalThis as any).fetch = async (path: string, init?: RequestInit) => { pedidos.push({ path, method: init?.method, body: init?.body as string }); return path === "/api/erro-app" ? new Response(null, { status: 204 }) : Response.json({ destino: "claude.ai", verificado: true, conta: null, escopos: 5 }); };
   const raiz = document.createElement("div") as unknown as No;
-  (document as any).getElementById = (id: string) => (id === "app" ? raiz : null);
+  const { n: falha } = aviso();
+  (document as any).getElementById = (id: string) => (id === "app" ? raiz : id === "falha-abrir" ? falha : null);
   await entrada("src/screens/autorizar/main.tsx");
   await ate(() => /Tentar de novo/.test(texto(raiz)) && pedidos.some((p) => p.path === "/api/erro-app"));
   assert.match(texto(raiz), /nada foi permitido/i);
+  assert.equal(falha.hidden, true, "o módulo rodou: o aviso estático sai de cena");
   assert.ok(!raiz.todos().some((n) => n.localName === "button" && /Permitir/.test(texto(n))));
   assert.ok(!pedidos.some((p) => p.path === "/oauth/decidir"), "nada foi decidido");
   const relato = JSON.parse(pedidos.find((p) => p.path === "/api/erro-app")!.body!);
@@ -117,4 +132,11 @@ test("tela de consentimento que sai no meio do Face ID não manda o permitir dep
   for (let i = 0; i < 10; i++) await tick();
   assert.equal(pedidos.filter((p) => p === "POST /oauth/decidir").length, 1, "o permitir não foi reenviado");
   assert.deepEqual(saiuDoDestino, []);
+});
+
+test("boot normal desarma o aviso estático antes de esperar o servidor (abertura lenta não mostra erro)", () => {
+  const src = readFileSync(join(import.meta.dirname, "..", "src/main.tsx"), "utf8");
+  const corpo = src.slice(src.indexOf("async function boot()"));
+  const desarma = corpo.indexOf("aviso.hidden = true");
+  assert.ok(desarma > 0 && desarma < corpo.indexOf("await "), "o desarme vem antes do 1º await do boot()");
 });

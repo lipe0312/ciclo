@@ -3,6 +3,7 @@
 import { Component } from "preact";
 import type { ComponentChildren } from "preact";
 import { EstadoLento } from "../aviso/estado-lento.tsx";
+import "../aviso/aviso.css"; // o /autorizar não tem a casca do app: os estilos do estado vêm junto
 import { logDev } from "../aviso/log.ts";
 import { relatarErro } from "./captura.ts";
 import { detalheDoErro } from "./detalhe.ts";
@@ -17,14 +18,17 @@ export class LimiteTela extends Component<Props, Estado> {
   static getDerivedStateFromProps(p: Props, s: Estado) { return p.chave === s.chave ? null : { chave: p.chave, detalhe: null }; }
   static getDerivedStateFromError(e: unknown) { return { detalhe: detalheDoErro(e) }; }
   componentDidCatch(e: unknown) { logDev("tela:render", e); relatarErro(e); }
+  // o foco vai ao aviso quando ele aparece (função fixa: o Preact só a chama quando o elemento monta)
+  focar = (el: HTMLElement | null) => el?.focus();
   render() {
     const d = this.state.detalhe;
     if (d == null) return this.props.children;
     const frase = this.props.frase ?? "Não consegui montar esta tela. O que já foi enviado continua guardado.";
-    const erro = <>
-      <EstadoLento tipo="erro" acao={{ label: "Tentar de novo", onClick: this.props.tentar ?? (() => this.setState({ detalhe: null })) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
-      {!/^#?(hoje)?([/?]|$)/.test(location.hash) && <p class="small estado-x"><a class="link44" href="#hoje">Ir para o início</a></p>}
-    </>;
+    // um alerta só, com o título e a explicação; o "Tentar de novo" e o início ficam junto
+    const erro = <div class="limite-erro" role="alert" tabindex={-1} ref={this.focar}>
+      <EstadoLento tipo="erro" semPapel acao={{ label: "Tentar de novo", onClick: this.props.tentar ?? (() => this.setState({ detalhe: null })) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
+      {!/^#?(hoje)?([/?]|$)/.test(location.hash) && <p class="small estado-x"><a class="link44" href="#hoje" onClick={() => this.setState({ detalhe: null })}>Ir para o início</a></p>}
+    </div>;
     return this.props.moldura ? <main class={this.props.moldura}>{erro}</main> : erro;
   }
 }

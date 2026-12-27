@@ -1,6 +1,6 @@
 # Runbook: do "código ABC123" ao log
 
-O código de 6 caracteres aparece no app quando o servidor falha (5xx). Ele acha **uma** linha no log do Worker. Nada ali identifica a pessoa (ADR-0027).
+O código de 6 caracteres aparece no app quando o servidor falha (5xx). Ele acha **uma** linha no log do Worker. A linha que o app grava não leva dado que identifique a pessoa (ADR-0027).
 
 ## Antes
 - Anote o código, o dia e a hora aproximada, e em qual app foi: produção ou staging (faixa "AMBIENTE DE TESTES").

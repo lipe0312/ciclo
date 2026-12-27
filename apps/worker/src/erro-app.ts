@@ -18,17 +18,21 @@ function pepper(env: Env, req: Request) {
   return "ciclo-erro-dev";
 }
 
-const publicadas = new WeakMap<object, Promise<string[]>>();
-/** As versões que o servidor conhece: o hash da entrada do app e da página de consentimento que ELE publica agora (e "dev"). */
-function versoes(env: Env, req: Request) {
-  let v = publicadas.get(env.ASSETS);
-  if (!v) {
-    v = Promise.all(["/", "/autorizar"].map((p) => env.ASSETS.fetch(new Request(new URL(p, req.url))).then((r) => r.text())))
-      .then((paginas) => ["dev", ...paginas.flatMap((h) => [...h.matchAll(/src="\/assets\/[^"]*-([\w-]{8})\.js"/g)].map((m) => m[1]!))]);
-    publicadas.set(env.ASSETS, v);
-    v.catch(() => publicadas.delete(env.ASSETS)); // falhou: a próxima tenta de novo
-  }
-  return v;
+const publicadas = new WeakMap<object, string[]>();
+/** As versões que o servidor conhece: o hash da entrada do app e da página de consentimento que ELE publica agora (e "dev").
+ *  Só fica em memória o resultado pronto e completo: resposta que falhou não fica, e ninguém espera a busca de outro pedido. */
+async function versoes(env: Env, req: Request): Promise<string[]> {
+  const guardadas = publicadas.get(env.ASSETS);
+  if (guardadas) return guardadas;
+  const porPagina = await Promise.all(["/", "/autorizar"].map(async (p) => {
+    try {
+      const r = await env.ASSETS.fetch(new Request(new URL(p, req.url)));
+      return r.ok ? [...(await r.text()).matchAll(/src="\/assets\/[^"]*-([\w-]{8})\.js"/g)].map((m) => m[1]!) : [];
+    } catch { return []; }
+  }));
+  const todas = ["dev", ...porPagina.flat()];
+  if (porPagina.every((h) => h.length)) publicadas.set(env.ASSETS, todas);
+  return todas;
 }
 
 /** +1 na janela e devolve 0; no teto NÃO grava (como o `contarBalde` do db.ts) e devolve os segundos de espera. */
