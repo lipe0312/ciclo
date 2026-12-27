@@ -1,6 +1,6 @@
 # Medição e cookies
 
-**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620
+**Versão:** 2026-12-26 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620
 
 ## Resumo
 
@@ -21,7 +21,7 @@
 | Avisos já vistos e o código da última conta aberta | Não repetir aviso e não misturar contas |
 | Caminho de telas | Botão Voltar |
 | Treino em andamento, rascunhos e últimas cargas (saúde) | Não perder o treino |
-| Fila do que foi registrado sem sinal (pode ter saúde) | Enviar quando a rede voltar |
+| Fila de **todo registro** até o servidor confirmar (treino, comida, dores, medidas: **saúde**), sem cifra própria. Depois de **30 dias** parado, só sai se você tocar em enviar; o que o servidor recusar fica até você tentar de novo ou descartar | Não perder nem gravar em dobro o que você registrou |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde): respostas ainda não enviadas e os valores já salvos de peso, altura e idade; e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio e não gravar por cima do que mudou em outro lugar |
 | Marca de idade sem resposta, `ciclo:pp-idade`, por conta e **sem a idade** | Pedir a idade de novo se você digitou menos de 18 nos Primeiros passos e não confirmou |
 | Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |
@@ -72,6 +72,7 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 
 ## 6. Histórico de versões
 
+- **2026-12-26:** a fila do aparelho passa a guardar todo registro até o servidor confirmar, não só o feito sem sinal, e diz o que acontece depois de 30 dias.
 - **2026-12-23:** a lista do que fica no aparelho detalha o rascunho dos Primeiros passos e inclui a marca de idade sem resposta, sem a idade.
 - **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os passos dos Primeiros passos que não são de saúde passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada; diz quando a contagem padrão começa e como reclamar dela.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas não entram no total do dia; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.

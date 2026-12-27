@@ -45,6 +45,7 @@ Só para quem escolhe entrar com o Google: o **Google fica sabendo que a pessoa 
 | Força bruta no login | — (WAF e rate limit do painel exigem domínio próprio; não há em `workers.dev`) | 5/min por IP, bloqueio de 15 min após 10 falhas, limite global de recuperação e setup, Turnstile |
 | Robô criando conta | Turnstile (grátis), se o dono ligar | Validação do token no servidor; convite exige o token |
 | Spam de escrita e do Claude | — | 120 escritas/min por pessoa (API e MCP) |
+| Reenvio e chave de envio repetida (ADR-0026) | — | Envio único por conta em 9 rotas: a chave entra no lote da escrita, só o hash dela é guardado, e a mesma chave com outro conteúdo (na foto, outros bytes) é recusada com 422 |
 | Custo e dado na IA de porções (#80) | Workers AI tem cota grátis diária | Só o trecho de comida vai ao provedor, entre « » como dado; saída só JSON validado. 40 chamadas/conta/dia, cache por hash do texto, trava global, teto mensal em US$ para Haiku/OpenAI (só com chave). Open Food Facts recebe só o nome do alimento (ADR-0014). Nada do texto em log |
 
 ## Modelo de ameaças da chave de API (#88, ADR-0015)

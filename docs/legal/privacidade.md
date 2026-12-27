@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
+**Versão:** 2026-12-26 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
 
 ## Resumo
 
@@ -104,6 +104,7 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **Marca de revisão de idade:** some quando a conta é liberada ou apagada.
 - **Registro do administrador:** continua como histórico do que foi feito; quando a sua conta é apagada, ele perde a ligação com você.
 - **O que você apaga:** foto, vídeo ou academia fica **30 dias** na lixeira e depois é eliminado.
+- **Controle de reenvio:** para não gravar duas vezes o que o aparelho manda de novo, guardamos por **30 dias** a hora do envio, o código do registro criado, quando há, e códigos calculados a partir do que foi enviado (o registro ou o arquivo), sem o conteúdo. Continua sendo dado pessoal. Se você apagar o registro antes, esse controle fica até o prazo; se apagar a conta, sai com ela.
 - **Convite não usado:** até 30 dias depois de vencer.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 11).
 - **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador.
@@ -180,6 +181,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-26:** entra o controle de reenvio, guardado por 30 dias (seção 6).
 - **2026-12-23:** entram as respostas opcionais dos Primeiros passos (o que atrapalha o treino, o que você quer cuidar e se você usa IA) e quais delas a IA lê (seções 2, 3 e 4); o aviso de uso grátis passa a valer também para assistentes (seção 4); a marca, só no aparelho, de idade sem resposta (seção 12); e qual empresa recebe cada pedido feito com a chave do app (seção 4).
 - **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5), e a seção 4 lista os dados de saúde que a IA que você ligar pode receber.
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.

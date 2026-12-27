@@ -47,7 +47,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-23", sha256: "9e11f6f24983d08043d6fef042779c50f625d0b4ccce3c50ffe71a1a0e610e2b", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
+    doc: "privacidade", versao: "2026-12-26", sha256: "4938acc1c1adaee372e4c8127223b427f6741b1fc1555fe5bb21532480a304b8", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -67,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-23", sha256: "c8d0d506a41165d2776c1052a5b9d97253f5b973ee507c7e5c174ccdf3ffd9c9", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
+    doc: "medicao", versao: "2026-12-26", sha256: "ba98990b1f1cc3afca971a44c0607f9c53bdd7b0c4310f617cb9efa94c99bf17", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -111,7 +111,7 @@ const VERSAO_RASCUNHO = "2026-12-12";
 /** #624 Versão do texto do Aviso de saúde (rascunho v2). Item desligado: ninguém aceitou ainda. */
 const VERSAO_SAUDE_RASCUNHO = "2026-12-22";
 /** #377 Versão do texto da Política (rascunho) a que os itens de saúde e de transferência remetem. Itens desligados: ninguém aceitou ainda. */
-const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-23";
+const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-26";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
@@ -168,7 +168,7 @@ export const CATALOGO: Catalogo = {
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-23", revogavel: true, efeitoRevogar: "apagar_detalhes" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-26", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -219,18 +219,18 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "maior18@2026-12-10": "64ec004010fba2d28e031df7d9bab7098f75687d2643f212fb2c85287c2925bb",
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
-  "saude_dados@2026-12-23": "bca1b66e2e88011c3175b61c56123781e8ebef18404cda0a54637b49ce355811",
-  "transferencia_internacional@2026-12-23": "1fcbaad0d1249755dca87392efafdee4b6c918d4416e29d5d7f36422154f5b41",
-  "transferencia_google@2026-12-23": "a6215fac16abbd6d35c6c81b146bbe83592b81c4bfafe612857909c8319b8517",
-  "transferencia_ia@2026-12-23": "2e48d4d3d9a7224cb6ddbe86536f1a8f5fe76259e8e6be9ac9c1d16fd6dad278",
-  "transferencia_off@2026-12-23": "66362aa28afd288faa4dbb946b07926a2b87925c08cb7eea4f171b12aa5042a6",
-  "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
-  "medicao_detalhada@2026-12-23": "07ed9409eb1b1ae4a49e5f5db090a9a369fbefabc0ae7f08701fc68e35209605", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
-  "transferencia_app_openai@2026-12-23": "c57e4eac685a563b5dc78c28f497eb445f863635ed7784a7587926e334965e63", // #625
-  "transferencia_app_anthropic@2026-12-23": "d559b42e51c37fadbf136fc1636de5b11648780d6bada725efcdea1db69a4ec0", // #625
-  "transferencia_app_cloudflare@2026-12-23": "79a4ed7c31c5b68a6a42411a65a7a9ac5a911588d1451f4f85dbe8b4e9b3e48d", // #625
-  "transferencia_voz_navegador@2026-12-23": "ee08eea5e4ee706b3f9e0aa4a8f54831b2e3dae9680d3eea7cb4789a5546bb63", // #625
-  "transferencia_voz_cloudflare@2026-12-23": "ea27f18a678832a6cc49e90b28617dc6fc632762b193332d55458adf39b44fe8", // #625
+  "saude_dados@2026-12-26": "82883e0eee94bee1daf82913fbfb6d0ace4afabedf39a7b3f75528b8a41b15b2",
+  "transferencia_internacional@2026-12-26": "61f12cdc904f818e05a30a6d6aad1fee4af689e9f0c005c11f100ff8f18236c1",
+  "transferencia_google@2026-12-26": "9ee1c94775110aa4e9a4c26a9abe7fd6788ca3cede7fac2e9f13cd9cd22d7161",
+  "transferencia_ia@2026-12-26": "1ce0c27fe52a3d243de1115202d1e3d3af74e9e5af8638e8199572b5b69d21e0",
+  "transferencia_off@2026-12-26": "a0b80089fcdbda5513d89775a96c62627c6e0246d4e6d5136d2b809aa6cc90aa",
+  "transferencia_osm@2026-12-26": "61fb9ffef9e48549ea0b2f2c86ee7b71f1810623415f515e9f4afaa8d5376fc9",
+  "medicao_detalhada@2026-12-26": "bd60d93b6d03ca9acb3cf80401ca76ec9fae4e89120beed482de3894d005a6d5", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
+  "transferencia_app_openai@2026-12-26": "e8c79412d06e6f5720bfc05cb885b958c7a313d5cbc5f746df0c5f79d092a314", // #625
+  "transferencia_app_anthropic@2026-12-26": "45ecaa86cc6c8f9c7e463b487e0fbe29d8f86fb4b1609622ce8d3dba4320a087", // #625
+  "transferencia_app_cloudflare@2026-12-26": "df2cb34e5b4f034419790e4c4baa62e084ab81d8a117e9731de713782e9c6ea3", // #625
+  "transferencia_voz_navegador@2026-12-26": "4117d6f0a1f9154f54a74dd8c0a67381367dad69134752a0c7f157af65497aa5", // #625
+  "transferencia_voz_cloudflare@2026-12-26": "5806e56009b7afb025ea0d0815e62bde9e3185069a5dff782f886be2d1c2d51f", // #625
 };
 
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
