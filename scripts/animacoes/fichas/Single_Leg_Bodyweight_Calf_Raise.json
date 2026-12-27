@@ -5,7 +5,7 @@
   "montagem": {"bloco_altura": 0, "pes_meia_largura": 0.06, "maos": "chao", "parede": -0.36, "mao_giro": 6, "mao_ponto": [0.2, -0.36, 1.4]},
   "angulos": {"tornozelo": [0, -36], "polo": [[0.5, -0.2, -1], [0.5, -0.2, -1]]},
   "outro_lado": {
-    "montagem": {"maos": "livre", "joelho_fundo": 1},
+    "montagem": {"maos": "livre"},
     "angulos": {"quadril": -4, "quadril_abducao": 2, "joelho": 92, "tornozelo": -15, "ombro_abducao": 9, "ombro_plano": 0, "ombro_rotacao": 0, "cotovelo": 8, "punho": 0, "pronacao": 90}
   },
   "encosta": [["mao", "parede", 5, "este"]],

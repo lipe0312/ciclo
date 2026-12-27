@@ -21,7 +21,7 @@ Tudo sai em `scripts/animacoes/.saida/`, fora do git: `index.html` (galeria para
 
 1. Escolha o molde mais parecido em `scripts/animacoes/moldes/`.
 2. Crie `scripts/animacoes/fichas/<ID do catálogo>.json` com o molde, **só o que muda**, a adaptação e as fontes.
-3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm), barra guiada ou roldana de carrinho fora do trilho (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
+3. Rode `npm test` e depois `--prova`. O render para se a conferência falhar: ângulo fora da faixa ou a mais de 8° da ficha, implemento dentro do corpo (mais de 12 mm; no cabo e no elástico conta quanto o fio entra na pele), mão ou pé fora do lugar (mais de 5 mm), alavanca que muda de comprimento (mais de 5 mm), perna torcida (mais de 90° entre bacia, coxa e canela), barra guiada ou roldana de carrinho fora do trilho (mais de 5 mm) ou corpo longe do que está em `encosta`. Junta que o apoio resolve (a perna que não segura a bacia, a mão no chão) sai em `pelo_apoio` e não conta como desvio. Com a mão guiada em linha reta (barra, polia), o cotovelo entre dois quadros-chave só não pode passar mais de 8° da faixa deles; a diferença para a ficha sai em `cotovelo_guiado`.
 4. Gere o clipe e revise na galeria.
 
 Uma ficha inteira (os números são só de exemplo):
@@ -50,7 +50,6 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
 - `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `cabeca`, `mao`, `braco` (do ombro ao cotovelo), `antebraco` (do cotovelo ao punho), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`, e com `"este"`, só para o lado que trabalha.
 - Tronco fora do plano, em `angulos`: `giro` roda a coluna no próprio eixo (quase todo no peito) e `lateral` dobra para o lado; + = esquerda. O outro lado recebe o sinal trocado sozinho, então a ficha escreve o movimento uma vez só, mesmo que alterne (`[44, 0, -44]`).
-- `montagem.joelho_fundo: 1`: perna no ar com o joelho perto de 90° ou além; a canela segue a própria frente. Sem isso ela pode virar 180°. Vale também em pé, para a perna de trás do afundo.
 - `fases`: de onde a onde, em quantos segundos, e se é a fase de esforço (o vermelho sobe). A duração do clipe é a soma.
 
 ## Publicar

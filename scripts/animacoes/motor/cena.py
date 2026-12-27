@@ -4,7 +4,7 @@ import json, os, numpy as np
 from boneco import *; from bases import BASES, perna_livre; from maos import MAOS, polo; from implementos import IMPLEMENTOS
 FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
-FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
+FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45), torcao_perna=(0, 90))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
 PARTES = dict(cabeca=("head",), mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
@@ -128,7 +128,7 @@ class Cena:
         elif "rola" in s.m: s.sobe = s.m["assento_altura"] - c.malha(s.pose(0))[:, 2].min() - .010
         elif s.m.get("assento_altura") is not None:  # (null na ficha tira o assento do molde) desce o corpo ate encostar no assento; repete porque a coxa muda de inclinacao quando o corpo desce
             bac = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("pelvis", "root", "upperleg01"))]].sum(1) > .7
-            for _ in range(s.m.get("assento_passadas", 6)):
+            for _ in range(6):
                 w = c.malha(s.pose(0)); falta = s.m["assento_altura"] - w[(bac | tr) & (np.abs(w[:, 0]) < .2), 2].min() - .010
                 if abs(falta) < .001: break
                 s.raiz_z += falta; s.zera()

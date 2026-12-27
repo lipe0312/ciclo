@@ -1,6 +1,6 @@
 {
   "implemento": {"halteres": {}},
-  "montagem": {"base": "em_pe", "apoio": "outro", "pes_meia_largura": 0.12, "pes_giro": 4, "joelho_fundo": 1, "maos": "livre"},
+  "montagem": {"base": "em_pe", "apoio": "outro", "pes_meia_largura": 0.12, "pes_giro": 4, "maos": "livre"},
   "quadros": [0, 1],
   "angulos": {"ombro_abducao": [10, 12], "ombro_plano": [4, 8], "ombro_rotacao": 0, "cotovelo": 8, "punho": 0, "pronacao": 90, "joelho": 20, "tronco": [3, 7], "pe_y": -0.75, "pe_z": 0},
   "outro_lado": {"trabalha": 1, "angulos": {"joelho": [46, 111], "tornozelo": [50, 100], "calcanhar": [54, 68], "pe_y": 0, "pe_z": 0}},
