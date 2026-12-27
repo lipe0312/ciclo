@@ -7,7 +7,8 @@ import { logDev } from "../aviso/log.ts";
 import { relatarErro } from "./captura.ts";
 import { detalheDoErro } from "./detalhe.ts";
 
-type Props = { chave?: string; frase?: string; children?: ComponentChildren };
+// `moldura`: classe do <main> em volta do erro, para a página que não tem a casca do app (/autorizar)
+type Props = { chave?: string; frase?: string; tentar?: () => void; moldura?: string; children?: ComponentChildren };
 type Estado = { chave?: string; detalhe: string | null };
 
 export class LimiteTela extends Component<Props, Estado> {
@@ -19,10 +20,11 @@ export class LimiteTela extends Component<Props, Estado> {
   render() {
     const d = this.state.detalhe;
     if (d == null) return this.props.children;
-    const frase = this.props.frase ?? "Não consegui montar esta tela. Seus registros estão salvos.";
-    return <>
-      <EstadoLento tipo="erro" acao={{ label: "Tentar de novo", onClick: () => this.setState({ detalhe: null }) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
+    const frase = this.props.frase ?? "Não consegui montar esta tela. O que já foi enviado continua guardado.";
+    const erro = <>
+      <EstadoLento tipo="erro" acao={{ label: "Tentar de novo", onClick: this.props.tentar ?? (() => this.setState({ detalhe: null })) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
       {!/^#?(hoje)?([/?]|$)/.test(location.hash) && <p class="small estado-x"><a class="link44" href="#hoje">Ir para o início</a></p>}
     </>;
+    return this.props.moldura ? <main class={this.props.moldura}>{erro}</main> : erro;
   }
 }

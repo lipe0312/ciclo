@@ -2,8 +2,16 @@
 // fetch direto (não o api()): 401 ou aceite pendente não mexem na tela, e o que falha é descartado, nunca vai para a fila offline.
 import { classeDoErro, ignorarErro, podeRelatar, telaDoHash } from "@ciclo/core/erro-app";
 import type { RelatoErro } from "@ciclo/core/erro-app";
-import { SERVER, rotaPublica } from "../api/index.ts";
+import { telaDesenhada } from "./captura.ts";
 import { detalheDoErro } from "./detalhe.ts";
+
+// como no lib/api, que não entra aqui: importá-lo liga a fila offline, e o /autorizar não é lugar de enviar fila
+const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
+/** Rota pública sem conta neste aparelho = sem sessão: nem manda (o servidor recusaria). Com conta, relata em qualquer rota. */
+const semSessao = (hash: string) => {
+  if (!/^#(entrar|convite|privacidade|termos|seguranca)\b/.test(hash)) return false;
+  try { return localStorage.getItem("ciclo:v1:conta") === null; } catch { return true; }
+};
 
 const CHAVE = "ciclo:v1:erros-relatados"; // sessionStorage: o teto vale também depois de recarregar a aba
 let vistos: string[] = (() => {
@@ -18,10 +26,10 @@ const versao = () => document.querySelector?.('script[type="module"][src^="/asse
 /** A casca nativa marca `globalThis.cicloCasca` antes do bundle. */
 const plataforma = () => ((globalThis as { cicloCasca?: boolean }).cicloCasca ? "casca" : "web");
 
-export function relatar(e: unknown, hash: string = location.hash): void {
+export function relatar(e: unknown, tela: string = telaDesenhada(), hash: string = location.hash): void {
   try {
-    if (!SERVER || rotaPublica(hash) || ignorarErro(e, navigator.onLine !== false)) return;
-    const relato: RelatoErro = { classe: classeDoErro(e), tela: telaDoHash(hash), versao: versao(), plataforma: plataforma() };
+    if (!SERVER || semSessao(hash) || ignorarErro(e, navigator.onLine !== false)) return;
+    const relato: RelatoErro = { classe: classeDoErro(e), tela: telaDoHash(tela), versao: versao(), plataforma: plataforma() };
     const chave = `${relato.classe}|${relato.tela}|${detalheDoErro(e)}`;
     if (!podeRelatar(vistos, chave)) return;
     vistos.push(chave); guardar();

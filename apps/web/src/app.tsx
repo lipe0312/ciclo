@@ -27,6 +27,7 @@ import { menu as menuAvatar } from "./screens/conta/avatar.tsx";
 import { Marca } from "./lib/marca/index.tsx";
 import { marcarInicial } from "./lib/lateral/inicial.ts";
 import { LimiteTela } from "./lib/erro-app/limite.tsx";
+import { marcarTela } from "./lib/erro-app/captura.ts";
 import "./lib/lateral/lateral.css";
 marcarInicial(); // #418 lateral aberta/recolhida antes do primeiro desenho (o botão baixa à parte)
 
@@ -135,6 +136,7 @@ export function App() {
   const medida = telaCheia ? null : screen, partes = route2Of(route, screen).parts;
   useEffect(() => { void import("./lib/uso.ts").then((m) => m.tela(medida, partes), () => {}); }, [medida, partes.join("/")]);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
+  marcarTela(presa ? null : telaCheia ? route.screen : screen); // #744 o relato de erro diz a tela desenhada, não o endereço
   if (presa) return null; // #565 sem um quadro sequer do treino salvo antes do aviso
   // #744 toda tela dentro do limite de erro: a que quebrar mostra o erro no lugar dela, sem derrubar o app
   const protegida = (tela: ComponentChild) => <LimiteTela key={route.screen} chave={route.parts.join("/")}>{tela}</LimiteTela>;

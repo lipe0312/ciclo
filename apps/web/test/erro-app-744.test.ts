@@ -6,13 +6,24 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
+// pdf.js é pesado e não roda aqui: módulo vazio no lugar (a tela de exames não é exercitada)
+const semPdf: Plugin = { name: "sem-pdf", setup(b) {
+  b.onResolve({ filter: /^pdfjs-dist/ }, (a) => ({ path: a.path, namespace: "vazio" }));
+  b.onLoad({ filter: /.*/, namespace: "vazio" }, () => ({ contents: "module.exports = {}", loader: "js" }));
+} };
+
+// globais que o navegador já tem e o mini-dom não: window e os agendadores (sem segurar o processo)
+const prepararJanela = () => Object.assign(globalThis, { window: globalThis, requestIdleCallback: () => 0, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, onstorage: null, onpageshow: null });
 const nav = instalarNavegador("#treino/exercicios?nome=Maria");
+prepararJanela();
 const pedidos: { path: string; init: RequestInit }[] = [];
 let responder = async () => new Response(null, { status: 204 });
 (globalThis as any).fetch = async (path: string, init: RequestInit) => { pedidos.push({ path, init }); return responder(); };
+const intervalo = globalThis.setInterval;
+(globalThis as any).setInterval = (f: () => void, ms: number) => { const t = intervalo(f, ms); t.unref(); return t; };
 const CANARIO = "Maria Fictícia 82,5 kg maria@exemplo.test";
 
 let M: any;
@@ -22,13 +33,14 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { LimiteTela } from "./src/lib/erro-app/limite.tsx";
-        export { iniciarCaptura } from "./src/lib/erro-app/captura.ts";
+        export { iniciarCaptura, marcarTela, relatarErro } from "./src/lib/erro-app/captura.ts";
+        export { App } from "./src/app.tsx";
         export { relatar, zerarRelatos } from "./src/lib/erro-app/relato.ts";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, ".."), loader: "ts",
     },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
-    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, define: { "import.meta.env.DEV": "false" },
+    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"], plugins: [semPdf], define: { "import.meta.env.DEV": "false" },
   });
   M = await import(pathToFileURL(out).href);
 });
@@ -36,7 +48,7 @@ const raizes: No[] = [];
 after(() => { for (const r of raizes) M.render(null, r); rmSync(dir, { recursive: true, force: true }); });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 async function ate(ok: () => boolean) { for (let i = 0; i < 300 && !ok(); i++) await tick(); }
-const zerar = () => { pedidos.length = 0; M.zerarRelatos(); nav.loc.hash = "#treino/exercicios?nome=Maria"; };
+const zerar = () => { pedidos.length = 0; M.zerarRelatos(); M.marcarTela("treino"); localStorage.clear(); nav.loc.hash = "#treino/exercicios?nome=Maria"; };
 const corpos = () => pedidos.map((p) => JSON.parse(p.init.body as string));
 const nova = () => { const r = document.createElement("div") as unknown as No; raizes.push(r); return r; };
 
@@ -49,6 +61,8 @@ test("tela que lança: o resto do app fica de pé, há 'Tentar de novo' e caminh
   await ate(() => /Tentar de novo/.test(texto(r)) && pedidos.length > 0);
   const t = texto(r);
   assert.match(t, /navegação/); assert.match(t, /Tentar de novo/); assert.match(t, /Ir para o início/);
+  assert.match(t, /Não consegui montar esta tela\. O que já foi enviado continua guardado\./);
+  assert.doesNotMatch(t, /registros estão salvos/);
   assert.doesNotMatch(t, /Maria|82,5/);
   assert.ok(r.todos().some((n) => n.localName === "a" && n.getAttribute("href") === "#hoje"));
   assert.deepEqual(corpos(), [{ classe: "RangeError", tela: "treino", versao: "dev", plataforma: "web" }]);
@@ -80,7 +94,7 @@ test("captura global: rejeição solta vira um relato; repetida não; enxurrada 
   rejeitar(e); rejeitar(e);
   await ate(() => pedidos.length > 0); await tick();
   assert.deepEqual(corpos(), [{ classe: "TypeError", tela: "treino", versao: "dev", plataforma: "web" }]);
-  for (let i = 0; i < 50; i++) { nav.loc.hash = `#${["hoje", "comida", "diario", "corpo", "perfil", "vida", "semana", "conta", "mais", "chat"][i % 10]}`; rejeitar(new RangeError(String(i))); }
+  for (let i = 0; i < 50; i++) { M.marcarTela(["hoje", "comida", "diario", "corpo", "perfil", "vida", "semana", "conta", "mais", "chat"][i % 10]!); rejeitar(new RangeError(String(i))); }
   await tick(); await tick();
   assert.equal(pedidos.length, 5, "teto da sessão");
   assert.ok(!JSON.stringify(corpos()).includes("Maria"));
@@ -100,7 +114,7 @@ test("evento 'error': vira relato; recurso sem exceção e script de fora (exten
   assert.equal(corpos()[0].classe, "SyntaxError");
 });
 
-test("não vira relato: HttpError já mostrado, cancelamento, chunk que sumiu, sem rede e rota sem sessão", async () => {
+test("não vira relato: HttpError já mostrado, cancelamento, chunk que sumiu, sem rede e rota pública sem conta no aparelho", async () => {
   zerar();
   M.relatar(Object.assign(new Error("recusa"), { status: 400, data: {} }));
   M.relatar(Object.assign(new Error("x"), { name: "AbortError" }));
@@ -122,4 +136,39 @@ test("relato que falha é descartado: sem nova tentativa, sem fila e sem erro no
   M.relatar(new RangeError("x")); await tick();
   assert.equal(pedidos.length, 2);
   responder = async () => new Response(null, { status: 204 });
+});
+
+test("com sessão, rota pública não é descartada", async () => {
+  zerar();
+  localStorage.setItem("ciclo:v1:conta", JSON.stringify("conta-ficticia"));
+  nav.loc.hash = "#termos";
+  M.marcarTela("termos");
+  M.relatar(new TypeError("x"));
+  await tick();
+  assert.deepEqual(corpos().map((c) => c.tela), ["termos"]);
+});
+
+test("relata a tela desenhada, não o hash; tela de saúde desenhada vira 'outro'", async () => {
+  zerar();
+  nav.loc.hash = "#naoexiste";
+  M.marcarTela("conta");
+  M.relatarErro(new TypeError("x"));
+  await ate(() => pedidos.length > 0);
+  M.marcarTela("comida");
+  M.relatarErro(new RangeError("x"));
+  await ate(() => pedidos.length > 1);
+  assert.deepEqual(corpos().map((c) => c.tela), ["conta", "outro"]);
+});
+
+test("o App avisa qual tela desenhou (#claude e rota inexistente não são o nome do hash)", async () => {
+  zerar();
+  nav.loc.hash = "#naoexiste";
+  const r = nova();
+  M.render(M.h(M.App, {}), r);
+  await tick(); await tick();
+  pedidos.length = 0; M.zerarRelatos();
+  M.relatarErro(new URIError("x"));
+  await ate(() => pedidos.some((p) => p.path === "/api/erro-app"));
+  assert.equal(JSON.parse(pedidos.find((p) => p.path === "/api/erro-app")!.init.body as string).tela, "hoje");
+  M.render(null, r);
 });
