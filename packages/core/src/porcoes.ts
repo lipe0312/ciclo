@@ -136,7 +136,8 @@ export const rotuloConfianca = (c: number): Confianca => (c >= 0.7 ? "alta" : c 
 const NUM_W: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, meio: 0.5, meia: 0.5 };
 const termRe = (t: string) => new RegExp(`(?:^|[^a-z])${escRe(t)}(?:s|es)?(?=[^a-z]|$)`);
 const RE_CACHE = new Map<string, RegExp>();
-const casa = (t: string, s: string) => { let r = RE_CACHE.get(t); if (!r) { if (RE_CACHE.size > 400) RE_CACHE.clear(); r = termRe(t); RE_CACHE.set(t, r); } return r.test(s); };
+/** O trecho chega sem as preposições (`limpar`): o termo perde as mesmas, senão "pão de queijo" só casava com "queijo". */
+const casa = (t: string, s: string) => { let r = RE_CACHE.get(t); if (!r) { if (RE_CACHE.size > 400) RE_CACHE.clear(); r = termRe(t.replace(/ d[eoa] /g, " ")); RE_CACHE.set(t, r); } return r.test(s); };
 const fmtN = (n: number) => String(r1(n)).replace(".", ",");
 const nmMedida = (m: string, n: number) => (MEDIDA_NM[m] ?? [m, m])[n > 1 ? 1 : 0];
 

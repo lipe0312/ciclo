@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foodParts, lerQuantidades } from "../src/comida.ts";
-import { reconhecerAlimentos } from "../src/alimentos.ts";
+import { ALIMENTOS_COMUNS, reconhecerAlimentos } from "../src/alimentos.ts";
 import { interpretarComida, separarRefeicoes } from "../src/comida-conversa.ts";
-import { estimarItens, interpretarPorcoes } from "../src/porcoes.ts";
+import { PRATOS, estimarItens, interpretarPorcoes } from "../src/porcoes.ts";
 
 const tela = (t: string) => estimarItens(t, [], []).itens;
 const HOJE = "2026-12-27";
@@ -58,4 +58,23 @@ test("uma colher é uma colher: o singular vale metade de duas", () => {
     assert.equal(uma.g! * 2, duas.g, m);
   }
   assert.equal(tela("uma colher de feijão")[0].medida, "colher de sopa");
+});
+
+test("todo termo da base acha o próprio alimento: pão de queijo não é queijo, pão de forma não é pão francês", () => {
+  for (const a of [...ALIMENTOS_COMUNS, ...PRATOS]) for (const t of a.termos) assert.deepEqual(tela(t).map((i) => i.key), [a.key], t);
+  assert.deepEqual(tela("2 pães de queijo").map((i) => [i.key, i.qtd]), [["pao-queijo", 2]]);
+  assert.deepEqual(tela("pão com queijo").map((i) => i.key), ["pao", "queijo"]);
+});
+
+test("lista colada, sem espaço, não vira decimal", () => {
+  assert.deepEqual(tela("vitamina b12,2 ovos").map((i) => [i.key, i.qtd]), [["ovo", 2]]);
+  assert.deepEqual(tela("arroz 100,200g frango").map((i) => i.key), ["arroz", "frango"]);
+  assert.equal(tela("arroz 100,200g frango")[1].g, 200);
+});
+
+test("\"e meio\" depois do número, do quilo ou do litro soma metade", () => {
+  for (const t of ["1 e 1/2 banana", "1 e ½ banana"]) assert.equal(tela(t)[0].qtd, 1.5, t);
+  assert.equal(tela("um quilo e meio de carne")[0].g, 1500);
+  assert.equal(tela("1 litro e meio de leite")[0].g, 1500);
+  assert.equal(tela("2 ovos e 1/2 banana").length, 2);
 });
