@@ -1,5 +1,6 @@
 // Estado do Diário (#27, #42): check-ins e checkouts de 35 dias, lembrete (recap do período, "mais tarde") e exames.
 // Servidor: /api/diario + /api/diario/abrir + /api/diario/recap. Demonstração: dados fictícios guardados só neste navegador.
+import { cacheConfiavel } from "../store/dono.ts";
 import { C, S, commit, dates, today } from "../store/index.ts";
 import type { FoodRow } from "../store/regras.ts";
 import { acrescentarBebidas, alcoolNoDia, hidratarRespostaAlcool, loadFood, receberAlcool, responderAlcool } from "../store/regras.ts";
@@ -42,7 +43,7 @@ export const recapPendente = (): C.RecapPeriodo | null => D.reminder.recap ?? (D
 
 // ---------- "vai treinar hoje?" (resposta do dia, só neste aparelho) ----------
 const TK = (d: string) => `ciclo:v1:treinar:${d}`;
-export const respostaTreino = (d = hojeDiario()) => lsGet<string | null>(TK(d), null);
+export const respostaTreino = (d = hojeDiario()) => (cacheConfiavel() ? lsGet<string | null>(TK(d), null) : null); // #739
 export function responderTreino(v: "sim" | "nao", d = hojeDiario()) { lsSet(TK(d), v); commit(); }
 
 // ---------- demonstração ----------

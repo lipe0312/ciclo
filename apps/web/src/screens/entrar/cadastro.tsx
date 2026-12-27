@@ -10,6 +10,7 @@
 // (no fluxo da página): o teclado do iPhone não cobre.
 // #433 (D-05, só o visual): o convite com a marca, a frase e um .pri de 56 px no terço de baixo; cada passo com Voltar, "Passo N de 3 · …"
 // e ×; Continuar nunca fica apagado: com algo faltando, o erro aparece em linha embaixo do campo ou da caixa e a tela rola até o primeiro.
+import { reterCache } from "../../lib/store/dono.ts"; // #739 o que está no aparelho pode ser da conta anterior
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
@@ -40,7 +41,7 @@ interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailM
 type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
 /** #433 a palavra de cada etapa da conta no topo ("Passo 1 de 3 · Conta"). */
 const PALAVRA: Partial<Record<Etapa, string>> = { setup: "Código", conta: "Conta", entrar: "Acesso", boas: "Acesso novo", faceid: "Acesso novo" };
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string) { location.hash = h; reterCache(); location.reload(); }
 
 /** `catalogo` só os testes trocam (o "depois de publicar"): em produção é o do core, o mesmo do servidor. */
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalogo = CATALOGO }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void; catalogo?: Catalogo }) {

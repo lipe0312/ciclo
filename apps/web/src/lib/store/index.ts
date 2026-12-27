@@ -83,14 +83,14 @@ const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
 const keySessao = () => LS + (SERVER ? ":srv" : ":demo") + ":sessao";
 const sessaoViva = (s: any) => !!s && !s.finishedAt && C.resolveSession(s, Date.now()).status !== "fechado_auto";
 /** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
- *  Rascunho com dado de saúde não mora aqui: o que volta depois de recarregar vai para ./rascunhos.ts, preso à conta (#739: check-in, checkout,
- *  recap e Comida). O do Chat (`inboxDraft`) e a dor articular do fim do treino (`fb.joint`) seguem só em memória. */
+ *  Rascunho com dado de saúde não mora aqui: o que volta depois de recarregar vai para ./rascunhos.ts, preso à conta e com prazo (#739: check-in,
+ *  checkout, recap e Comida). Exceção: a resposta de dor articular do fim do treino (`fb.joint`) volta com a sessão do dia e sai dos dias
+ *  anteriores na abertura seguinte. O do Chat (`inboxDraft`) segue só em memória. */
 const UI_PERSISTE = ["daysLeft", "minutes", "gymId", "focus", "crowded", "mode", "format", "swapsToday", "locked", "planSource", "minutesSet", "treinoVisto",
   "ckDate", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
 export function uiPersistivel(ui: Record<string, any>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of UI_PERSISTE) if (ui[k] !== undefined) out[k] = ui[k];
-  if (out.fb) out.fb = { ...(out.fb as object), joint: false };
   return out;
 }
 export function saveLocal() {
@@ -105,6 +105,15 @@ function adotarSessaoViva() {
   const s = lsGet<any>(keySessao(), null);
   if (sessaoViva(s) && (!S.session || S.session.id === s.id || S.session.finishedAt)) S.session = s;
 }
+// #739 a resposta de dor articular só vale no dia: os anteriores a perdem na abertura do app
+try {
+  for (let i = localStorage.length; i--;) {
+    const k = localStorage.key(i)!;
+    if (!/^ciclo:v1:srv:\d{4}-\d\d-\d\d$/.test(k) || k === key()) continue;
+    const v = lsGet<any>(k, null);
+    if (v?.ui?.fb?.joint) { delete v.ui.fb.joint; lsSet(k, v); }
+  }
+} catch { /* sem storage */ }
 // #739 entrou outra conta neste aparelho: o que veio do cache da anterior sai da memória
 const UI_INICIAL = JSON.stringify(S.ui);
 aoTrocarDeConta(() => { Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} }); Object.assign(S.ui, JSON.parse(UI_INICIAL)); });
@@ -135,7 +144,8 @@ export async function loadServer() {
   const st = await api("GET", `/api/state?date=${today}`);
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
-  if (confirmarConta(st.account?.id) === "liberada") loadLocal(); // #739 mesma conta de antes do login: volta o que era dela
+  // #739 mesma conta de antes do login: volta o que era dela. Só em página que ainda não tem nada na tela (senão a cópia velha a cobriria)
+  if (confirmarConta(st.account?.id, !S.account?.id) === "liberada" && !S.session) loadLocal();
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
   // Respostas ainda na fila offline (PATCH dos Primeiros passos) entram por cima, para recarregar sem sinal não "desfazer" o passo.

@@ -5,18 +5,21 @@ import { anotarCampos, assinatura, camposValidos, rascunhoVencido } from "@ciclo
 import type { CamposRascunho } from "@ciclo/core";
 import { S, commit } from "./index.ts";
 import { SERVER } from "../api/index.ts";
-import { donoDoAparelho } from "./dono.ts";
+import { CHAVE_RASCUNHOS, donoConfere, donoDoAparelho, limparVencidos } from "./dono.ts";
 import { aoSair, aoVoltar } from "../ciclo-vida/index.ts";
 import { CHAVE_SAIU } from "../saida/marca.ts";
 
-export const CHAVE_RASCUNHOS = "ciclo:v1:rascunhos";
 /** Grava pouco depois da última tecla; ao sair da frente, na hora. */
 export const ATRASO_MS = 300;
 interface Item { em: number; v: unknown }
 type Itens = Record<string, Item>;
 
-// sem rede o app abre sem conta carregada: vale a dona do que está no aparelho (./dono.ts)
-const contaDona = (): string => (SERVER ? (S.account?.id as string | undefined) ?? donoDoAparelho() : "demo");
+// sem rede o app abre sem conta carregada: vale a dona do que está no aparelho (./dono.ts). Aba de conta que já não é a dona: nenhuma.
+const contaDona = (): string => {
+  if (!SERVER) return "demo";
+  const c = (S.account?.id as string | undefined) ?? donoDoAparelho();
+  return c && donoConfere(c) ? c : "";
+};
 const marcaDeSaida = () => { try { return localStorage.getItem(CHAVE_SAIU); } catch { return null; } };
 /** Saíram da conta (aqui ou noutra aba) depois que esta página abriu: nada do que ela tem volta para o aparelho. */
 const saidaAoAbrir = marcaDeSaida();
@@ -28,11 +31,12 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** A conta de agora; trocou de conta, o que estava na memória não é dela. */
 function conta(): string {
   const c = contaDona();
-  if (c !== dona) { if (dona) pendentes.clear(); dona = c; }
+  if (c !== dona) { pendentes.clear(); dona = c; } // digitado sem dono não vai para a conta que aparecer depois
   return c;
 }
 /** O gravado da conta de agora. Achou o de outra conta: apaga. */
 function guardados(c: string): Itens {
+  limparVencidos();
   try {
     const g = JSON.parse(localStorage.getItem(CHAVE_RASCUNHOS) ?? "null") as { conta?: string; itens?: Itens } | null;
     if (!g || !c) return {};
@@ -66,12 +70,22 @@ export function mexidoHa(id: string): number {
   const c = conta(), it = pendentes.has(id) ? pendentes.get(id) : guardados(c)[id];
   return it ? Date.now() - it.em : Infinity;
 }
-export function gravarRascunho(id: string, v: unknown) {
-  conta();
-  pendentes.set(id, { em: Date.now(), v });
+/** O mesmo conteúdo não renova o prazo: só uma mexida conta. */
+export function gravarRascunho(id: string, v: unknown, em = Date.now()) {
+  const c = conta(), antes = pendentes.has(id) ? pendentes.get(id) : guardados(c)[id];
+  if (antes && !rascunhoVencido(antes.em, Date.now()) && assinatura(antes.v) === assinatura(v)) return;
+  pendentes.set(id, { em, v });
   clearTimeout(timer);
   if (typeof document !== "undefined" && document.hidden) descarregar();
   else timer = setTimeout(descarregar, ATRASO_MS);
+}
+/** Formulário sobre uma base: intacto (aberto sem mexer, ou desfeito) não deixa rascunho. */
+export const gravarSeMexeu = (id: string, v: unknown, intacto: boolean) => (intacto ? apagarRascunho(id) : gravarRascunho(id, v));
+/** O registro ganhou o id definitivo: o rascunho dele vai junto, com o mesmo prazo. */
+export function migrarRascunho(de: string, para: string) {
+  const it = pendentes.has(de) ? pendentes.get(de) : guardados(conta())[de];
+  if (!it) return;
+  pendentes.set(para, it); pendentes.set(de, null); descarregar();
 }
 /** Enviado ou descartado: some já. */
 export function apagarRascunho(id: string) {
@@ -102,9 +116,4 @@ export function apagarDepoisDeEnviar(id: string, envio: Promise<unknown>) {
 
 aoSair(descarregar);
 // voltou dias depois com a tela na memória: o vencido sai e a tela redesenha sem ele
-aoVoltar(() => {
-  const c = conta(), agora = Date.now(), vencidos = Object.entries(guardados(c)).filter(([, it]) => rascunhoVencido(it.em, agora));
-  if (!vencidos.length) return;
-  for (const [id] of vencidos) pendentes.set(id, null);
-  descarregar(); commit();
-});
+aoVoltar(() => { if (limparVencidos()) commit(); });

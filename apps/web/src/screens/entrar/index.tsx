@@ -5,6 +5,7 @@
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
 // #433 (D-05): "Que bom te ver de novo" com as abas Entrar | Recuperar acesso; Face ID é o .pri e o Google, secundário; o erro aparece
 // embaixo do botão (ou do campo do código) que falhou; tudo na casca (casca.tsx): uma coluna no iPhone, duas metades no computador.
+import { reterCache } from "../../lib/store/dono.ts"; // #739 o que está no aparelho pode ser da conta anterior
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { go, href, replace } from "../../lib/roteador/index.ts";
@@ -37,7 +38,7 @@ interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usad
 function destino(volta?: string) {
   return volta && /^#[a-z]/.test(volta) && !/^#(entrar|convite)/.test(volta) ? volta : "#hoje";
 }
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string) { location.hash = h; reterCache(); location.reload(); }
 
 export default function Entrar({ route }: { route: Route }) {
   const q = route.query;
