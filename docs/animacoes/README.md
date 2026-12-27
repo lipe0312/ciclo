@@ -96,12 +96,12 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `suporte` guarda a barra, no reto ou no inclinado. `rolos` prende as pernas (banco declinado); `vao` divide a coluna do encosto em duas, para uma alavanca passar no meio | 24 |
 | `barra` | reta, W (`w`) ou no Smith (`guiada`; um número acima de 1 é a altura dos trilhos); `protecao` é a almofada do meio | 22 |
 | `colchonete` | | 19 |
-| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão (a mão anda no arco dele), ou que gira em cima do ombro com o pegador pendurado (`em: "cima"`: voador e o inverso dele). `trava` é o rolo em cima das coxas, `pegadas` ficam ao lado do assento e `estribo` sob os pés (adutora). `assento: "nenhum"` e `anilhas` no braço: uma alavanca só, no meio, de anilhas (cavalinho) | 17 |
+| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão (a mão anda no arco dele), ou que gira em cima do ombro com o pegador pendurado (`em: "cima"`: voador e o inverso dele; com `assento: "peito"` a coluna vai para a frente, depois das mãos). `trava` é o rolo em cima das coxas, `pegadas` ficam ao lado do assento e `estribo` sob os pés (adutora). `assento: "nenhum"` e `anilhas` no braço: uma alavanca só, no meio, de anilhas (cavalinho) | 17 |
 | `banco_romano` | almofada no quadril, rolo atrás do tornozelo e placa nos pés, montados na inclinação das pernas | 1 |
 | `degrau` | altura e lugar | 7 |
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
 | `assento_puxada` / `assento_remada` | bancos da puxada e da remada | 4 / 3 |
-| `elastico` / `scott` | `scott`: `centro` e `comp` levam a almofada ao cotovelo sem pegar o peito, `coluna` afasta a coluna das pernas | 3 / 3 |
+| `elastico` / `scott` | `elastico`: pisado; `entre`, de uma mão à outra, contornando o peito quando encosta; `preso: [x, y, z]`, na mão que trabalha e num poste ao lado. `scott`: `centro` e `comp` levam a almofada ao cotovelo sem pegar o peito, `coluna` afasta a coluna das pernas | 3 / 3 |
 | `carrinho` | o aparelho da base `carrinho`: plataforma e trilhos parados; encosto, ombreiras e pegadores (mãos `alca_ombro`, com `pegada.eixo`) sobem com o corpo | 1 |
 | `roda` / `leg_press` / `maquina_panturrilha` / `parede` | `maquina_panturrilha`: almofadas nos ombros ou, com `em: "quadril"`, um rolo na base das costas | 1 / 2 / 2 / 3 |
 
@@ -130,10 +130,12 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `alternado` | `Dead_Bug` | `salto` | `Star_Jump` |
 | `afundo_parado` | `Split_Squat_with_Dumbbells` | `hack` | `Hack_Squat` |
 | `de_brucos` | `Prone_W_Raise` | `hiperextensao` | `Hyperextensions_Back_Extensions` |
-| `remada_curvada` | `Bent_Over_Two-Dumbbell_Row` | | |
+| `remada_curvada` | `Bent_Over_Two-Dumbbell_Row` | `crucifixo_inverso` | `Reverse_Flyes` |
 | `afundo_atras` | `Dumbbell_Rear_Lunge` | `perna_polia` | `One-Legged_Cable_Kickback` |
 
 `de_brucos` é deitado de barriga para baixo com a testa apoiada e a pausa de 2 s: serve ao W, ao Y e a outras elevações de bruços. `remada_curvada` é o tronco inclinado e parado: halteres, barra ou cavalinho.
+
+`crucifixo_inverso` é o mesmo braço abrindo para trás, com o esforço na abertura e pausa no fim: serve ao voador inverso (`maquina` com `assento: "peito"`), aos cabos cruzados, ao elástico (`entre`), aos halteres com o tronco inclinado ou apoiado no banco e ao face pull (cotovelo que dobra).
 
 `crucifixo` é o braço quase esticado que abre e fecha, com o cotovelo parado: serve ao banco reto e inclinado, ao voador (`maquina` com `em: "cima"`) e às duas polias do crossover.
 

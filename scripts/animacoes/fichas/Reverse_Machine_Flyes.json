@@ -1,0 +1,11 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"maquina": {"assento": "peito", "braco": {"em": "cima", "eixo": 1.5}}},
+  "montagem": {"base": "sentado", "assento_altura": 0.47, "pes_meia_largura": 0.22, "tornozelo_frente": 0.42},
+  "angulos": {"ombro_abducao": 86, "pronacao": 0, "joelho": null, "tronco": 0, "escapula_retracao": 6},
+  "encosta": [["quadril", "maquina", 8], ["tronco", "maquina", 8]],
+  "adaptacao": "Máquina genérica, com a coluna à frente e um braço que gira em cima de cada ombro. A altura do banco, o alcance e os graus são estimativa.",
+  "fontes": [
+    {"titulo": "Reverse Pec Deck (Your PT)", "url": "https://your-pt.com/exercises/reverse-pec-deck/", "leitura": "página inteira, por resumo automático", "usado_para": "de frente para a máquina com o peito no apoio, pegadas na altura dos ombros, pegada neutra, cotovelo pouco dobrado e parado, abrir até a linha do tronco, pausa curta, sem encolher"}
+  ]
+}

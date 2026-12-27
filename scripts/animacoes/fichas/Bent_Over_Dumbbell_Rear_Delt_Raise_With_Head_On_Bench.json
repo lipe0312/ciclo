@@ -1,0 +1,10 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"halteres": {}, "banco": {"encosto": "peito", "assento": 0, "sobe": 0.4, "comp": 0.34}},
+  "angulos": {"ombro_abducao": [45, 92], "ombro_rotacao": [90, -30], "pronacao": [0, 30], "tronco": 45, "joelho": 16, "pescoco": -4},
+  "encosta": [["tronco", "banco", 10], ["cabeca", "banco", 8]],
+  "adaptacao": "A fonte apoia só a testa; o catálogo pede testa e peito num banco inclinado, e o clipe segue o catálogo. O banco a 45°, a posição do pescoço e os graus dos braços são estimativa.",
+  "fontes": [
+    {"titulo": "Head-Supported Rear Delt Raise (Fitloop)", "url": "https://fitloop.app/exercises/bent-over-dumbbell-rear-delt-raise-with-head-on-bench", "leitura": "página inteira, por resumo automático", "usado_para": "testa no banco, halteres pendurados com as palmas frente a frente, arco aberto até os braços ficarem na horizontal, cotovelo pouco dobrado, descida lenta"}
+  ]
+}
