@@ -46,6 +46,8 @@ A ficha junta com o molde em um nível só: objeto com objeto, e o resto a ficha
 - `pegada.polegar: "fechado"`: o polegar dá a volta no pegador. Sem isso ele fica esticado ao lado, como nos primeiros clipes. `pegada.dedos: "aberta"` abre a mão que não segura nada (no peito, no quadril, no ar).
 - `montagem.joelhos_no_chao: true`: na `prancha`, o corpo gira nos joelhos em vez da ponta dos pés (flexão de joelhos).
 - `montagem.parede`: o `y` de uma parede, na `prancha` (flexão na parede). As mãos vão nela, na altura do ombro mais `mao_recuo`, com os dedos para cima, e o corpo gira nos tornozelos. O implemento `parede` desenha a parede, translúcida para não esconder o peito.
+- `montagem.parede_eixo: "x"`: a parede fica de lado, e `parede` é o `x` dela. Com as mãos `chao`, a palma vai no `mao_ponto` (apoio de equilíbrio numa perna só); a opção `y` do implemento centra a parede ali.
+- `montagem.ponta_alta`, em graus, na `ponte`: só o calcanhar apoia e a ponta do pé sai do chão.
 - `"constante": true` numa fase: velocidade igual do começo ao fim, sem acelerar nem frear. É para o movimento em ciclo (os passos), que não pode parar na emenda.
 - `montagem.axila: true`: com o braço acima de 90°, a axila fica com o tronco em vez de estufar para o lado (a correção cresce até 160°). Use em quem leva o braço acima da cabeça.
 - `encosta`: `[["quadril", "colchonete", 5]]` = essa parte do corpo fica a no máximo 5 mm desse implemento o tempo todo. Partes: `cabeca`, `mao`, `braco` (do ombro ao cotovelo), `antebraco` (do cotovelo ao punho), `ombro`, `quadril`, `perna`, `pe`, `tronco` (bacia, coluna, peito e coxa: a barra que sobe rente). Vale para os dois lados; com `"outro"` no fim, só para o lado de `outro_lado`, e com `"este"`, só para o lado que trabalha.
@@ -90,11 +92,11 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | Implemento | Opções | Exercícios |
 |---|---|---|
 | `halteres` | um em cada mão, só um lado (`so`) ou um só nas duas mãos (`centro`) | 31 |
-| `polia` | acessório (barra, barra larga, corda, triângulo, alça) e lugar da roldana; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento de cada lado da corda, do nó até a mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado; `lado`, na alça, põe a coluna por fora (puxar de lado) | 26 |
+| `polia` | acessório (barra, barra larga, corda, triângulo, alça, tornozeleira) e lugar da roldana; `apoio_maos`, com a tornozeleira, a barra em que as mãos se apoiam; `batente: "polegar"` na corda que vem de baixo; `ponta`, o comprimento de cada lado da corda, do nó até a mão; `centro`, um puxador só nas duas mãos, com a roldana em qualquer lado; `lado`, na alça, põe a coluna por fora (puxar de lado) | 26 |
 | `banco` | reto, de lado a lado na frente do corpo (`atravessado`) ou com encosto nas costas, no peito ou no flanco (`lado`); o ângulo vem do tronco. `suporte` guarda a barra, no reto ou no inclinado. `rolos` prende as pernas (banco declinado); `vao` divide a coluna do encosto em duas, para uma alavanca passar no meio | 24 |
-| `barra` | reta, W (`w`) ou no Smith (`guiada`; um número acima de 1 é a altura dos trilhos) | 22 |
+| `barra` | reta, W (`w`) ou no Smith (`guiada`; um número acima de 1 é a altura dos trilhos); `protecao` é a almofada do meio | 22 |
 | `colchonete` | | 19 |
-| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão (a mão anda no arco dele), ou que gira em cima do ombro com o pegador pendurado (`em: "cima"`: voador e o inverso dele). `pegadas` ao lado do assento e `estribo` sob os pés (adutora). `assento: "nenhum"` e `anilhas` no braço: uma alavanca só, no meio, de anilhas (cavalinho) | 17 |
+| `maquina` | assento e um braço rígido que empurra canela, joelho, coxa ou mão (a mão anda no arco dele), ou que gira em cima do ombro com o pegador pendurado (`em: "cima"`: voador e o inverso dele). `trava` é o rolo em cima das coxas, `pegadas` ficam ao lado do assento e `estribo` sob os pés (adutora). `assento: "nenhum"` e `anilhas` no braço: uma alavanca só, no meio, de anilhas (cavalinho) | 17 |
 | `banco_romano` | almofada no quadril, rolo atrás do tornozelo e placa nos pés, montados na inclinação das pernas | 1 |
 | `degrau` | altura e lugar | 7 |
 | `barra_fixa` | uma barra ou duas (`paralela`) | 6 |
@@ -103,7 +105,7 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `carrinho` | o aparelho da base `carrinho`: plataforma e trilhos parados; encosto, ombreiras e pegadores (mãos `alca_ombro`, com `pegada.eixo`) sobem com o corpo | 1 |
 | `roda` / `leg_press` / `maquina_panturrilha` / `parede` | `maquina_panturrilha`: almofadas nos ombros ou, com `em: "quadril"`, um rolo na base das costas | 1 / 2 / 2 / 3 |
 
-**Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `barra_frente` (na frente dos ombros; `polo` levanta os cotovelos), `chao`, `antebraco`, `alca`, `alca_ombro`.
+**Mãos** (`motor/maos.py`): `livre`, `barra`, `neutro`, `barra_costas`, `barra_frente` (na frente dos ombros; `polo` levanta os cotovelos), `barra_quadril` (a barra na dobra do quadril, segura dos lados), `chao`, `antebraco`, `alca`, `alca_ombro`.
 
 **Moldes** (`moldes/*.json`), com uma ficha de exemplo:
 
@@ -129,10 +131,13 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 | `afundo_parado` | `Split_Squat_with_Dumbbells` | `hack` | `Hack_Squat` |
 | `de_brucos` | `Prone_W_Raise` | `hiperextensao` | `Hyperextensions_Back_Extensions` |
 | `remada_curvada` | `Bent_Over_Two-Dumbbell_Row` | | |
+| `afundo_atras` | `Dumbbell_Rear_Lunge` | `perna_polia` | `One-Legged_Cable_Kickback` |
 
 `de_brucos` é deitado de barriga para baixo com a testa apoiada e a pausa de 2 s: serve ao W, ao Y e a outras elevações de bruços. `remada_curvada` é o tronco inclinado e parado: halteres, barra ou cavalinho.
 
 `crucifixo` é o braço quase esticado que abre e fecha, com o cotovelo parado: serve ao banco reto e inclinado, ao voador (`maquina` com `em: "cima"`) e às duas polias do crossover.
+
+`perna_polia` é a perna no ar com tornozeleira, apoiada na máquina da polia baixa: o coice de glúteo, e serve à abdução, à adução e à flexão de quadril no cabo. `afundo_atras` é o passo para trás, com o pé da frente parado.
 
 `remada_livre` é o molde do braço apoiado no banco (uma mão e um joelho): serve à remada unilateral e ao coice.
 
@@ -146,7 +151,6 @@ Com `quadril` nos ângulos, a perna fica no ar e segue só os ângulos, em qualq
 
 **Cabeça do músculo.** Vem do catálogo (`CABECA`), não da ficha: a cabeça sai em vermelho forte e o resto do músculo, claro. O boneco também tem as regiões `triceps_medial`, `antebraco_frente` e `antebraco_tras`, para usar em `porcoes`.
 
-**Ainda sem peça (1):** `One-Legged_Cable_Kickback`.
 
 Tema (`temas.json`): só cores e luz; a cena é a mesma no `escuro` e no `claro`. Peça nova só com um exercício que a use, e nada de nome de exercício no motor: um teste impede os dois.
 

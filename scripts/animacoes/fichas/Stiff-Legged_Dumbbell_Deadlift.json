@@ -1,0 +1,12 @@
+{
+  "molde": "terra",
+  "implemento": {"barra": null, "halteres": {}},
+  "pegada": {"meia_largura": 0.19, "polegar": "fechado"},
+  "angulos": {"ombro_abducao": [16.5, 22.2, 28.4, 35.5, 45.8, 57.2], "joelho": [8, 9, 10, 11, 12, 12], "tornozelo": [3, 0.5, -1.5, -3, -4, -5], "quadril_recuo": null, "tronco": [0, 17, 33, 49, 65, 81]},
+  "encosta": [["perna", "halteres", 20]],
+  "adaptacao": "Os graus são estimativa: joelho de 8 a 12° (a fonte sugere cerca de 20°), canela um pouco para trás e tronco até 81°, com os halteres passando do joelho. A distância entre eles e a perna foi ajustada pela geometria.",
+  "fontes": [
+    {"titulo": "Stiff-Leg Deadlift With A Barbell Or Dumbbells (Onnit)", "url": "https://www.onnit.com/blogs/the-edge/how-to-do-the-stiff-leg-deadlift-with-a-barbell-or-dumbbells", "leitura": "página inteira, por resumo automático", "usado_para": "joelho quase reto e parado, quadril para trás, coluna reta, sem travar o joelho"},
+    {"titulo": "Dumbbell Deadlift (Your PT)", "url": "https://your-pt.com/exercises/dumbbell-deadlift/", "leitura": "página inteira, por resumo automático", "usado_para": "halteres rentes à perna, quadril para trás primeiro, sem inclinar para trás em cima"}
+  ]
+}
