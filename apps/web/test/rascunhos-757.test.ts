@@ -15,8 +15,12 @@ Object.assign(globalThis, { window: globalThis, addEventListener: janela.addEven
 Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] });
 let recusa: { status: number; corpo: unknown } | null = null;
 let semRede = false;
+/** Respostas que um teste quer dar por conta própria (rede lenta, conversa apagada); undefined = a padrão. */
+let rota: (metodo: string, caminho: string, corpo: any) => Promise<Response> | Response | undefined = () => undefined;
 let opcoes: object | null = null;
 globalThis.fetch = async (p, init: any = {}) => {
+  const propria = rota(init.method ?? "GET", String(p), typeof init.body === "string" ? JSON.parse(init.body) : undefined);
+  if (propria) return propria;
   if (opcoes && String(p).endsWith("/options")) return Response.json({ challengeId: "c", options: opcoes });
   if (init.method && init.method !== "GET") {
     if (semRede) throw new TypeError("Failed to fetch");
@@ -40,9 +44,10 @@ async function abrirPagina() {
         export { openSheet, closeSheet, Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
         export { LimiteTela } from "./src/lib/erro-app/limite.tsx";
         export { default as Chat } from "./src/screens/claude/index.tsx";
-        export { FormExame } from "./src/screens/diario/exames.tsx";
+        export { FormExame, Exames } from "./src/screens/diario/exames.tsx";
+        export { chat as estadoDoChat, novaConversa } from "./src/screens/claude/conversa.ts";
         export { D as dor, Marcar, escolher, daConta } from "./src/screens/corpo/marcar.tsx";
-        export { AvisoRascunho } from "./src/lib/store/aviso-rascunho.tsx";
+        export { AvisoRascunho, descartarComDesfazer } from "./src/lib/store/aviso-rascunho.tsx";
         export { send, flush, queue, perfilDaConta } from "./src/lib/api/index.ts";
         export { nomeDoRegistro, textoSerieRecusada, motivoDaFalha } from "./src/lib/faixa/nomes.ts";
         export { abrirLista } from "./src/lib/faixa/lista.tsx";
@@ -60,7 +65,7 @@ async function abrirPagina() {
   return m;
 }
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => { localStorage.clear(); recusa = null; semRede = false; });
+beforeEach(() => { localStorage.clear(); recusa = null; semRede = false; rota = () => undefined; });
 
 const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 const guardado = () => localStorage.getItem("ciclo:v1:rascunhos") ?? "";
@@ -110,28 +115,33 @@ test("chat: o texto não enviado volta depois de recarregar; outra conta não v�
   assert.equal(guardado(), "");
 });
 
-test("laudo: texto e nome voltam, só para a conta dona; sair apaga", async () => {
+test("laudo: nada é guardado no aparelho e o rascunho que sobrou é apagado", async () => {
   const a = await comIa();
   let r = montar(a, a.FormExame, { inicial: "" });
   await tick();
-  digitar(porId(r, "exLabel"), "Exame fictício");
+  digitar(porId(r, "exLabel"), "Exame fictício do Fulano");
   digitar(porId(r, "exText"), "Glicemia 90 mg/dL (fictício)");
+  porId(r, "exText").dispatch("scroll");
   await tick(400);
-  assert.ok(guardado().includes("Glicemia"));
-  assert.deepEqual(Object.keys(localStorage).filter((k) => /exame|laudo/i.test(k)), [], "sem chave própria");
-
+  a.descarregar();
+  const tudo = () => [...Array(localStorage.length).keys()].map((i) => localStorage.getItem(localStorage.key(i)!)).join(" ");
+  assert.doesNotMatch(tudo(), /Glicemia|Fulano/);
   const b = await comIa();
   r = montar(b, b.FormExame, { inicial: "" });
   await tick();
-  assert.equal(porId(r, "exText").value, "Glicemia 90 mg/dL (fictício)");
-  assert.equal(porId(r, "exLabel").value, "Exame fictício");
-
-  const c = await comIa();
-  c.S.account = { id: "conta-b" };
-  r = montar(c, c.FormExame, { inicial: "" });
-  await tick();
   assert.equal(porId(r, "exText").value, "");
-  assert.ok(!guardado().includes("Glicemia"), "o da outra conta saiu do aparelho");
+  assert.equal(porId(r, "exLabel").value, "");
+  // a tela diz isso antes do botão do PDF e do campo
+  const t = texto(r), frase = t.indexOf("Nem o arquivo nem o texto ficam guardados no aparelho");
+  assert.ok(frase >= 0 && frase < t.indexOf("Escolher PDF"), t);
+  assert.match(t, /recarregar ou fechar/);
+
+  localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-a", itens: { exame: { em: Date.now(), v: { n: "x", t: "laudo cru (fictício)" } }, "ck:x": { em: Date.now(), v: 1 } } }));
+  const c = await comIa();
+  montar(c, c.Exames);
+  await tick();
+  assert.ok(!guardado().includes("laudo cru"), "apagado ao abrir os exames");
+  assert.ok(guardado().includes("ck:x"), "os outros ficam");
 });
 
 test("dor: a nota não salva volta, só para a conta dona", async () => {
@@ -159,46 +169,257 @@ test("dor: a nota não salva volta, só para a conta dona", async () => {
 });
 
 /** Tela com o limite de erro em volta (é ele que remonta no Desfazer), mais o lugar do toast. */
-async function telaDoExame(m: any) {
+async function telaDaDor(m: any) {
   const toast = montar(m, m.Toast);
-  const r = montar(m, () => m.h(m.LimiteTela, { chave: "diario" }, m.h(m.FormExame, { inicial: "" })));
+  m.daConta();
+  const r = montar(m, () => m.h(m.LimiteTela, { chave: "corpo" }, m.h(m.Marcar, { folha: true })));
   await tick(60);
   return { r, toast };
 }
 
-test("descartar tem Desfazer: o texto volta na tela e no aparelho", async () => {
+test("descartar tem Desfazer: a nota volta na tela e no aparelho", async () => {
   const a = await comIa();
-  let t = await telaDoExame(a);
-  digitar(porId(t.r, "exText"), "laudo que quase se perdeu (fictício)");
+  let t = await telaDaDor(a);
+  a.escolher("lombar"); await tick();
+  t = await telaDaDor(a);
+  digitar(porId(t.r, "dorNota"), "quase se perdeu (fictício)");
   await tick(400);
   const b = await comIa();
-  t = await telaDoExame(b);
-  botao(t.r, /Descartar texto/)!.click();
+  t = await telaDaDor(b);
+  botao(t.r, /Descartar nota/)!.click();
   await tick(700);
-  assert.equal(porId(t.r, "exText").value, "");
+  assert.equal(porId(t.r, "dorNota").value, "");
   assert.equal(guardado(), "");
   botao(t.toast, "Desfazer")!.click();
   await tick(100);
-  assert.equal(porId(t.r, "exText").value, "laudo que quase se perdeu (fictício)");
+  assert.equal(porId(t.r, "dorNota").value, "quase se perdeu (fictício)");
   assert.ok(guardado().includes("quase se perdeu"));
 });
+
+/** Descarta como a tela faz e devolve o Desfazer do toast. */
+async function descartando(m: any, f: () => void) {
+  const toast = montar(m, m.Toast);
+  m.descartarComDesfazer(f);
+  await tick(60);
+  return () => botao(toast, "Desfazer")!.click();
+}
 
 test("Desfazer não passa por cima do que foi escrito depois nem entrega a outra conta", async () => {
   const a = await comIa();
   a.gravarRascunho("x", "antigo"); a.gravarRascunho("y", "de A"); a.descarregar();
-  let desfazer = a.fotografar();
-  a.apagarRascunho("x");
-  await tick(600);
+  let desfazer = await descartando(a, () => a.apagarRascunho("x"));
   a.gravarRascunho("x", "novo, digitado depois"); a.descarregar();
   desfazer();
   assert.equal(a.lerRascunho("x"), "novo, digitado depois");
 
-  desfazer = a.fotografar();
-  a.apagarRascunho("y");
+  desfazer = await descartando(a, () => a.apagarRascunho("y"));
   a.S.account = { id: "conta-b" };
-  assert.equal(desfazer(), false);
+  desfazer();
   assert.equal(a.lerRascunho("y"), undefined);
   assert.ok(!guardado().includes("de A"));
+});
+
+test("Desfazer não traz de volta o que já foi enviado", async () => {
+  const a = await comIa();
+  // descartar, reescrever, enviar e desfazer
+  a.gravarRascunho("x", "primeiro"); a.descarregar();
+  let desfazer = await descartando(a, () => a.apagarRascunho("x"));
+  a.gravarRascunho("x", "segundo"); a.descarregar();
+  a.apagarEnviado("x");
+  desfazer();
+  assert.equal(a.lerRascunho("x"), undefined, "nem o antigo volta");
+
+  // outro rascunho enviado logo depois do descarte
+  for (const enviar of [(id: string) => a.apagarEnviado(id), (id: string) => a.apagarDepoisDeEnviar(id, Promise.resolve("ok"))]) {
+    a.gravarRascunho("x", "descartado"); a.gravarRascunho("z", "a caminho"); a.descarregar();
+    desfazer = await descartando(a, () => a.apagarRascunho("x"));
+    enviar("z");
+    await tick();
+    desfazer();
+    assert.equal(a.lerRascunho("x"), "descartado");
+    assert.equal(a.lerRascunho("z"), undefined, "o enviado não volta");
+  }
+});
+
+test("Desfazer com a folha que apaga ao terminar de fechar, e com a tela que regrava o que sobrou", async () => {
+  const a = await comIa();
+  a.gravarRascunho("folha", "antes"); a.gravarRascunho("outro", "enviado no meio"); a.descarregar();
+  let desfazer = await descartando(a, () => setTimeout(() => a.apagarRascunho("folha"), 150));
+  a.apagarEnviado("outro");
+  await tick(200);
+  desfazer();
+  assert.equal(a.lerRascunho("folha"), "antes");
+  assert.equal(a.lerRascunho("outro"), undefined);
+
+  a.gravarRascunho("texto", "t"); a.gravarRascunho("previas", ["minha", "outra"]); a.descarregar();
+  desfazer = await descartando(a, () => { a.apagarRascunho("texto"); setTimeout(() => a.gravarRascunho("previas", ["outra"]), 30); });
+  await tick();
+  desfazer();
+  assert.equal(a.lerRascunho("texto"), "t");
+  assert.deepEqual(a.lerRascunho("previas"), ["minha", "outra"]);
+});
+
+test("a conta trocada logo depois do descarte não tem os rascunhos tocados", async () => {
+  const a = await comIa();
+  a.gravarRascunho("x", "de A"); a.gravarRascunho("y", "de A também"); a.descarregar();
+  await descartando(a, () => a.apagarRascunho("x"));
+  a.S.account = { id: "conta-b" };
+  localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-b", itens: { n: { em: Date.now(), v: "de B" } } }));
+  await tick(700);
+  assert.ok(guardado().includes("de B"), guardado());
+});
+
+// ---------- o Chat retomado em rede lenta ----------
+const IA_CHAVE = { usa: [{ provedor: "claude", acesso: ["chave"] }], principal: "claude" };
+function servidorDoChat(c1: () => Promise<Response> | Response) {
+  const enviados: any[] = [];
+  rota = (metodo, caminho, corpo) => {
+    if (caminho === "/api/account/ia") return Response.json({ conector: "nenhum", chaves: [{ provedor: "anthropic", ativo: true }] });
+    if (caminho === "/api/conversas/c1") return c1();
+    if (metodo === "POST" && caminho === "/api/conversas/mensagens") {
+      enviados.push(corpo);
+      if (corpo.conversaId === "apagada") return Response.json({ error: "conversa não encontrada" }, { status: 404 });
+      return Response.json({ conversa: { id: corpo.conversaId === "nova" ? "c2" : corpo.conversaId }, mensagem: { id: "m9" } });
+    }
+    if (caminho === "/api/chat/responder") return Response.json({ mensagem: { papel: "ia", texto: "resposta da IA (fictícia)" }, propostas: [] });
+  };
+  return enviados;
+}
+const comRascunho = (c: string) => localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-a", itens: { chat: { em: Date.now(), v: { t: "pergunta nova (fictícia)", c } } } }));
+const antiga = { id: "m1", papel: "usuario", texto: "mensagem antiga (fictícia)", pedidoId: null, criadaEm: 1 };
+const vezes = (t: string, x: string) => t.split(x).length - 1;
+async function enviarNoChat(m: any) {
+  m.S.profile.ia = IA_CHAVE;
+  const r = chat(m);
+  await tick(80);
+  assert.equal(composer(r).value, "pergunta nova (fictícia)");
+  composer(r).dispatch("keydown", { key: "Enter", shiftKey: false, isComposing: false });
+  await tick(80);
+  return r;
+}
+
+test("chat em rede lenta: envia na conversa do rascunho e a chegada dela não apaga o que foi enviado", async () => {
+  for (const jaTem of [false, true]) { // a lista do servidor pode vir sem a mensagem nova ou já com ela
+    localStorage.clear(); comRascunho("c1");
+    let chega!: (x: Response) => void;
+    const enviados = servidorDoChat(() => new Promise<Response>((r) => { chega = r; }));
+    const m = await comIa();
+    const r = await enviarNoChat(m);
+    assert.equal(enviados[0].conversaId, "c1");
+    chega(Response.json({ mensagens: jaTem ? [antiga, { id: "m9", papel: "usuario", texto: "pergunta nova (fictícia)", pedidoId: null, criadaEm: 2 }, { id: "m10", papel: "ia", texto: "resposta da IA (fictícia)", pedidoId: null, criadaEm: 3 }] : [antiga] }));
+    await tick(80);
+    const t = texto(r);
+    for (const x of ["mensagem antiga", "pergunta nova", "resposta da IA"]) assert.equal(vezes(t, x), 1, `${jaTem} ${x}: ${t}`);
+    assert.equal(m.estadoDoChat.conversaId, "c1");
+  }
+});
+
+test("chat: Nova conversa antes de a antiga chegar não é desfeita; conversa apagada não engole a mensagem", async () => {
+  comRascunho("c1");
+  let chega!: (x: Response) => void;
+  servidorDoChat(() => new Promise<Response>((r) => { chega = r; }));
+  let m = await comIa(); m.S.profile.ia = IA_CHAVE;
+  let r = chat(m); await tick(80);
+  m.novaConversa();
+  chega(Response.json({ mensagens: [antiga] })); await tick(80);
+  assert.ok(!texto(r).includes("mensagem antiga"));
+
+  localStorage.clear(); comRascunho("c1");
+  let enviados = servidorDoChat(() => Response.json({ error: "x" }, { status: 404 }));
+  m = await comIa();
+  await enviarNoChat(m);
+  assert.equal(enviados[0].conversaId, "nova");
+
+  localStorage.clear(); comRascunho("apagada");
+  enviados = servidorDoChat(() => Response.json({}));
+  rota = ((antes) => (metodo: string, caminho: string, corpo: any) => (caminho === "/api/conversas/apagada" ? new Promise<Response>(() => {}) : antes(metodo, caminho, corpo)))(rota);
+  m = await comIa();
+  r = await enviarNoChat(m);
+  assert.deepEqual(enviados.map((x) => x.conversaId), ["apagada", "nova"]);
+  assert.match(texto(r), /resposta da IA/);
+});
+
+test("chat: #chat?texto= troca o rascunho com Desfazer, sem dizer que o do link é recuperado", async () => {
+  comRascunho("c1");
+  const m = await comIa();
+  const toast = montar(m, m.Toast);
+  const r = montar(m, m.Chat, { route: { screen: "chat", parts: ["chat"], query: { texto: "pedido vindo do link (fictício)" } } });
+  await tick(120);
+  assert.equal(composer(r).value, "pedido vindo do link (fictício)");
+  assert.equal(botao(r, /Descartar mensagem/), undefined);
+  assert.match(texto(toast), /trocada/);
+  botao(toast, "Desfazer")!.click();
+  await tick(80);
+  assert.equal(composer(r).value, "pergunta nova (fictícia)");
+  await tick(400);
+  assert.ok(guardado().includes("pergunta nova"));
+});
+
+test("depois do Descartar o foco vai para o campo", async () => {
+  Object.defineProperty(No.prototype, "isConnected", { configurable: true, get() { return this.parentNode !== null || montados.some(([, r]) => r === this); } });
+  const casa = (e: No, seletor: string) => e.localName === seletor.split(/[.:]/)[0] && !(e.localName === "input" && ["hidden", "file", "search"].includes(e.getAttribute("type") ?? ""));
+  (No.prototype as any).querySelector = function (s: string) { return this.todos().find((e: No) => s.split(",").some((x) => casa(e, x.trim()))) ?? null; };
+  let focado: No | null = null;
+  const antes = No.prototype.focus;
+  No.prototype.focus = function () { focado = this; };
+  try {
+    comRascunho("c1"); servidorDoChat(() => Response.json({ mensagens: [] }));
+    const m = await comIa(); m.S.profile.ia = IA_CHAVE;
+    const r = chat(m); await tick(80);
+    botao(r, /Descartar mensagem/)!.click();
+    await tick(200);
+    assert.ok(focado === composer(r), "foco no composer"); // ok() e não equal(): o diff de dois nós trava o relatório
+
+    localStorage.clear(); rota = () => undefined;
+    localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-a", itens: { "dor:lombar": { em: Date.now(), v: { niv: 2, tipo: "muscular", quando: "sempre", ex: "", nota: "nota (fictícia)" } } } }));
+    const d = await comIa();
+    const t = await telaDaDor(d);
+    // em folha aberta, quem perde o foco o manda ao "fechar" (lib/folha): o campo vale mais
+    (No.prototype as any).closest = () => ({ classList: { contains: () => true } });
+    (document as any).activeElement = document.createElement("button");
+    botao(t.r, /Descartar nota/)!.click();
+    await tick(200);
+    assert.ok(focado === porId(t.r, "dorNota"), "foco no campo da nota");
+  } finally { (document as any).activeElement = null; delete (No.prototype as any).closest; No.prototype.focus = antes; delete (No.prototype as any).querySelector; delete (No.prototype as any).isConnected; }
+});
+
+test("folha aberta: o teclado alcança o Desfazer do toast, e só ele fora da folha", async () => {
+  const proto = No.prototype as any, doc = document as any;
+  const guardados = { contains: proto.contains, qsa: proto.querySelectorAll, focus: proto.focus, qs: doc.querySelector, add: doc.addEventListener };
+  let focinDoc: ((e: any) => void) | undefined;
+  proto.contains = function (x: No) { return x === this || this.todos().includes(x); };
+  proto.querySelectorAll = function () { return this.todos().filter((e: No) => e.localName === "button"); };
+  proto.getClientRects = () => [1]; proto.matches = () => false; proto.tabIndex = 0;
+  proto.focus = function () { doc.activeElement = this; focinDoc?.({ target: this }); };
+  Object.assign(globalThis, { getComputedStyle: () => ({ visibility: "visible" }) });
+  const desfazer = document.createElement("button") as unknown as No, fora = document.createElement("button") as unknown as No;
+  let comToast = true;
+  doc.querySelector = (s: string) => (comToast && s.includes(".toast") ? desfazer : null);
+  doc.addEventListener = (t: string, f: (e: any) => void) => { if (t === "focusin") focinDoc = f; };
+  try {
+    const m = await comIa();
+    const raiz = document.createElement("div") as unknown as No;
+    let k = 0;
+    const desenhar = () => m.render(m.h(m.Folha, { tick: ++k }), raiz);
+    montados.push([m, raiz]);
+    m.setSheetRerender(desenhar); desenhar();
+    m.openSheet(() => m.h("div", {}, m.h("button", {}, "um"), m.h("button", {}, "dois")));
+    await tick();
+    const [um, dois] = raiz.todos().filter((e) => e.localName === "button");
+    const tab = (shiftKey = false) => { const e = Object.assign(new Event("keydown", { cancelable: true }), { key: "Tab", shiftKey }); dispatchEvent(e); return e.defaultPrevented; };
+    dois!.focus(); assert.equal(tab(), true); assert.ok(doc.activeElement === desfazer, "do fim da folha para o Desfazer");
+    desenhar(); await tick(); assert.ok(doc.activeElement === desfazer, "redesenhar não puxa o foco de volta");
+    tab(); assert.ok(doc.activeElement === um, "do Desfazer volta ao começo");
+    tab(true); assert.ok(doc.activeElement === desfazer);
+    tab(true); assert.ok(doc.activeElement === dois);
+    fora.focus(); assert.ok(doc.activeElement === um, "o resto da página continua fechado");
+    comToast = false;
+    dois!.focus(); tab(); assert.ok(doc.activeElement === um, "sem toast, como antes");
+  } finally {
+    Object.assign(proto, { contains: guardados.contains, querySelectorAll: guardados.qsa, focus: guardados.focus });
+    delete proto.getClientRects; delete proto.matches; delete proto.tabIndex;
+    doc.querySelector = guardados.qs; doc.addEventListener = guardados.add; doc.activeElement = null;
+  }
 });
 
 test("erro dentro da folha fica na folha, com saída; a tela de baixo continua", async () => {
@@ -215,6 +436,11 @@ test("erro dentro da folha fica na folha, com saída; a tela de baixo continua",
       await tick();
       assert.match(texto(raiz), /tela de baixo/);
       assert.match(texto(raiz), /Não consegui montar esta folha/);
+      // um título só
+      assert.deepEqual(raiz.todos().filter((e) => e.localName === "h2").map(texto), ["Algo deu errado"]);
+      assert.equal(vezes(texto(raiz), "Algo deu errado"), 1);
+      assert.doesNotMatch(texto(raiz), /Não deu para abrir/);
+      assert.ok(botao(raiz, "Tentar de novo"));
       assert.ok(!texto(raiz).includes("com texto da pessoa"));
       const fechar = campo(raiz, (e) => e.getAttribute("aria-label") === "Fechar");
       assert.ok(fechar, "tem como sair");

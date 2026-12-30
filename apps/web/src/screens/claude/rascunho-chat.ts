@@ -2,6 +2,7 @@
 // conversa aberta e a posição da rolagem. A memória (S.ui.inboxDraft) também tem dono: trocou a conta, nada dela fica para a próxima.
 import { useEffect, useState } from "preact/hooks";
 import { S, commit } from "../../lib/store/index.ts";
+import { toast } from "../../lib/ui/index.tsx";
 import { apagarRascunho, contaDoRascunho, descarregar, gravarRascunho, lerRascunho, mexidoHa } from "../../lib/store/rascunhos.ts";
 import { aoSair } from "../../lib/ciclo-vida/index.ts";
 import { abrirConversa, chat, novaConversa } from "./conversa.ts";
@@ -41,12 +42,23 @@ export function guardarChat(texto: string) {
 }
 /** Enviado (ou já na fila): sai, a não ser que outra coisa tenha sido escrita enquanto isso. */
 export function chatEnviado(texto: string) {
-  if (lerRascunho<Guardado>(ID)?.t.trim() === texto) apagarRascunho(ID);
+  if (lerRascunho<Guardado>(ID)?.t.trim() === texto) apagarRascunho(ID, true);
 }
 export function descartarChat() { S.ui.inboxDraft = ""; apagarRascunho(ID); commit(); }
+/** `#chat?texto=`: o texto do link entra no composer; o que estava por enviar não some calado. */
+export function trocarChat(texto: string) {
+  const salvo = daConta() ? lerRascunho<Guardado>(ID)?.t : "", antes = S.ui.inboxDraft || salvo, de = contaDoRascunho();
+  const por = (t: string) => { S.ui.inboxDraft = t; guardarChat(t); commit(); };
+  por(texto);
+  if (!antes?.trim() || antes.trim() === texto) return;
+  toast("Sua mensagem não enviada foi trocada pelo texto do link", { tom: "info", acao: { rotulo: "Desfazer", fn: () => {
+    if (contaDoRascunho() === de && (!S.ui.inboxDraft || S.ui.inboxDraft === texto)) por(antes); // o que foi escrito depois fica
+  } } });
+}
 
-/** Na tela do Chat: traz de volta o que não foi enviado. Devolve se é um rascunho recuperado (para o aviso com o "Descartar"). */
-export function useRascunhoChat(): boolean {
+/** Na tela do Chat: traz de volta o que não foi enviado. Devolve se é um rascunho recuperado (para o aviso com o "Descartar") e como
+ *  deixar de dizer isso (o texto foi trocado). */
+export function useRascunhoChat(): [boolean, () => void] {
   const [recuperado, setRecuperado] = useState(false);
   const conta = contaDoRascunho();
   useEffect(() => {
@@ -54,8 +66,8 @@ export function useRascunhoChat(): boolean {
     const g = lerRascunho<Guardado>(ID);
     if (!g?.t) return;
     S.ui.inboxDraft = g.t; setRecuperado(true); commit();
-    if (g.c && !chat.conversaId && !chat.msgs.length) {
-      void abrirConversa(g.c).then(() => { if (g.r) setTimeout(() => voltarRolagem(g.r!), 100); });
+    if (g.c && (!chat.conversaId || chat.conversaId === g.c) && !chat.msgs.length) {
+      void abrirConversa(g.c, true).then(() => { if (g.r) setTimeout(() => voltarRolagem(g.r!), 100); });
     }
   }, [conta]);
   // enviado ou apagado: o que for escrito depois não é "recuperado"
@@ -68,5 +80,5 @@ export function useRascunhoChat(): boolean {
     gravarRascunho(ID, r ? { ...resto, r } : resto, Date.now() - mexidoHa(ID));
     descarregar();
   }), []);
-  return recuperado && !!S.ui.inboxDraft;
+  return [recuperado && !!S.ui.inboxDraft, () => setRecuperado(false)];
 }

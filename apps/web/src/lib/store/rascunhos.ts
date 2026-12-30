@@ -1,7 +1,6 @@
 // #739 Rascunhos de tela no aparelho: o que a pessoa escreveu e ainda não salvou (check-in, checkout, recap, comida e folhas). Presos à
 // conta dona, com validade de 48 h (core); somem ao enviar, descartar, sair ou apagar a conta (limparNavegador esvazia o localStorage).
-// É dado de saúde no aparelho: nunca senha, código ou token. #757 o texto ainda não enviado do laudo, do Chat e da nota de dor também
-// mora aqui, com as mesmas travas (conta dona, 48 h, apagado ao enviar, descartar ou sair). Telas sob demanda o usam: fora do JS inicial.
+// É dado de saúde no aparelho: nunca senha, código, token ou texto de laudo. Telas sob demanda o usam: fora do JS inicial.
 import { anotarCampos, assinatura, camposValidos, rascunhoVencido } from "@ciclo/core";
 import type { CamposRascunho } from "@ciclo/core";
 import { S, commit } from "./index.ts";
@@ -78,6 +77,7 @@ export function mexidoHa(id: string): number {
 export function gravarRascunho(id: string, v: unknown, em = Date.now()) {
   const c = conta(), antes = pendentes.has(id) ? pendentes.get(id) : guardados(c)[id];
   if (antes && !rascunhoVencido(antes.em, Date.now()) && assinatura(antes.v) === assinatura(v)) return;
+  anotar(id, v);
   pendentes.set(id, { em, v });
   clearTimeout(timer);
   if (typeof document !== "undefined" && document.hidden) descarregar();
@@ -91,9 +91,11 @@ export function migrarRascunho(de: string, para: string) {
   if (!it) return;
   pendentes.set(para, it); pendentes.set(de, null); descarregar();
 }
-/** Enviado ou descartado: some já. */
-export function apagarRascunho(id: string) {
+/** Enviado ou descartado: some já. `enviado`: o Desfazer de um descarte nunca o traz de volta. */
+export function apagarRascunho(id: string, enviado = false) {
+  if (enviado) anotar(id, null, true);
   if (lerRascunho(id) === undefined && !pendentes.has(id)) return;
+  if (!enviado) anotar(id, null);
   pendentes.set(id, null); descarregar();
 }
 /** Os ids vivos com este começo, o mexido por último primeiro. */
@@ -103,24 +105,30 @@ export function rascunhosCom(prefixo: string): string[] {
     .sort((a, b) => b[1].em - a[1].em).map(([id]) => id);
 }
 
-/** #757 Tempo para o "Descartar" terminar (a folha fecha animada antes de apagar). */
-const ASSENTA_MS = 500;
-/** Foto do guardado antes de um "Descartar"; o que volta é o Desfazer. Repõe só o que o descarte tirou ou mudou, na mesma conta, e nunca
- *  por cima do que foi escrito depois. Devolve se algo voltou. */
+// ---------- Desfazer do "Descartar" (#757) ----------
+/** Tempo para o descarte terminar (a folha fecha animada antes de apagar) e até quando o Desfazer segue atento aos envios. */
+const ASSENTA_MS = 500, VALE_MS = 60_000;
+/** Cada mexida avisa as fotos abertas; a que venceu sai. */
+type Foto = (id: string, v: unknown, enviado: boolean) => boolean;
+const fotos = new Set<Foto>();
+const anotar = (id: string, v: unknown, enviado = false) => fotos.forEach((f) => { if (!f(id, v, enviado)) fotos.delete(f); });
+/** Foto do guardado antes de um "Descartar"; a função devolvida é o Desfazer. Repõe só o que o descarte tirou ou mudou (a 1ª mexida logo
+ *  depois do toque), na mesma conta: o que foi reescrito depois fica, e o que foi enviado não volta. Devolve se algo voltou. */
 export function fotografar(): () => boolean {
-  const c = conta();
-  const vivos = (): Itens => Object.fromEntries(rascunhosCom("").map((id) => [id, (pendentes.get(id) ?? guardados(c)[id])!]));
-  const antes = vivos();
-  let depois: Itens | undefined;
-  const medir = () => (depois ??= vivos());
-  const t = setTimeout(medir, ASSENTA_MS);
-  (t as { unref?: () => void }).unref?.(); // só no teste (Node)
+  const c = conta(), t0 = Date.now(), primeiro = new Map<string, string>(), enviados = new Set<string>();
+  // o registro no prazo do Desfazer da Comida é envio, não rascunho: reposto, seria enviado de novo
+  const antes = rascunhosCom("").filter((id) => !id.startsWith("comida:pend:")).map((id) => [id, (pendentes.get(id) ?? guardados(c)[id])!] as const);
+  const foto: Foto = (id, v, enviado) => {
+    const passou = Date.now() - t0;
+    if (enviado) enviados.add(id); else if (passou <= ASSENTA_MS && !primeiro.has(id)) primeiro.set(id, assinatura(v));
+    return passou < VALE_MS;
+  };
+  fotos.add(foto);
   return () => {
-    clearTimeout(t);
+    fotos.delete(foto);
     if (!c || conta() !== c || marcaDeSaida() !== saidaAoAbrir) return false;
-    const fim = medir(), agora = vivos(), igual = (a?: Item, b?: Item) => assinatura(a?.v ?? null) === assinatura(b?.v ?? null);
     let voltou = false;
-    for (const [id, it] of Object.entries(antes)) if (!igual(fim[id], it) && igual(agora[id], fim[id])) { pendentes.set(id, it); voltou = true; }
+    for (const [id, it] of antes) if (!enviados.has(id) && primeiro.get(id) === assinatura(lerRascunho(id) ?? null)) { pendentes.set(id, it); voltou = true; }
     descarregar();
     return voltou;
   };
@@ -138,10 +146,10 @@ export function mexerCampos(id: string, salvo: object, mudanca: object): CamposR
 /** O rascunho só some quando o envio chegou (ou entrou na fila): fechado no meio, ele volta. Mexeu de novo enquanto isso: fica. */
 export function apagarDepoisDeEnviar(id: string, envio: Promise<unknown>) {
   const enviado = assinatura(lerRascunho(id));
-  void envio.then((r) => { if (r !== "erro" && (r !== "fila" || filaGravada()) && assinatura(lerRascunho(id)) === enviado) apagarRascunho(id); }, () => {});
+  void envio.then((r) => { if (r !== "erro" && (r !== "fila" || filaGravada()) && assinatura(lerRascunho(id)) === enviado) apagarRascunho(id, true); }, () => {});
 }
 /** Depois de um envio aceito ou posto na fila: só apaga se a fila foi mesmo gravada no aparelho (#739). */
-export function apagarEnviado(id: string) { if (filaGravada()) apagarRascunho(id); }
+export function apagarEnviado(id: string) { if (filaGravada()) apagarRascunho(id, true); }
 
 aoSair(descarregar);
 // voltou dias depois com a tela na memória: o vencido sai e a tela redesenha sem ele

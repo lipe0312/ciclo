@@ -8,11 +8,29 @@ import { apagarRascunho, fotografar, gravarSeMexeu, lerRascunho } from "./rascun
 
 /** Evento que avisa a tela (e a folha) para reler o aparelho: o limite de erro em volta dela a remonta. */
 export const RASCUNHO_VOLTOU = "ciclo:rascunho-voltou";
+/** O `limpar` de useRascunho serve ao envio e ao descarte: só durante o descarte o Desfazer pode trazer de volta. */
+let descartando = false;
 /** #757 "Descartar" com Desfazer (o toast de 5 s do app): descarta já e, se a pessoa voltar atrás, repõe e remonta. */
 export function descartarComDesfazer(descartar: () => void) {
   const desfazer = fotografar();
-  descartar();
+  descartando = true;
+  try { descartar(); } finally { descartando = false; }
   toast("Rascunho descartado", { tom: "info", acao: { rotulo: "Desfazer", fn: () => { if (desfazer()) dispatchEvent(new Event(RASCUNHO_VOLTOU)); } } });
+}
+
+const CAMPO = "textarea, input:not([type=hidden]):not([type=file])";
+/** #757 O botão some junto com o aviso: o foco, que cairia no body, vai para o campo de onde o rascunho saiu (sem campo, para o Desfazer). */
+function devolverFoco(botao: Element) {
+  const acima: Element[] = [];
+  for (let e = botao.parentNode as Element | null; e?.querySelector && e !== document.body; e = e.parentNode as Element | null) acima.push(e);
+  const folha = botao.closest?.(".sheet");
+  setTimeout(() => {
+    const atual = document.activeElement;
+    // em folha aberta o foco caiu no "fechar" (é o que a folha faz quando ele some): o campo vale mais; fechada, ela já devolveu o foco
+    if (folha ? !folha.classList.contains("open") : atual && atual !== document.body && atual !== botao) return;
+    const campo = acima.find((e) => e.isConnected && e.querySelector(CAMPO))?.querySelector<HTMLElement>(CAMPO);
+    (campo ?? document.querySelector<HTMLElement>(".toast-acao"))?.focus();
+  }, 100);
 }
 
 /** Só um por vez na área; `oQue` diz o que o "Descartar" joga fora. */
@@ -21,7 +39,7 @@ export function AvisoRascunho({ onDescartar, oQue = "rascunho" }: { onDescartar:
   useEffect(() => setTxt("Rascunho recuperado"), []); // o role=status já está na tela quando o texto chega: o leitor anuncia
   return <div class="row between wrapx rascunho-aviso">
     <Dica estado="info" texto role="status">{txt}</Dica>
-    <Botao v="texto" onClick={() => descartarComDesfazer(onDescartar)}>Descartar {oQue}</Botao>
+    <Botao v="texto" onClick={(e) => { devolverFoco(e.currentTarget as Element); descartarComDesfazer(onDescartar); }}>Descartar {oQue}</Botao>
   </div>;
 }
 
@@ -43,6 +61,6 @@ export function useRascunho<T extends object>(id: string, base: T, de: unknown =
     atual.current = { ...atual.current, ...p }; setV(atual.current);
     gravarSeMexeu(id, { de: marca, v: semLocal(atual.current) }, dito(atual.current) === dito(base)); // só andar pelos passos não guarda
   };
-  const limpar = () => { apagarRascunho(id); atual.current = base; setV(base); setRecuperado(false); };
+  const limpar = () => { apagarRascunho(id, !descartando); atual.current = base; setV(base); setRecuperado(false); };
   return { v, atual, muda, recuperado, limpar };
 }

@@ -19,7 +19,7 @@ import { ClaudeLigado, MemoriaCard, loadClaude, useClaude } from "./memoria.tsx"
 import { FaixaPedidos, MiniPrompt } from "./faixa.tsx";
 import { hhmm } from "./caixa.tsx";
 import { Composer } from "./composer.tsx";
-import { guardarChat, useRascunhoChat } from "./rascunho-chat.ts";
+import { guardarChat, trocarChat, useRascunhoChat } from "./rascunho-chat.ts";
 import { abrirConversa, apagarConversa, carregarConversas, chat, iaDoDemo, mudou, novaConversa, novaResposta, propostaMudou, tentarDeNovo, useChat } from "./conversa.ts";
 import { CardProposta } from "./proposta.tsx";
 import { RotinasCard } from "./rotinas.tsx";
@@ -146,7 +146,7 @@ export default function Chat({ route }: { route: Route }) {
   const e = useEnvio();
   const editando = useEditando();
   const [foco, setFoco] = useState(0);
-  const recuperado = useRascunhoChat();
+  const [recuperado, esquecerRecuperado] = useRascunhoChat();
   const draft = (S.ui.inboxDraft ?? "").trim().length > 0;
   const [tem, setTem] = useState(draft);
   useEffect(() => { if (tem !== draft) setTem(draft); }); // digitar só vira desenho quando passa a ter (ou deixa de ter) texto
@@ -162,7 +162,7 @@ export default function Chat({ route }: { route: Route }) {
   useEffect(() => {
     if (pre == null) return;
     const v = CH.validarMensagem(pre);
-    if (v.ok) { S.ui.inboxDraft = v.texto; guardarChat(v.texto); setTem(true); commit(); setFoco((n) => n + 1); }
+    if (v.ok) { trocarChat(v.texto); esquecerRecuperado(); setTem(true); setFoco((n) => n + 1); }
     replace("#chat");
   }, [pre]);
   useEffect(() => { fim.current?.scrollIntoView?.({ block: "end" }); }, [chat.msgs.length, chat.pensando]);

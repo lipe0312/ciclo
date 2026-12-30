@@ -43,6 +43,10 @@ export function closeSheet() {
 }
 export const isSheetOpen = () => !!content;
 
+// #757 o toast com ação (o "Desfazer") fica fora da folha: o foco preso aceita esse botão, e só ele
+const doToast = () => document.querySelector<HTMLElement>(".toast.show .toast-acao");
+const preso = (el: HTMLElement, x: Node | null) => el.contains(x) || (!!x && x === doToast());
+
 function focaveis(el: HTMLElement) {
   return [...el.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,summary,[tabindex]")].filter((item) =>
     item.tabIndex >= 0 && !item.matches(":disabled") && item.getClientRects().length && getComputedStyle(item).visibility === "visible");
@@ -55,7 +59,7 @@ export function Folha({ tick }: { tick: number }) {
   useLayoutEffect(() => {
     const el = ref.current;
     document.documentElement.classList.toggle("folha-on", open);
-    if (open && el && !el.contains(document.activeElement)) (focaveis(el)[0] ?? el).focus({ preventScroll: true });
+    if (open && el && !preso(el, document.activeElement)) (focaveis(el)[0] ?? el).focus({ preventScroll: true });
   });
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -64,16 +68,15 @@ export function Folha({ tick }: { tick: number }) {
       // Esc fecha só a folha (o "voltar" da tela vê o defaultPrevented e não sai junto).
       if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
       if (e.key !== "Tab" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
-      const itens = focaveis(el), atual = document.activeElement as HTMLElement | null;
-      const primeira = itens[0], ultima = itens.at(-1);
-      if (!atual || !itens.includes(atual) || atual === (e.shiftKey ? primeira : ultima)) {
-        e.preventDefault();
-        ((e.shiftKey ? ultima : primeira) ?? el).focus();
-      }
+      const toast = doToast(), itens = focaveis(el), passo = e.shiftKey ? -1 : 1;
+      if (toast) itens.push(toast);
+      const i = itens.indexOf(document.activeElement as HTMLElement), j = i < 0 ? Math.min(passo, 0) : i + passo;
+      // fora da lista ou na borda, dá a volta; com o toast (longe da folha no DOM) o navegador não chega sozinho
+      if (toast || i < 0 || !itens[j]) { e.preventDefault(); (itens.at(j % itens.length) ?? el).focus(); }
     };
     const foco = (e: FocusEvent) => {
       const el = ref.current;
-      if (content && el && !el.contains(e.target as Node)) (focaveis(el)[0] ?? el).focus();
+      if (content && el && !preso(el, e.target as Node)) (focaveis(el)[0] ?? el).focus();
     };
     addEventListener("keydown", tecla);
     document.addEventListener("focusin", foco);
@@ -86,8 +89,7 @@ export function Folha({ tick }: { tick: number }) {
     <div ref={ref} class={`sheet ${open ? "open" : ""} ${grande ? "grande" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabIndex={-1}>
       {open && <span class="grabber alca" aria-hidden="true" />}
       {/* #757 limite próprio: o que quebra dentro da folha aparece nela, com o fechar, e a tela de baixo continua */}
-      {content && <LimiteTela chave={String(vez)} frase="Não consegui montar esta folha. O que já foi enviado continua guardado."
-        folha={<SheetHead kicker="Erro" title="Não deu para abrir" />}><Conteudo c={content} /></LimiteTela>}</div>
+      {content && <LimiteTela chave={String(vez)} folha={<SheetHead kicker="" title="Algo deu errado" />}><Conteudo c={content} /></LimiteTela>}</div>
   </>;
 }
 export const setSheetRerender = (f: () => void) => { rerender = f; };

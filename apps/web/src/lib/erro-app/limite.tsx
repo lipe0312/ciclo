@@ -30,11 +30,12 @@ export class LimiteTela extends Component<Props, Estado> {
   render() {
     const d = this.state.detalhe;
     if (d == null) return <Fragment key={this.state.vez}>{this.props.children}</Fragment>;
-    const frase = this.props.frase ?? "Não consegui montar esta tela. O que já foi enviado continua guardado.";
+    const frase = this.props.frase ?? `Não consegui montar esta ${this.props.folha ? "folha" : "tela"}. O que já foi enviado continua guardado.`;
     // um alerta só, com o título e a explicação; o "Tentar de novo" e o início ficam junto
     const erro = <div class="limite-erro" role="alert" tabindex={-1} ref={this.focar}>
       {this.props.folha}
-      <EstadoLento tipo="erro" semPapel acao={{ label: "Tentar de novo", onClick: this.props.tentar ?? (() => this.setState({ detalhe: null })) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
+      {/* na folha o título é o do cabeçalho dela: `titulo=""` tira o do Estado */}
+      <EstadoLento tipo="erro" semPapel titulo={this.props.folha ? "" : undefined} acao={{ label: "Tentar de novo", onClick: this.props.tentar ?? (() => this.setState({ detalhe: null })) }}>{`${frase} Tente de novo; se repetir, avise: ${d}.`}</EstadoLento>
       {!this.props.folha && !/^#?(hoje)?([/?]|$)/.test(location.hash) && <p class="small estado-x"><a class="link44" href="#hoje" onClick={() => this.setState({ detalhe: null })}>Ir para o início</a></p>}
     </div>;
     return this.props.moldura ? <main class={this.props.moldura}>{erro}</main> : erro;

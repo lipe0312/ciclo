@@ -13,7 +13,7 @@ export interface AcaoEstado { label: string; href?: string; onClick?: () => void
 /** `semPapel`: quem envolve o estado já é o alerta (lib/erro-app/limite.tsx); sem isto o leitor de tela anunciaria duas vezes. */
 export function Estado({ tipo, titulo, children, acao, semPapel }: { tipo: TipoEstado; titulo?: string; children?: ComponentChildren; acao?: AcaoEstado; semPapel?: boolean }) {
   return <div class={`estado estado-${tipo}`}>
-    <Dica estado={tipo === "vazio" ? "info" : "atencao"} role={semPapel || tipo === "vazio" ? undefined : tipo === "erro" ? "alert" : "status"}>{titulo ?? TITULO[tipo]}</Dica>
+    {titulo !== "" && <Dica estado={tipo === "vazio" ? "info" : "atencao"} role={semPapel || tipo === "vazio" ? undefined : tipo === "erro" ? "alert" : "status"}>{titulo ?? TITULO[tipo]}</Dica>}
     {children && <p class="small sub estado-x">{children}</p>}
     {acao && (acao.href ? <Botao v="pri" href={acao.href}>{acao.label}</Botao>
       : <Botao v="pri" onClick={acao.onClick}>{acao.label}</Botao>)}

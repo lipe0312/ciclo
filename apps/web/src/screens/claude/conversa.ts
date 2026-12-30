@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import * as CH from "@ciclo/core/chat";
-import { SERVER, api, filaGravada } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, filaGravada } from "../../lib/api/index.ts";
 import { S, commit } from "../../lib/store/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
 import { uid } from "../../lib/util.ts";
@@ -49,7 +49,11 @@ async function guardar(texto: string, pedidoId: string | null): Promise<string |
     const r = await api<{ conversa: ConversaResumo; mensagem?: { id: string } }>("POST", "/api/conversas/mensagens", { conversaId: chat.conversaId ?? "nova", texto, ...(pedidoId ? { pedidoId } : {}) });
     chat.conversaId = r.conversa.id; chat.conversas = null;
     return r.mensagem?.id ?? null;
-  } catch { toast("Sem conexão: esta mensagem não entrou no histórico"); return false; }
+  } catch (e) {
+    // #757 a conversa retomada do rascunho foi apagada: a mensagem não se perde, abre uma nova
+    if (chat.conversaId && e instanceof HttpError && e.status === 404 && /^conversa/.test((e.data as { error?: string } | null)?.error ?? "")) { chat.conversaId = null; return guardar(texto, pedidoId); }
+    toast("Sem conexão: esta mensagem não entrou no histórico"); return false;
+  }
 }
 
 export interface Envio { modo: CH.ModoChat; caminho: CH.CaminhoChat; ia: C.PerfilIa | null | undefined; /** #217 o aviso do estadoIA (ex.: "faça o primeiro uso") */ aviso?: C.AvisoIa | null }
@@ -151,7 +155,10 @@ export async function carregarConversas(): Promise<void> {
   mudou();
 }
 
-export async function abrirConversa(id: string): Promise<void> {
+/** `retomar` (#757, a conversa do rascunho): ela já vale como a aberta, para o envio antes de chegar ir nela, e a chegada entra antes do
+ *  que já está na tela em vez de apagar. */
+export async function abrirConversa(id: string, retomar = false): Promise<void> {
+  if (retomar && SERVER) chat.conversaId = id;
   if (!SERVER) {
     const d = demo.get(id); if (!d) return;
     novaConversa(); chat.conversaId = id; chat.msgs = d.msgs.slice(); mudou(); return;
@@ -161,15 +168,24 @@ export async function abrirConversa(id: string): Promise<void> {
       api<{ mensagens: { id: string; papel: Papel; texto: string; pedidoId: string | null; criadaEm: number }[] }>("GET", `/api/conversas/${encodeURIComponent(id)}`),
       api<{ propostas: PropostaChat[] }>("GET", `/api/chat/propostas?conversaId=${encodeURIComponent(id)}`).catch(() => ({ propostas: [] as PropostaChat[] })),
     ]);
-    novaConversa(); chat.conversaId = id;
-    chat.msgs = r.mensagens.flatMap((m) => (m.pedidoId ? [{ ...m, papel: "usuario" as Papel }, { ...m, id: `${m.id}-p`, papel: "pedido" as Papel }] : [m]));
+    if (retomar && chat.conversaId !== id) return; // "Nova conversa" ou outra aberta no meio
+    if (!retomar) { novaConversa(); chat.conversaId = id; }
+    const msgs: MsgChat[] = r.mensagens.flatMap((m) => (m.pedidoId ? [{ ...m, papel: "usuario" as Papel }, { ...m, id: `${m.id}-p`, papel: "pedido" as Papel }] : [m]));
     // #89 cada proposta volta junto da resposta da IA que veio logo depois dela
     for (const p of [...ps.propostas].sort((a, b) => a.criadoEm - b.criadoEm)) {
-      const m = chat.msgs.find((x) => (x.papel === "ia" || x.papel === "aviso") && x.criadaEm >= p.criadoEm);
+      const m = msgs.find((x) => (x.papel === "ia" || x.papel === "aviso") && x.criadaEm >= p.criadoEm);
       if (m) (m.propostas ??= []).push(p.status === "pendente" ? propostaEmRegistro(p) : p);
     }
+    // o enviado enquanto carregava fica no fim; se o servidor já o trouxe (e a resposta dele), não repete
+    const daqui = retomar ? chat.msgs.filter((m) => !msgs.some((x) => x.id === m.id)) : [];
+    const eu = daqui.find((m) => m.papel === "usuario");
+    const j = eu ? msgs.findIndex((x, i) => x.id === eu.srvId || (i >= msgs.length - 2 && x.papel === "usuario" && x.texto === eu.texto)) : -1;
+    chat.msgs = [...(j < 0 ? msgs : msgs.slice(0, j)), ...daqui];
     mudou();
-  } catch { toast("Não deu para abrir a conversa"); }
+  } catch (e) {
+    if (retomar && chat.conversaId === id && !chat.msgs.length && e instanceof HttpError && e.status === 404) chat.conversaId = null; // apagada
+    toast("Não deu para abrir a conversa");
+  }
 }
 
 /** Apagar apaga mesmo (no servidor, a conversa e as mensagens). */
