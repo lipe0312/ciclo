@@ -19,17 +19,22 @@ import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
 import { saidaPendente } from "./lib/saida/marca.ts";
 import { carregarClipes } from "./lib/clipe/dados.ts";
+import { iniciarCaptura, relatarErro } from "./lib/erro-app/captura.ts";
+
+iniciarCaptura(); // #744 antes de tudo: o que o boot() soltar também é visto
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 // #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
 setHttpErrorHandler((msg, e) => { if (e?.status === 401 && (e.data as { code?: string } | null)?.code !== "sessao_renovada") return; toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined); });
-aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
-
 async function boot() {
+  const aviso = document.getElementById("falha-abrir"); // #744 o JS rodou: o aviso por atraso do index.html sai de cena
+  if (aviso) aviso.hidden = true;
+  aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
   // #506 chunk que sumiu num deploy: 1 recarga (lib/tela-lenta/recarga.ts); com treino em andamento ou texto sendo digitado, só avisa.
   // Antes de qualquer await e também na demonstração: o 1º import() pode falhar antes do servidor responder.
   setPodeRecarregar(() => !running());
-  setAvisoRecarga(() => toast("Nova versão do app", { tom: "info", acao: { rotulo: "Recarregar", fn: () => location.reload() } }));
+  const avisarVersao = () => toast("Nova versão do app", { tom: "info", acao: { rotulo: "Recarregar", fn: () => location.reload() } });
+  setAvisoRecarga(avisarVersao);
   addEventListener("vite:preloadError", () => { recarregarPorChunk(); });
   let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
@@ -61,7 +66,7 @@ async function boot() {
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
     }
     // #62 service worker novo: fora do JS inicial (lib/atualizar/sw.ts)
-    if ("serviceWorker" in navigator) void import("./lib/atualizar/sw.ts").then((m) => m.registrarSw(running), () => {});
+    if ("serviceWorker" in navigator) void import("./lib/atualizar/sw.ts").then((m) => m.registrarSw(running, avisarVersao), () => {});
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
     iniciarAtualizacao(async () => {
@@ -81,4 +86,9 @@ async function boot() {
   // #398/#400/#401 depois de pintar: a preferência da conta (só com sessão), o teste de fps do automático e a Onda, fora do JS inicial (#64)
   void import("./lib/onda/index.ts").then((m) => m.iniciar(comSessao && !rotaDeConvite())); // no convite fica Reishi escuro até a conta nova existir
 }
-boot();
+// #744 exceção antes do 1º desenho nunca deixa #app vazio: o aviso estático do index.html; recarregar é só no toque (sem laço)
+boot().catch((e) => {
+  const aviso = document.getElementById("falha-abrir");
+  if (aviso) { aviso.setAttribute("class", "entrar-app"); aviso.hidden = false; aviso.focus(); }
+  relatarErro(e);
+});

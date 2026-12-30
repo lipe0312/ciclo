@@ -1,0 +1,15 @@
+{
+  "implemento": {},
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 8, "maos": "livre"},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [86, 86], "ombro_plano": [92, 2], "ombro_rotacao": [90, 0], "cotovelo": 16, "punho": 0, "pronacao": 90, "joelho": 8, "tronco": 2, "pescoco": 0, "escapula_retracao": [-6, 12]},
+  "fases": [
+    {"nome": "braços à frente", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "abertura", "de": 0, "ate": 1, "segundos": 1.2, "esforco": true},
+    {"nome": "aperto atrás", "de": 1, "ate": 1, "segundos": 0.5, "esforco": true},
+    {"nome": "volta", "de": 1, "ate": 0, "segundos": 1.6, "esforco": false},
+    {"nome": "braços à frente", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}
+  ],
+  "camera": {"azimute": 138, "elevacao": 28}
+}

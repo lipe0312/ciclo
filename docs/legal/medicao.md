@@ -1,6 +1,6 @@
 # Medição e cookies
 
-**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620
+**Versão:** 2026-12-27 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620
 
 ## Resumo
 
@@ -20,15 +20,19 @@
 | Aparência, menu lateral e jeito dos gráficos (**preferência**) | Mostrar o app como você escolheu |
 | Avisos já vistos e o código da última conta aberta | Não repetir aviso e não misturar contas |
 | Caminho de telas | Botão Voltar |
-| Treino em andamento, rascunhos e últimas cargas (saúde) | Não perder o treino |
-| Fila do que foi registrado sem sinal (pode ter saúde) | Enviar quando a rede voltar |
+| Treino em andamento, rascunhos e últimas cargas (**saúde**, inclusive a resposta sobre dor articular ao concluir o treino: essa cópia sai na primeira abertura do app num dia seguinte; o que ainda não foi enviado segue na fila, linha abaixo) | Não perder o treino |
+| Fila de **todo registro** até o servidor confirmar (treino, comida, dores, medidas: **saúde**), sem cifra própria. Depois de **30 dias** parado, só sai se você tocar em **tentar de novo**; o que o servidor recusar fica até dar certo ou você descartar. Depois de um login, nada sai antes de o servidor confirmar a conta. O que foi registrado sem se saber de quem era o aparelho fica sem dono: se não puder ser ligado sozinho à conta que entrou, o app mostra só quantos são e de que tipo (o que contaria algo da sua saúde aparece como "outros registros") e pergunta se são seus: **Enviar** (entram na sua conta), **Não são meus** (só esconde a pergunta para você) ou **Descartar** (apaga de vez). Sem resposta, ficam guardados; **Sair** apaga tudo | Não perder nem gravar em dobro o que você registrou |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde): respostas ainda não enviadas e os valores já salvos de peso, altura e idade; e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio e não gravar por cima do que mudou em outro lugar |
 | Marca de idade sem resposta, `ciclo:pp-idade`, por conta e **sem a idade** | Pedir a idade de novo se você digitou menos de 18 nos Primeiros passos e não confirmou |
+| Passo da entrada, `ciclo:v1:entrar`: em que passo você parou, a tela para onde voltar e, ao criar a conta, **e-mail, nome e sobrenome**. Só **nesta aba**, até **30 minutos** depois da última mudança. Não guarda código, convite nem aceite, só um resumo que não permite descobrir o convite | Não recomeçar do zero se a página recarregar enquanto você entra ou cria a conta |
 | Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |
 | Cópia da tela **Semana** (o treino da semana: **saúde**), uma por semana | Abrir mais rápido e sem sinal |
+| Rascunho de tela, `ciclo:v1:rascunhos`, ligado à sua conta e **sem cifra própria**: o que você escreveu e ainda não salvou no check-in, no checkout, no resumo do período, na comida e na bebida (com **saúde**: sono, dor muscular, humor, peso, álcool, fumo e notas) e, em academias, nome, tipo, dias, aparelhos e horários de lotação, e os outros campos do mesmo formulário, mesmo já salvos (nunca endereço nem ponto no mapa). Fica até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta, toca em **Sair**, apaga a conta ou outra conta entra, neste aparelho | Não perder o que você escreveu se o app for interrompido |
+| Marcas de quem é o que está guardado: `ciclo:v1:cache-conta` (o código da conta), `ciclo:v1:cache-conferir` (o aparelho passou pela tela de entrar ou abriu uma sessão nova) e `ciclo:v1:cache-sessao` (número da última entrada, sem dado seu) | Não mostrar a uma conta o que a outra deixou no aparelho |
+| Marca dos defeitos já relatados nesta aba, `ciclo:v1:erros-relatados` (classe do erro, tela e ponto no código, **sem texto seu**) | Não mandar o mesmo [relato de erro](#termos/medicao) duas vezes; some ao fechar a aba |
 | Cópia do próprio app (sem dado seu) | Abrir mais rápido e sem sinal |
 
-O que está na tabela, menos a cópia do próprio app, é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**: sem sinal, o aparelho é limpo, mas a sessão pode continuar aberta.
+O que está na tabela, menos a cópia do próprio app, é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. O passo da entrada some antes: quando você termina de entrar, ao fechar a aba ou no prazo dele; se o app ficou parado, ou se você entrou pelo Google, a sobra vencida não é mais usada e é apagada na próxima vez que a tela de entrada abrir. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**: sem sinal, o aparelho é limpo, mas a sessão pode continuar aberta.
 
 - **Cookie do login com Google (necessário, só nesse login):** chamado `__Host-ciclo-g`, guarda o estado do login por **10 minutos** e depois some. Só existe se você escolher entrar com o Google.
 - **Não há outro cookie.** Nenhum cookie de anúncio ou de terceiros.
@@ -61,17 +65,32 @@ Se **você aceitar**, o app registra também, **por dia e ligado a um código da
 
 Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "cookie wall" nem função bloqueada por causa da sua escolha.
 
-## 5. Base legal
+## 5. Relato de erro
+
+Quando o app quebra num aparelho com a sua sessão, ele manda ao servidor um **relato** para o defeito ser corrigido. **Não é medição de uso**: só sai quando há erro.
+
+- **Vão só quatro coisas, de listas fechadas:** o tipo do erro (por exemplo, `TypeError`), o nome da tela, a versão do app e se é web ou aplicativo. **Nunca** a mensagem do erro, o que você digitou, o endereço da página ou o seu nome. Telas de saúde (Comida, Corpo, Diário, dores, como você se vê) aparecem como "outro".
+- **A linha que o app grava não leva nada que identifique você:** vira uma linha no registro técnico do app na Cloudflare, guardado por até **7 dias**. No banco fica só um contador, para limitar a quantidade, ligado a um código derivado da sua conta, apagado do banco em horas e das cópias de segurança em até **7 dias**.
+- A Cloudflare, que hospeda o app, pode manter registros próprios de rede (como o endereço IP).
+
+<!-- [advogado] Relato de erro: legítimo interesse (art. 7º, IX) para corrigir defeito, sem dado de saúde; confirmar e incluir na LIA. Prazo de 7 dias é o da documentação da Cloudflare: confirmar no painel. -->
+
+## 6. Base legal
 
 - Cookie de sessão, cookie do login com Google e armazenamento necessário: **necessários ao serviço** que você pediu (execução do contrato, LGPD art. 7º, V). Veja a [Política de privacidade](#privacidade).
 - Preferência de aparência: guardada só no seu aparelho, a seu pedido (execução do contrato, art. 7º, V).
 - Medição padrão: **legítimo interesse** (art. 7º, IX; a lei permite usar o dado sem pedir aceite, para um fim legítimo e com limites), **com o registro das operações**, para saber se o app funciona. O código do dia é pseudonimizado e some quando o dia fecha. O controlador tem **acesso técnico ao banco** em que esses dados ficam. Não concorda com a contagem padrão? Escreva para {{CONTATO}}: analisamos e respondemos em até 15 dias.
 - Medição detalhada: **consentimento** (art. 7º, I), que você pode retirar a qualquer momento.
+- Relato de erro: **legítimo interesse** (art. 7º, IX), para achar e corrigir defeito do app.
 
 <!-- [advogado] Base legal da medição padrão (legítimo interesse, art. 7º, IX e art. 10) e a avaliação de legítimo interesse (LIA) a fazer; contagem por pessoa derivada de dado de saúde: docs/15 §6.5 e README, pergunta 15. -->
 
-## 6. Histórico de versões
+## 7. Histórico de versões
 
+- **2026-12-27:** a lista do que fica no aparelho inclui o rascunho de tela (o que foi escrito e não salvo, por até 48 horas) e as marcas de qual conta é dona do que está guardado; a fila só sai depois de o servidor confirmar a conta.
+- **2026-12-27:** entram o relato de erro do app (seção 5) e a marca dos defeitos já relatados na lista do que fica no aparelho.
+- **2026-12-26:** a fila do aparelho passa a guardar todo registro até o servidor confirmar, não só o feito sem sinal, e diz o que acontece depois de 30 dias.
+- **2026-12-26:** a lista do que fica no aparelho inclui o passo da entrada (passo, tela de volta, e-mail, nome e sobrenome, só nesta aba e por até 30 minutos).
 - **2026-12-23:** a lista do que fica no aparelho detalha o rascunho dos Primeiros passos e inclui a marca de idade sem resposta, sem a idade.
 - **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os passos dos Primeiros passos que não são de saúde passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada; diz quando a contagem padrão começa e como reclamar dela.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas não entram no total do dia; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.

@@ -33,6 +33,21 @@ const FOOD_TABLE: [RegExp, string, number, number, number][] = [
   [/\bmacarr/, "Macarrão", 300, 10, 200], [/\bbatata\b/, "Batata", 150, 3, 150], [/\baveia\b/, "Aveia", 110, 4, 30],
   [/\b(peixe|tilapia|atum)\b/, "Peixe", 180, 30, 150], [/\b(salada|alface|tomate)\b/, "Salada", 25, 1, 80],
 ];
+const FRACAO: Record<string, string> = { "½": ".5", "¼": ".25", "¾": ".75", "1/2": ".5", "1/4": ".25", "3/4": ".75" };
+/**
+ * Quantidades do jeito que se escreve aqui, num texto já minúsculo e sem acento, ANTES de separar os itens: "1,5" → "1.5" (essa vírgula
+ * não separa itens; "b12,2 ovos" e "100,200g" seguem sendo lista), "1.000 g" → "1000 g", "1,5 kg" → "1500 g", "meio litro" → "500 ml", "½" e "1/2" → "0.5". "dia 1/2" é data e fica.
+ */
+export function lerQuantidades(texto: string): string {
+  return texto
+    .replace(/(?:(\d+)\s*(?:e\s+)?)?([½¼¾])/g, (_m, n, f) => (n ?? "0") + FRACAO[f])
+    .replace(/(?<![\d/.,]|\bdia )(?:(\d+) (?:e )?)?(1\/2|1\/4|3\/4)(?![\d/])/g, (_m, n, f) => (n ?? "0") + FRACAO[f])
+    .replace(/(?<![\d.,])(\d{1,3})\.(\d{3})(?=\s*(?:g|gr|grs|gramas?|ml)\b)/g, "$1$2")
+    .replace(/(?<![a-z\d.,])(\d+),(?=\d{1,2}(?!\d))/g, "$1.")
+    .replace(/\b(um|\d+)\s*(kgs?|quilos?|kilos?|l|lt|litros?)\s+e\s+mei[oa]\b/g, (_m, n, u) => `${n === "um" ? 1 : n}.5 ${u}`)
+    .replace(/(?<![\d.])(\d+(?:\.\d+)?|\bmei[oa]|\bum)\s*(kgs?|quilos?|kilos?|l|lt|litros?)\b/g, (_m, n, u) =>
+      `${Math.round((n === "um" ? 1 : /^m/.test(n) ? 0.5 : Number(n)) * 1000)} ${u[0] === "l" ? "ml" : "g"}`);
+}
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, meio: 0.5, meia: 0.5 };
 const MAX_UNITS = 12;
 
@@ -42,7 +57,7 @@ const num = (s: string) => Number(s.replace(",", "."));
 /** O que a estimativa local reconheceu no texto, alimento por alimento (o resto é ignorado: o Claude confere depois). */
 export function foodParts(text: string): FoodPart[] {
   const out: FoodPart[] = [];
-  for (const part of norm(text).split(/[,;\n+·]|\be\b|\bcom\b/)) {
+  for (const part of lerQuantidades(norm(text)).split(/[,;\n+·]|\be\b|\bcom\b/)) {
     const row = FOOD_TABLE.find(([re]) => re.test(part));
     if (!row) continue;
     const [, label, kcal, prot, unitG] = row;

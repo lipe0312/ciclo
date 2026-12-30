@@ -175,7 +175,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   const criar = await inicioG(env, { intencao: "criar", convite: inv.codigo, email: inv.email, nome: "Ana", ...CAD, turnstile: "token-bom" });
   assert.equal(criar.status, 200, JSON.stringify(criar.data));
   const ana = await voltaG(env, g, criar, { sub: "g-ana-172", email: inv.email });
-  assert.equal(ana.loc, "/#personalizar"); assert.ok(ana.cookie);
+  assert.equal(ana.loc, "/#personalizar?entrou=1"); assert.ok(ana.cookie);
   const antes = await inicioG(env, { intencao: "entrar" }); // começou sem Turnstile, antes do ataque
   // o atacante passa pelo Google de verdade com contas que o Ciclo não conhece, um IP por volta: só isso soma no global
   for (let i = 0; i < AUTH_GLOBAL.google.max; i++) {
@@ -195,7 +195,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   assert.equal(comRobo.status, 200);
   const h = { ...outroIp(), "User-Agent": IPHONE };
   const dentro = await voltaG(env, g, comRobo, { sub: "g-ana-172", email: inv.email }, h);
-  assert.equal(dentro.loc, "/#hoje", "com Turnstile, a Ana entra"); assert.ok(dentro.cookie);
+  assert.equal(dentro.loc, "/#hoje?entrou=1", "com Turnstile, a Ana entra"); assert.ok(dentro.cookie);
   const dev = (await call(env, "GET", "/api/account/devices", { headers: { Cookie: ana.cookie } })).data.sessions;
   const aviso = dev.find((s: any) => s.aviso);
   assert.ok(aviso, "Novo acesso em {aparelho} depois de entrar com Google"); assert.equal(aviso.via, "google"); assert.equal(aviso.aparelho, "iPhone · Safari");

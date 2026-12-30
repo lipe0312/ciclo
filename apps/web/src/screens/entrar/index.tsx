@@ -5,15 +5,19 @@
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
 // #433 (D-05): "Que bom te ver de novo" com as abas Entrar | Recuperar acesso; Face ID é o .pri e o Google, secundário; o erro aparece
 // embaixo do botão (ou do campo do código) que falhou; tudo na casca (casca.tsx): uma coluna no iPhone, duas metades no computador.
+import { reterCache } from "../../lib/store/dono.ts"; // #739 o que está no aparelho pode ser da conta anterior
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
+import { destinoInterno, destinoSemTexto } from "@ciclo/core/entrar-retomar";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
-import { HttpError, SERVER, api } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, contaDoAparelho } from "../../lib/api/index.ts";
+import { erroHumano } from "../../lib/aviso/texto.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Casca, Dicas, ErroEn, TopoEn, useLargo } from "./casca.tsx";
 import { IcEn } from "./en-icones.tsx";
 import { erroCodigoRecuperacao } from "./convite.ts";
+import { abrirPasso, guardarPasso, limparPasso, passoGuardado } from "./passo.ts";
 import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
@@ -30,21 +34,18 @@ const carregarRevisao = () => import("./revisao.tsx").then((m) => m.Revisao);
 /** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
 const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
-type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao";
+type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "criada";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
-/** Só rotas internas do app (#tela…), nunca #entrar/#convite de novo. */
-function destino(volta?: string) {
-  return volta && /^#[a-z]/.test(volta) && !/^#(entrar|convite)/.test(volta) ? volta : "#hoje";
-}
-function irPara(h: string) { location.hash = h; location.reload(); }
+function irPara(h: string, como?: "mesma") { limparPasso(); location.hash = h; reterCache(como); location.reload(); }
 
 export default function Entrar({ route }: { route: Route }) {
   const q = route.query;
   // /#convite/<código> (e o formato antigo #entrar?convite=) abrem o cadastro; o código sai da URL assim que é lido
   const codigoUrl = route.screen === "convite" ? route.parts[0] ?? "" : q.convite ?? "";
   const [codigoConvite, setCodigoConvite] = useState(codigoUrl);
-  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : "inicio";
+  const [guardado] = useState(() => (codigoUrl || q.modo ? null : passoGuardado())); // #741 a página recarregou no meio: volta para o mesmo passo
+  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : !guardado || guardado.passo === "google" ? "inicio" : guardado.passo;
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
   useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
@@ -65,7 +66,18 @@ export default function Entrar({ route }: { route: Route }) {
   const [pedeRobo, setPedeRobo] = useState(false);
   const [token, setToken] = useState("");
   const [tsVez, setTsVez] = useState(0);
-  const volta = destino(q.volta);
+  // #741 `volta` inteira só vale para a mesma conta; para o Google, o código de recuperação ou outra conta, vai sem texto livre
+  const volta = destinoInterno(q.volta ?? guardado?.volta), voltaLimpa = destinoSemTexto(volta);
+  /** Entrou: `conta` é quem o servidor disse que entrou. Outra conta (ou resposta sem dizer) nunca recebe o que a anterior escreveu. */
+  const entrou = (r: { conta?: string } | null, antes: string | null, como?: "mesma") => irPara(r?.conta && r.conta === antes ? volta : voltaLimpa, como);
+  // #741 mandado para cá num aparelho que já abriu uma conta (sair limpa essa marca): diz por que está pedindo para entrar
+  const [caiu] = useState(() => inicial === "inicio" && !!q.volta && !!contaDoAparelho());
+  useEffect(() => { if (modo === "inicio") limparPasso(); else if (modo === "convite" || modo === "recuperar" || modo === "dono") abrirPasso(modo); }, [modo]);
+  // #741 aviso que já está na tela ao abrir não é anunciado sozinho: o foco vai a quem o descreve (título ou campo)
+  const titulo = useRef<HTMLHeadingElement>(null), botPadrao = useRef<HTMLElement>(null), botGoogle = useRef<HTMLElement>(null);
+  const focar = (el: () => { focus(): void } | null | undefined) => setTimeout(() => el()?.focus(), 0);
+  useEffect(() => { if (caiu || modo === "criada") titulo.current?.focus(); else if (guardado?.passo === "recuperar") campoRec.current?.focus(); }, []);
+
   // #175 app instalado (ícone da tela de início) sem sessão: "Bem-vindo de volta", sem convite, vagas nem tutorial (convite com código segue valendo)
   const [instalado] = useState(appInstalado);
   const bemVindo = C.entradaNoApp({ instalado, comConvite: !!codigoUrl }) === "bem-vindo";
@@ -83,11 +95,13 @@ export default function Entrar({ route }: { route: Route }) {
   useEffect(() => {
     if (!q.google) return;
     import("@ciclo/core/google").then((G) => { const c = G.codigoGoogle(q.google); if (c && c !== "conectado") setErro(G.GOOGLE_ERRO_MSG[c]); }).catch(() => {});
-    replace(href("entrar", [], { volta: q.volta }));
+    replace(href("entrar", [], { volta: q.volta ?? guardado?.volta })); // #741 o pedido no servidor pode ter vencido: vale o destino guardado aqui
   }, []);
 
   const robo = !!siteKey && pedeRobo;
   const ts = () => (robo && token ? { turnstile: token } : {});
+  const modoAgora = useRef(modo);
+  modoAgora.current = modo;
   const run = async (f: () => Promise<void>, tipo: "padrao" | "google" = "padrao") => {
     setErro(""); setErroCampo(""); setAcao(tipo); setOnde(tipo);
     try { await f(); } catch (e) {
@@ -98,14 +112,17 @@ export default function Entrar({ route }: { route: Route }) {
       else if (e instanceof HttpError && e.status === 429) setErro("Muitas tentativas agora. Espere um pouco e tente de novo.");
       else if (e instanceof TypeError) setErro("Confira a conexão com a internet e tente de novo.");
       else setErro("Não deu para abrir o Google. Tente de novo.");
+      // o botão travou durante o pedido e perdeu o foco: ele volta a quem falhou (ou ao título, se a tela mudou)
+      focar(() => (modoAgora.current !== modo ? titulo.current : modo === "recuperar" ? campoRec.current : (tipo === "google" ? botGoogle : botPadrao).current));
     } finally {
       setAcao(null);
       if (robo) { setToken(""); setTsVez((n) => n + 1); }
     }
   };
   const entrarComGoogle = () => run(async () => {
-    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...ts() });
+    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...(voltaLimpa !== "#hoje" ? { volta: voltaLimpa } : {}), ...ts() });
     if (typeof r?.url !== "string" || !r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
+    if (voltaLimpa !== "#hoje") guardarPasso("google", { volta: voltaLimpa });
     location.assign(r.url);
   }, "google");
   const faltaRobo = robo && !token;
@@ -132,7 +149,7 @@ export default function Entrar({ route }: { route: Route }) {
     const msg = erroCodigoRecuperacao(codigo, C.RECOVERY_LEN, !!C.normalizeCode(codigo, C.RECOVERY_LEN));
     if (msg) { setErroCampo(msg); setTimeout(() => campoRec.current?.focus(), 0); return; }
     setErroCampo("");
-    run(async () => { await api("POST", "/auth/recover", { codigo, ...ts() }); irPara("#conta/seguranca"); });
+    run(async () => { await api("POST", "/auth/recover", { codigo, ...ts() }); irPara(/^#(hoje|conta\/seguranca)$/.test(voltaLimpa) ? "#conta/seguranca" : `#conta/seguranca?volta=${encodeURIComponent(voltaLimpa)}`); });
   };
   const enviarConvite = (e: Event) => {
     e.preventDefault();
@@ -141,6 +158,12 @@ export default function Entrar({ route }: { route: Route }) {
     setCodigoConvite(c); setAbrirCadastro(true);
   };
 
+  if (modo === "criada") return <Casca>
+    {marca}
+    <div class="en-intro"><h1 ref={titulo} tabIndex={-1} aria-describedby="en-aviso">Seu acesso já está criado</h1>
+      <p class="sub" id="en-aviso">A página recarregou, e os códigos de recuperação só aparecem uma vez. Se não deu tempo de guardar, gere outros em Conta → Segurança.</p></div>
+    <div class="en-pe"><Botao v="pri" grande cheio onClick={() => irPara("#hoje", "mesma")}>Abrir o app</Botao></div>
+  </Casca>;
   if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
   if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
 
@@ -149,10 +172,12 @@ export default function Entrar({ route }: { route: Route }) {
     <form class="cad-form" noValidate onSubmit={enviarConvite}>
       <div class="en-intro"><h1>Tenho um convite</h1>
         <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p></div>
+      {errou("google")}
+      {guardado?.passo === "convite" && <Dica estado="info" texto id="en-aviso">A página recarregou. Por segurança, o convite não fica guardado: abra o link ou cole o código de novo.{guardado.cad ? " O que você já preencheu volta em seguida." : ""}</Dica>}
       <div class={`en-campo${erroCampo ? " inv" : ""}`}>
         <label class="f" for="en-conv">Código do convite</label>
         <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go"
-          aria-invalid={erroCampo ? true : undefined} aria-describedby={erroCampo ? "en-conv-er" : undefined} />
+          aria-invalid={erroCampo ? true : undefined} aria-describedby={erroCampo ? "en-conv-er" : guardado?.passo === "convite" ? "en-aviso" : undefined} />
         {erroCampo && <ErroEn id="en-conv-er">{erroCampo}</ErroEn>}
       </div>
       <div class="en-pe"><Botao v="pri" grande cheio type="submit" disabled={!digitado.trim()}>Continuar</Botao></div>
@@ -165,30 +190,35 @@ export default function Entrar({ route }: { route: Route }) {
       <p class="sub">O app ficou mais de 7 dias fechado. Você continua conectado: só falta o Face ID.</p></div>
     {sem && <Dica estado="info" texto>{sem}</Dica>}
     <div class="en-pe">
-      <Botao v="pri" grande cheio disabled={busy || !!sem} onClick={() => run(async () => {
-        try { await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401) { setModo("inicio"); throw new Error("Sua sessão terminou: entre de novo."); } throw e; }
-        irPara(volta);
+      <Botao v="pri" grande cheio refEl={botPadrao} aria-describedby={erro ? "er-padrao" : undefined} disabled={busy || !!sem} onClick={() => run(async () => {
+        const antes = contaDoAparelho();
+        let r;
+        try { r = await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401 && (e.data as { code?: string } | null)?.code === "entrar") { setModo("inicio"); throw erroHumano(new Error("Sua sessão terminou: entre de novo.")); } throw e; }
+        entrou(r, antes, "mesma"); // #739 Face ID de novo não abre sessão nova
       })}>{faceId("Continuar com Face ID")}</Botao>
       {errou("padrao")}
+      {/* #741 conta só com Google, ou Face ID que não passa: sem isto o único caminho era sair */}
+      <Botao v="texto" cheio disabled={busy} onClick={() => { replace(href("entrar", [], { volta: q.volta })); ir("inicio")(); focar(() => titulo.current); }}>Entrar de outro jeito</Botao>
       <Botao v="texto" cheio onClick={() => run(sair)}>Sair desta conta</Botao>
     </div>
   </Casca>;
 
   return <Casca>
     {marca}
-    <div class="en-intro"><h1>{bemVindo ? "Bem-vindo de volta" : "Que bom te ver de novo"}</h1></div>
+    <div class="en-intro"><h1 ref={titulo} tabIndex={-1} aria-describedby={caiu && !erro && modo === "inicio" ? "en-aviso" : undefined}>{bemVindo ? "Bem-vindo de volta" : "Que bom te ver de novo"}</h1></div>
     {abas}
 
     {modo === "inicio" && <div class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-inicio">
+      {caiu && !erro && <Dica estado="info" texto id="en-aviso">Sua sessão terminou por segurança: ficou muito tempo sem uso, chegou ao prazo máximo ou foi encerrada em outro aparelho. Entre de novo para voltar aonde estava.</Dica>}
       <p class="sub">{bemVindo ? "Toque para entrar." : "Use o mesmo jeito com que criou a conta."}</p>
       <Dicas itens={[["rosto", "O Face ID fica no aparelho: o Myko nunca vê o seu rosto."], ["chave", "Perdeu o aparelho? Use um código em “Recuperar acesso”."]]} />
       {sem && <Dica estado="info" texto>{sem}</Dica>}
       <div class="en-pe">
         {verificacao}
-        <Botao v="pri" grande cheio disabled={busy || !!sem || faltaRobo} aria-describedby={erro && onde === "padrao" ? "er-padrao" : undefined}
-          onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>{faceId(bemVindo ? "Face ID / digital" : "Entrar com Face ID")}</Botao>
+        <Botao v="pri" grande cheio refEl={botPadrao} disabled={busy || !!sem || faltaRobo} aria-describedby={erro && onde === "padrao" ? "er-padrao" : undefined}
+          onClick={() => run(async () => { const antes = contaDoAparelho(); entrou(await entrarComPasskey(ts()), antes); })}>{faceId(bemVindo ? "Face ID / digital" : "Entrar com Face ID")}</Botao>
         {errou("padrao")}
-        {st?.google && <Botao grande cheio disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : undefined}>
+        {st?.google && <Botao grande cheio refEl={botGoogle} disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : undefined}>
           {acao === "google" ? <IcEn nome="carregando" cls="gira" /> : <span class="en-g" aria-hidden="true" />}{acao === "google" ? "Abrindo o Google…" : "Continuar com o Google"}</Botao>}
         {errou("google")}
         {!bemVindo && <p class="small sub en-centro" role="note">O piloto é só por convite.</p>}
@@ -202,10 +232,11 @@ export default function Entrar({ route }: { route: Route }) {
 
     {modo === "recuperar" && <form class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-recuperar" noValidate onSubmit={enviarRecuperar}>
       <p class="sub">Perdeu o aparelho? Use um dos códigos que você guardou no cadastro. Cada código entra uma vez. Depois, em Conta → Segurança, crie uma passkey nova neste aparelho.</p>
+      {guardado?.passo === "recuperar" && <Dica estado="info" texto id="en-aviso">A página recarregou. Por segurança, o código não fica guardado: digite de novo.</Dica>}
       <div class={`en-campo${erroCampo || (erro && onde === "padrao") ? " inv" : ""}`}>
         <label class="f" for="en-rec">Código de recuperação</label>
         <input id="en-rec" ref={campoRec} class="input mono" value={codigo} onInput={(e) => setCodigo(e.currentTarget.value)} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} required maxLength={16} placeholder="XXXX-XXXX-XX" enterkeyhint="go"
-          aria-invalid={erroCampo || (erro && onde === "padrao") ? true : undefined} aria-describedby={erroCampo ? "en-rec-er" : erro && onde === "padrao" ? "er-padrao" : undefined} />
+          aria-invalid={erroCampo || (erro && onde === "padrao") ? true : undefined} aria-describedby={erroCampo ? "en-rec-er" : erro && onde === "padrao" ? "er-padrao" : guardado?.passo === "recuperar" ? "en-aviso" : undefined} />
         {erroCampo ? <ErroEn id="en-rec-er">{erroCampo}</ErroEn> : errou("padrao")}
       </div>
       <div class="en-pe">

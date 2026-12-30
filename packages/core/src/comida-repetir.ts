@@ -71,10 +71,10 @@ export function repeticoesIguais(regs: readonly RegistroRefeicao[], hoje: string
 }
 
 /** "Salvar como refeição?": depois da 3ª repetição igual (contando hoje) e se ainda não há refeição salva com esse texto. */
-export function sugerirSalvar(regs: readonly RegistroRefeicao[], hoje: string, meal: Meal, salvas: readonly string[]): { texto: string; vezes: number } | null {
+export function sugerirSalvar(regs: readonly RegistroRefeicao[], hoje: string, meal: Meal, salvas: readonly string[]): { texto: string; vezes: number; kcal: number; prot: number } | null {
   const vezes = repeticoesIguais(regs, hoje, meal);
   if (vezes < MIN_REPETICOES) return null;
   const agora = porDiaERefeicao(regs, hoje, hoje, meal)[0];
   if (salvas.some((s) => mesmaCombinacao(s, juntar(agora.textos)))) return null;
-  return { texto: juntar(agora.textos), vezes };
+  return { texto: juntar(agora.textos), vezes, kcal: Math.round(agora.kcal), prot: redondo(agora.prot) };
 }

@@ -1,0 +1,99 @@
+{
+  "molde": "cadeira",
+  "implemento": {
+    "maquina": {
+      "assento": "costas",
+      "braco": {
+        "em": "joelho",
+        "lado": -1,
+        "eixo": [
+          0.108,
+          -0.047,
+          0.4
+        ]
+      },
+      "pegadas": 1,
+      "estribo": 1
+    }
+  },
+  "angulos": {
+    "tronco": -8,
+    "quadril": 82,
+    "quadril_abducao": [
+      32,
+      8
+    ],
+    "joelho": 86,
+    "tornozelo": -4
+  },
+  "encosta": [
+    [
+      "quadril",
+      "maquina",
+      5
+    ],
+    [
+      "ombro",
+      "maquina",
+      5
+    ],
+    [
+      "pe",
+      "maquina",
+      5
+    ]
+  ],
+  "fases": [
+    {
+      "nome": "pernas abertas",
+      "de": 0,
+      "ate": 0,
+      "segundos": 0.25,
+      "esforco": false
+    },
+    {
+      "nome": "fecha",
+      "de": 0,
+      "ate": 1,
+      "segundos": 1.2,
+      "esforco": true
+    },
+    {
+      "nome": "aperto",
+      "de": 1,
+      "ate": 1,
+      "segundos": 0.3,
+      "esforco": true
+    },
+    {
+      "nome": "volta devagar",
+      "de": 1,
+      "ate": 0,
+      "segundos": 1.8,
+      "esforco": false
+    },
+    {
+      "nome": "pernas abertas",
+      "de": 0,
+      "ate": 0,
+      "segundos": 0.2,
+      "esforco": false
+    }
+  ],
+  "camera": {
+    "azimute": 36,
+    "elevacao": 40
+  },
+  "adaptacao": "A fonte não dá ângulos: cada perna abre 32° e fecha até 8°. O catálogo põe a almofada no joelho; a fonte, na parte de dentro da coxa: ela ficou logo acima do joelho.",
+  "fontes": [
+    {
+      "titulo": "Hip Adduction Machine (Your PT)",
+      "url": "https://your-pt.com/exercises/hip-adduction-machine/",
+      "leitura": "página inteira, por resumo automático",
+      "usado_para": "quadril no fundo do banco, costas apoiadas, mãos nos pegadores, fechar e segurar um instante, volta devagar, sem forçar a abertura, erros"
+    }
+  ],
+  "pegada": {
+    "polegar": "fechado"
+  }
+}

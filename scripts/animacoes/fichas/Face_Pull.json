@@ -1,0 +1,11 @@
+{
+  "molde": "crucifixo_inverso",
+  "implemento": {"polia": {"acessorio": "corda", "batente": "polegar", "ponta": 0.3, "topo": [0, -0.75, 1.6]}},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"ombro_abducao": [94, 91, 90], "ombro_plano": [100, 38, -7], "ombro_rotacao": [20, -5, -78], "cotovelo": [10, 90, 132], "pronacao": [82, 30, 6], "escapula_retracao": [-6, 3, 12]},
+  "camera": {"azimute": 152, "elevacao": 22},
+  "adaptacao": "A fonte pede a polia um pouco acima da cabeça; o catálogo pede na altura do rosto, e o clipe segue o catálogo. Os graus, o comprimento da corda e a distância da polia são estimativa.",
+  "fontes": [
+    {"titulo": "Cable face pull (DAWT)", "url": "https://dawtmilano.com/en/exercises/face-pull/", "leitura": "página inteira, por resumo automático", "usado_para": "corda, pegada neutra com os polegares para trás, puxar até o rosto abrindo as pontas, cotovelos altos e para fora, girar o ombro para fora no fim, tronco parado"}
+  ]
+}

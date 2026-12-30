@@ -31,6 +31,7 @@ import { CONTEXTO_SCHEMA, ciclo_contexto, resumoDaConta } from "./mcp-contexto.t
 import { TOOLS_CHAT } from "./mcp-chat.ts";
 import { gravou, subirVersaoDepois } from "./versao.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
+import { logarErro } from "./erro-log.ts";
 
 const S = {
   date: ST.date,
@@ -419,6 +420,7 @@ const SEM_ESCOPO = "esta conexão só tem o escopo ler: reconecte permitindo esc
 const semEscopo = (m: Rpc, u: AuthUser) => m.method === "tools/call" && !POR_NOME.get(String(m.params?.name))?.readOnly && POR_NOME.has(String(m.params?.name)) && !podeEscrever(u.escopo ?? "ler escrever");
 
 async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<unknown | null> {
+  if (typeof m?.method !== "string") return err(null, -32600, "requisição inválida"); // #744 [null], primitivo ou sem method
   switch (m.method) {
     case "initialize": {
       const v = String(m.params?.protocolVersion ?? "");
@@ -440,8 +442,7 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
         const out = await resumoDaConta(env, u.id, today());
         return ok(m.id, { contents: [{ uri: RESOURCE.uri, mimeType: RESOURCE.mimeType, text: JSON.stringify(out) }] });
       } catch (e) {
-        console.error("mcp", "resources/read", e instanceof Error ? e.name : "erro");
-        return err(m.id, -32603, "erro interno");
+        return err(m.id, -32603, `erro interno (código ${logarErro("mcp resources/read", "/mcp", e)})`); // #744
       }
     }
     case "tools/call": {
@@ -462,8 +463,8 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
         if (tamanhoJson(out) > MCP_ORCAMENTO_BYTES) console.error("mcp", t.name, "resposta acima do orçamento", text.length);
         return ok(m.id, { content: [{ type: "text", text }] });
       } catch (e) {
-        const msg = e instanceof HttpError ? e.message : "erro interno";
-        if (!(e instanceof HttpError)) console.error("mcp", t.name, e instanceof Error ? e.name : "erro");
+        // #744 o nome vai no escopo: vem do registro fechado de ferramentas (na rota, um nome longo viraria ":x")
+        const msg = e instanceof HttpError ? e.message : `erro interno (código ${logarErro(`mcp ${t.name}`, "/mcp", e)})`;
         return falha(m.id, msg);
       }
     }

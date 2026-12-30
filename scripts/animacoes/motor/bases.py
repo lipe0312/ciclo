@@ -15,16 +15,15 @@ def na_ponta(s, bola, sobe):
     """pe apoiado na bola do pe, com o calcanhar levantado em graus (90 = pe em pe, como na prancha)"""
     c = s.c; p = np.radians(sobe); fr2 = np.array([0, -np.cos(p), -np.sin(p)]); ci = np.array([0, -np.sin(p), np.cos(p)]); return dict(tor=bola - fr(fr2, ci) @ c.Fpe.T @ (c.dedo - c.tor), frente=fr2, cima=ci, dedo_R=fr(FR, Z))
 def perna_livre(s, q, raiz):
-    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril".
-    montagem.joelho_fundo: 1 = joelho que passa de 90 graus; a canela segue a propria frente em vez de virar 180 graus."""
+    """perna no ar, toda por angulos (quadril, quadril_abducao, joelho, tornozelo). Vale em qualquer base quando a ficha traz "quadril"."""
     Rb, o = coxa(s, q); a, h, k, t = (np.radians(q.get(x, 0)) for x in ("quadril", "quadril_abducao", "joelho", "tornozelo")); f = np.cos(a) * FR + np.sin(a) * Z; d = np.cos(h) * (np.sin(a) * FR - np.cos(a) * Z) + np.sin(h) * X
     d4 = np.cos(k) * d - np.sin(k) * f; p = np.cos(k) * f + np.sin(k) * d; pe = dict(tor=raiz + o + Rb @ (s.c.L3 * d + s.c.L4 * d4), frente=Rb @ (np.cos(t) * p - np.sin(t) * d4), cima=Rb @ (-np.cos(t) * d4 - np.sin(t) * p))
-    if s.m.get("joelho_fundo"): pe["canela"] = Rb @ p
     return pe, Rb @ f
 
 def em_pe(s, q):
-    """pe_y e pe_z deslocam o pe (passada, degrau); calcanhar o levanta"""
-    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w, .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
+    """pe_y e pe_z deslocam o pe (passada, degrau); pe_x o afasta para o lado (positivo = pernas abertas); calcanhar o levanta.
+    Salto: pe_z tira os pes do chao e a bacia sobe junto"""
+    c = s.c; w, fre = pes(s); Rb, o = coxa(s, q); tor = np.array([w + q.get("pe_x", 0), .03 + q.get("pe_y", 0), c.tor[2] + q.get("pe_z", 0)]); pe = dict(tor=tor, frente=fre, cima=Z)
     if "calcanhar" in q: pe = na_ponta(s, tor + (c.dedo - c.tor) * [0, 1, 1], q["calcanhar"]); tor = pe["tor"]
     a, k = np.radians(q.get("tornozelo", q["joelho"] * .5)), np.radians(q["joelho"]); avanca = c.L4 * np.sin(a) - c.L3 * np.sin(k - a)
     Q = np.array([o[0], tor[1] + avanca * fre[1] + q.get("quadril_recuo", 0), 0]); Q[2] = altura(s.dist(q["joelho"]), Q, tor)
@@ -43,12 +42,33 @@ def remada(s, q):
     w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; D = s.dist(q["joelho"]); z = s.m["assento_altura"] - .02; tor = np.array([w, Q[1] - np.sqrt(D*D - (z-Q[2])**2 - (w-Q[0])**2), z])
     return raiz, dict(tor=tor, frente=nrm([.10, -.30, 1]), cima=nrm([0, 1, .30])), nrm([.12, -.2, 1])
 def leg_press(s, q):
+    """com "tornozelo" nos angulos (panturrilha no leg): a bola do pe fica na placa e o calcanhar, solto; o pe gira e empurra a placa pelo trilho"""
     m = s.m; w, _ = pes(s); raiz = no_assento(s); Q = raiz + coxa(s, q)[1]; t = np.radians(m["trilho"]); dr = np.array([0, -np.cos(t), np.sin(t)]); tr = np.array([0, np.sin(t), np.cos(t)])
     D = s.dist(q["joelho"]); placa = Q + tr * m["pes_altura"]; placa[0] = w; r = placa - Q; bb = r @ dr; x = -bb + np.sqrt(bb*bb - r @ r + D*D)
-    Ri = rot(X, m["placa_inclina"]); return raiz, dict(tor=placa + dr * x, frente=nrm(Ri @ tr + .12 * X), cima=Ri @ -dr), nrm(tr * 1. + .16 * X)
+    Ri = rot(X, m["placa_inclina"]); joelho = nrm(tr * 1. + .16 * X)
+    if "tornozelo" not in q: return raiz, dict(tor=placa + dr * x, frente=nrm(Ri @ tr + .12 * X), cima=Ri @ -dr), joelho
+    t = np.radians(q["tornozelo"]); alto, sola, canela = Ri @ tr, Ri @ -dr, dr
+    for _ in range(4):  # o tornozelo conta a partir da canela, que inclina um pouco com o pe
+        f = nrm(alto - canela * (alto @ canela)); frente = np.cos(t) * f - np.sin(t) * canela; cima = -np.cos(t) * canela - np.sin(t) * f
+        off = fr(frente, cima) @ s.c.Fpe.T @ (s.c.dedo - s.c.tor); r = placa - off - Q; bb = r @ dr; tor = placa - off + dr * (-bb + np.sqrt(bb*bb - r @ r + D*D))
+        canela = nrm(tor - s.c.ik(Q, tor, s.c.L3, s.c.L4, joelho)[0])
+    return raiz, dict(tor=tor, frente=frente, cima=cima, dedo_R=fr(alto, sola), bola=tor + off), joelho
+def carrinho(s, q):
+    """pes parados numa plataforma e bacia que corre num trilho inclinado (hack). montagem: trilho (graus a partir do chao; o tronco, deitado no encosto, segue a mesma reta), pes_altura (quanto o tornozelo fica a frente do quadril, em esquadro com o trilho), bloco_altura (altura da sola) e plataforma (graus da ponta do pe para cima)"""
+    m = s.m; w, fre = pes(s); t = np.radians(m["trilho"]); corre = np.array([0, np.cos(t), np.sin(t)]); fora = np.array([0, -np.sin(t), np.cos(t)]); Ri = rot(X, -m["plataforma"]); cima = Ri @ Z; o = coxa(s, q)[1]
+    tor = np.array([w, 0, m["bloco_altura"]]) + cima * s.c.tor[2]; Q = tor - fora * m["pes_altura"]; Q[0] = o[0]; D = s.dist(q["joelho"]); Q = Q + corre * np.sqrt(D*D - m["pes_altura"]**2 - (w - o[0])**2)
+    reta = nrm(tor - Q); polo = fora + .16 * X  # o joelho aponta em esquadro com a linha quadril-tornozelo: a coxa nao torce quando passa da reta do trilho
+    return Q - o, dict(tor=tor, frente=Ri @ fre, cima=cima), nrm(polo - reta * (polo @ reta))
 def panturrilha(s, q):
+    """montagem.ombro_parado: tronco inclinado e apoiado nos antebracos (burrinho). O ombro fica onde comecou e o tronco gira para o quadril ir aonde as pernas levam"""
     c = s.c; w, _ = pes(s); o = coxa(s, q)[1]; pe = na_ponta(s, np.array([w, 0, s.m["bloco_altura"] + c.dedo[2]]), -q["tornozelo"]); tor = pe["tor"]
-    Q = tor + np.array([0, .012, 0]); Q[0] = o[0]; Q[2] = altura(s.dist(q["joelho"]), Q, tor)
+    Q = tor + np.array([0, .012, 0]); Q[0] = o[0]; D = s.dist(q["joelho"]); Q[2] = altura(D, Q, tor)
+    if s.m.get("ombro_parado"):
+        S = c.tronco(q, np.zeros(3))[3]
+        if "S" not in s.cache: s.cache["S"] = Q - o + S  # o primeiro quadro e quem diz onde o ombro fica
+        v = (o - S)[1:]; a = (tor - s.cache["S"])[1:]; r, d = np.linalg.norm(v), np.linalg.norm(a); plano = D*D - (o[0] - tor[0])**2
+        gira = np.arctan2(a[1], a[0]) + np.arccos((r*r + d*d - plano) / (2*r*d)) - np.arctan2(v[1], v[0]); gira = np.degrees((gira + np.pi) % (2*np.pi) - np.pi)
+        q["tronco"] += gira; return s.cache["S"] - c.tronco(q, np.zeros(3))[3], pe, FR
     return Q - o, pe, FR
 
 def prancha(s, q):
@@ -75,8 +95,9 @@ def prancha(s, q):
     if "mao" not in s.cache: s.cache["mao"] = busca(s.q(0), 0., mao)[1]
     raiz, pe, fd, th = monta(busca(q, -6., lambda S: s.cache["mao"])[0], q.get("dobra", 0)); q["tronco"] = th; return raiz, pe, fd
 def palma(s):
-    """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora."""
-    g = np.radians(s.m["mao_giro"]); dedos, n = (Z, FR) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * X, n
+    """para onde vao os dedos e a normal da palma: no chao, dedos para a frente; na parede, para cima. mao_giro abre os dedos para fora.
+    parede_eixo: "x" = parede de lado; a palma vai para fora e mao_giro leva os dedos para a frente"""
+    g = np.radians(s.m["mao_giro"]); lado = s.m.get("parede_eixo") == "x"; dedos, n = ((Z, X) if lado else (Z, FR)) if s.m.get("parede") is not None else (FR, -Z); return np.cos(g) * dedos + np.sin(g) * (FR if lado else X), n
 def punho_chao(s, G): return G - fr(*palma(s)) @ s.c.palma
 
 def pendurado(s, q):
@@ -89,12 +110,15 @@ def ajoelhado(s, q):
     else: pe = na_ponta(s, np.array([w, K[1] + c.L4 * .97 + .04, h + c.dedo[2]]), 82)
     return raiz, pe, -Z + .2 * FR
 def ponte(s, q):
-    """ombros e pes fixos, quadril sobe e desce (ponte, elevacao pelvica, prancha no antebraco). O pe fica onde o joelho da ficha pede em u = pes_em."""
+    """ombros e pes fixos, quadril sobe e desce (ponte, elevacao pelvica, prancha no antebraco). O pe fica onde o joelho da ficha pede em u = pes_em.
+    montagem.ponta_alta: graus que a ponta do pe sai do chao, girando no calcanhar (so o calcanhar apoia)"""
     c = s.c; w, fre = pes(s); m = s.m; solto = lambda x: c.tronco(x, np.zeros(3))[3]
     if "S" not in s.cache: s.cache["S"] = np.array([0, 0, m["ombro_altura"]]) if "ombro_altura" in m else no_assento(s) + solto(s.q(0)) * [0, 1, 1]
     raiz_ = lambda x: s.cache["S"] - solto(x) * [0, 1, 1]
     if "pe" not in s.cache:
         x = s.q(m.get("pes_em", 0)); Rb, o = coxa(s, x); Q = raiz_(x) + o; pe = na_ponta(s, np.array([w, 0, c.dedo[2]]), m["calcanhar"]) if "calcanhar" in m else dict(tor=np.array([w, 0, c.tor[2]]), frente=fre, cima=Z)
+        if "ponta_alta" in m:  # o pe gira em volta do calcanhar e desce ate o ponto mais baixo dele voltar ao chao
+            R = rot(X, -m["ponta_alta"]); baixo = ((c.v[(c.v[:, 0] > 0) & (c.v[:, 2] < c.tor[2])] - c.tor) @ R.T)[:, 2].min(); pe = dict(tor=np.array([w, 0, -baixo]), frente=R @ fre, cima=R @ Z)
         D = s.dist(x["joelho"]); pe["tor"] = pe["tor"] * [1, 0, 1] + Y * (Q[1] - np.sign((Rb @ Z)[1]) * np.sqrt(D*D - (pe["tor"][2] - Q[2])**2 - (w - Q[0])**2)); s.cache["pe"] = pe
     return raiz_(q), s.cache["pe"], coxa(s, q)[0] @ FR + (0 if "calcanhar" in m else .5) * FR
 
@@ -108,4 +132,28 @@ def andar(s, q):
     Q = np.array([o[0], .03, baixa + (alta - baixa) * (1 - np.cos(4 * np.pi * q["u"])) / 2])
     return Q - o, dict(tor=np.array([w, .03 + y, c.tor[2] + z]), frente=fre, cima=Z), fre
 
-BASES = {f.__name__: f for f in (andar, em_pe, supino, sentado, remada, leg_press, panturrilha, prancha, pendurado, ajoelhado, ponte)}
+def apoiado(s, q):
+    """quadril parado no ar, em montagem.quadril_altura (banco romano, mesa). As pernas vem dos angulos: para ficarem paradas, "quadril" anda junto com "tronco"."""
+    o = coxa(s, q)[1]; return np.array([o[0], 0, s.m["quadril_altura"]]) - o, None, None
+
+def sob_barra(s, q):
+    """de costas sob uma barra baixa (montagem.pega_altura): corpo reto que gira nos calcanhares, com a cabeca para +Y. A inclinacao sai do cotovelo da ficha.
+    montagem.mao_recuo: quanto a barra fica do ombro, de braco esticado (negativo = para o lado dos pes)."""
+    c = s.c; w, _ = pes(s)
+    def monta(th):
+        x = dict(q, tronco=th - 90); Rb, o = coxa(s, x); up = Rb @ Z; tor = np.array([w, 0, 0]) + Rb @ np.array([0, -.060, c.tor[2] - .012]); D = s.dist(x["joelho"])
+        Q = tor + up * np.sqrt(D*D - (o[0] - w)**2); Q[0] = o[0]; return x, Q - o, dict(tor=tor, frente=Rb @ FR, cima=up), Rb @ FR
+    def cotovelo(th, y):
+        x, raiz = monta(th)[:2]; _, _, T, S, _ = c.tronco(x, raiz); y = S[1] + s.m["mao_recuo"] if y is None else y; e = s.ik_mao(T, S, np.array([s.meia, y, s.m["pega_altura"]]), x); return ang(e["d"], e["d2"]), y
+    def busca(alvo, y):
+        lo = 0.
+        for hi in range(3, 61, 3):  # a primeira subida do corpo que dobra o cotovelo o bastante
+            if cotovelo(hi, y)[0] >= alvo: break
+            lo = hi
+        for _ in range(24):
+            md = (lo + hi) / 2; lo, hi = (lo, md) if cotovelo(md, y)[0] > alvo else (md, hi)
+        return lo
+    if "barra_y" not in s.cache: x = s.q(0); s.cache["barra_y"] = cotovelo(busca(x["cotovelo"], None), None)[1]
+    x, raiz, pe, fd = monta(busca(q["cotovelo"], s.cache["barra_y"])); q["tronco"] = x["tronco"]; q["G"] = np.array([s.meia, s.cache["barra_y"], s.m["pega_altura"]]); return raiz, pe, fd
+
+BASES = {f.__name__: f for f in (andar, em_pe, supino, sentado, remada, leg_press, carrinho, panturrilha, prancha, pendurado, ajoelhado, ponte, apoiado, sob_barra)}
