@@ -128,7 +128,7 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | Meta por refeição: sem meta | A meta é do dia; a coluna mostra a parte dela | `design/decisao-comida.md` §2.4 |
 | Sugestões: até 3 chips | Pelo contexto: refeição da hora, o que falta, "Não X" | `design/decisao-comida.md` §2.5 |
 | Registrar: só nas dúvidas + Desfazer | Claro entra com Desfazer por 5 s; vago vem como prévia | `design/decisao-comida.md` §2.6 |
-| Carboidrato e gordura | Fora por enquanto; depende do core | `design/decisao-comida.md` §4 |
+| Carboidrato e gordura: aparecem, sem meta | Linha discreta abaixo da proteína (cartão e resumo), "—" sem o dado; meta personalizada opcional, desligada por padrão; o kcal não muda (#573) | `design/decisao-comida.md` (padrões) e §4 |
 
 **10 dicas de UI/UX** (regra, valores e como testar em `design/decisao-componentes.md` §13):
 1. Pulse to confirm: ação que grava pulsa o elemento tocado (500 ms).

@@ -35,7 +35,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
   try {
     await build({
       stdin: { contents: `export { default as Comida } from "./src/screens/comida/index.tsx";
-        export { calc, useStore } from "./src/lib/store/index.ts";
+        export { S, calc, useStore } from "./src/lib/store/index.ts";
         export { DIET, loadDiet } from "./src/lib/store/regras.ts";
         export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
         export { h, render } from "preact";`, resolveDir: join(import.meta.dirname, ".."), loader: "ts" },
@@ -62,8 +62,19 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     origem.click(); await tick();
     assert.equal(doc.activeElement, porRotulo("Fechar"));
     const folha = raiz.porClasse("cm-metas-folha")[0];
-    assert.deepEqual(folha.todos().filter((e) => e.localName === "h3").map(texto), ["Metas", "Mostrar no resumo do dia", "Janela de alimentação", "O que entra na média", "Comida dita na conversa"]);
-    assert.doesNotMatch(texto(folha), /carboidrato|gordura/i);
+    const antesDaMeta = m.calc().diet;
+    assert.deepEqual(folha.todos().filter((e) => e.localName === "h3").map(texto), ["Metas", "Carboidrato e gordura", "Mostrar no resumo do dia", "Janela de alimentação", "O que entra na média", "Comida dita na conversa"]);
+    // #573 carboidrato e gordura aparecem sem meta; a meta personalizada de cada um nasce desligada e liga com um toque
+    assert.equal(chaveDe("Meta de carboidrato").getAttribute("aria-checked"), "false");
+    assert.equal(chaveDe("Meta de gordura").getAttribute("aria-checked"), "false");
+    assert.equal(porRotulo("Aumentar carboidrato"), undefined);
+    chaveDe("Meta de carboidrato").click(); await tick();
+    assert.equal(m.S.profile.diet.carbMeta, 200);
+    porRotulo("Aumentar carboidrato")!.click(); await tick();
+    assert.equal(m.S.profile.diet.carbMeta, 210);
+    chaveDe("Meta de carboidrato").click(); await tick();
+    assert.equal(m.S.profile.diet.carbMeta, 0);
+    assert.equal(m.calc().diet.kcal, antesDaMeta.kcal); // a meta de carboidrato não mexe nas calorias
     assert.equal(chaveDe("Proteína").getAttribute("aria-checked"), "true");
     assert.ok(chaveDe("Proteína").hasAttribute("disabled"));
 
@@ -77,7 +88,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     porRotulo("Aumentar água")!.click(); await tick();
     assert.equal(m.calc().diet.waterMl, antes.waterMl + 250);
 
-    for (const [rotulo, chave] of [["Calorias", "kcal"], ["Por refeição", "porRef"], ["Água", "agua"]]) {
+    for (const [rotulo, chave] of [["Calorias", "kcal"], ["Por refeição", "porRef"], ["Água", "agua"], ["Carboidrato e gordura", "macros"]]) {
       const alvo = chaveDe(rotulo);
       const ligado = alvo.getAttribute("aria-checked") === "true";
       alvo.click(); await tick();
@@ -101,7 +112,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     await m.loadDiet();
     assert.equal(m.DIET.medias.completar.lanche, true);
     assert.equal(m.DIET.medias.diaVazio, "zero");
-    assert.deepEqual(m.DIET.medias.mostrar, { kcal: false, porRef: false, agua: true });
+    assert.deepEqual(m.DIET.medias.mostrar, { kcal: false, porRef: false, agua: true, macros: false });
     assert.equal(m.DIET.aprovacao, "so_duvidas");
 
     for (const fn of teclas) fn({ key: "Escape", preventDefault() {} } as KeyboardEvent);

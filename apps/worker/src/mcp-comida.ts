@@ -3,7 +3,7 @@
 // app nunca é sobrescrita. Todo SQL com bind e filtrado por user_id; nada de texto de comida em log.
 import {
   CONF_SUBSTITUIDA, COMIDA_APROVACAO, DIAS_PARA_TRAS, ehEstimativa, kcalEstimativasDaRefeicao, registrosQueContam, FONTES_ITEM, LIMITE_ITEM, MAX_DUVIDAS, MEALS, MEAL_NM, aplicarItensInformados, corrigirValores, dentroDoLimite,
-  interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, validarItem,
+  interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, somarMacros, foraDoTetoMacros, validarItem,
 } from "@ciclo/core";
 // #498 o aprovado é a fonte da verdade: valores informados, divergência, teto e assinatura prévia = gravado
 import { VALORES, aplicarTeto, caberNoOrcamento, paraToken, assinaturaGravacao, divergenciasMisto, interpretacaoInformada, linhasDaPrevia } from "@ciclo/core/comida-fiel";
@@ -46,8 +46,9 @@ export type Row = {
   items: string | null; confidence: string | null; source: string; via: string | null; raw_original: string | null; corrigido_at: number | null; antes: string | null; bebida: 0 | 1;
   /** #339 o resto das colunas da trava (TRAVA): quem escreve a partir da linha lida compara todas */
   kcal_est: number | null; protein_est: number | null; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: 0 | 1; bebida_diario: 0 | 1;
+  /** #573 carboidrato e gordura (g): só leitura a mais, null = sem o dado */ carb: number | null; fat: number | null;
 };
-export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes, bebida, kcal_est, protein_est, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
+export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes, bebida, kcal_est, protein_est, bebida_ml, bebida_teor, bebida_estimada, bebida_diario, carb, fat";
 /** O dia como conta (#247: substituída e estimativa trocada pelo real ficam fora). */
 export const doDia = (env: Env, uid: string, d: string) =>
   env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 100`).bind(uid, d).all<Row>().then((r) => r.results);
@@ -57,6 +58,13 @@ const linha = (r: Pick<Row, "date" | "meal" | "confidence" | "manual" | "bebida"
 // bebida também não é registro da refeição: nunca entra no "substituir" (a prévia e o gravado batem)
 const existentes = (rows: Row[]): Existente[] => rows.filter((r) => !r.bebida && !ehEstimativa(linha(r))).map((r) => ({ id: r.id, date: r.date, meal: r.meal, text: r.raw_text, manual: !!r.manual }));
 export const somar = (rows: { kcal: number | null; protein: number | null }[]) => ({ kcal: Math.round(rows.reduce((s, r) => s + (r.kcal ?? 0), 0)), prot: Math.round(rows.reduce((s, r) => s + (r.protein ?? 0), 0)) });
+/** #573 carb/fat no formato do MCP (`gord` do core vira `fat`); só leitura a mais: o kcal nunca sai deles. */
+export const mcpMacros = (m: { carb?: number | null; gord?: number | null }) => ({ carb: m.carb ?? null, fat: m.gord ?? null });
+/** #573 o total do dia com carb/fat; `macrosIncompletos` = algum registro sem o dado (a soma é só do que tem). */
+export function totalComMacros(rows: Row[]) {
+  const m = somarMacros(rows.map((r) => ({ carb: r.carb, gord: r.fat, bebida: !!r.bebida })));
+  return { ...somar(rows), ...mcpMacros(m), macrosIncompletos: m.parcial || undefined };
+}
 
 // ---------- registrar ----------
 /** #498 `assinatura` = o que a prévia mostrou (assinaturaGravacao): o confirmar só grava se o que vai ao banco der a mesma. */
@@ -113,13 +121,13 @@ function previaRegistro(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row
   return {
     previa: true, token, expiraEmMin: 15, data: i.data, dataRelativa: i.dataRelativa ?? undefined,
     refeicoes: i.refeicoes.map((r, k) => ({
-      refeicao: r.refeicao, hora: `~${r.hora}`, acao: plano[k].acao, resumo: resumoRefeicao(r), kcal: r.kcal, proteina: r.prot, confianca: r.confianca,
-      itens: r.itens.map((x) => ({ item: x.texto, g: x.g, faixa: x.faixa, kcal: x.kcal, proteina: x.prot, fonte: (x as { fonte?: string }).fonte, conferir: (x as { conferir?: boolean }).conferir || undefined })),
+      refeicao: r.refeicao, hora: `~${r.hora}`, acao: plano[k].acao, resumo: resumoRefeicao(r), kcal: r.kcal, proteina: r.prot, ...mcpMacros(r), confianca: r.confianca,
+      itens: r.itens.map((x) => ({ item: x.texto, g: x.g, faixa: x.faixa, kcal: x.kcal, proteina: x.prot, carb: x.carb ?? undefined, fat: x.gord ?? undefined, fonte: (x as { fonte?: string }).fonte, conferir: (x as { conferir?: boolean }).conferir || undefined })),
       jaRegistradoNoDia: plano[k].acao === "escolher" ? dia.filter((x) => x.meal === r.refeicao).map((x) => ({ ...dado(x.raw_text), kcal: x.kcal, editadoPelaPessoa: !!x.manual || undefined })) : undefined,
       editadosAMaoMantidos: plano[k].mantidosManuais.length || undefined,
       substituiEstimativa: ((kcal) => (kcal ? `substitui a estimativa de ${br(kcal)} kcal` : undefined))(estimativaTrocada(i, plano[k], r, dia)),
     })),
-    totalDaPrevia: i.total, totalDoDiaDepois: depois, suposicoes: i.suposicoes, duvidas: i.duvidas, divergencia: divergenciaDe(i),
+    totalDaPrevia: { kcal: i.total.kcal, prot: i.total.prot, ...mcpMacros(i.total) }, totalDoDiaDepois: depois, suposicoes: i.suposicoes, duvidas: i.duvidas, divergencia: divergenciaDe(i),
     escolha: escolher ? { pergunta: "Já existe registro nessa refeição: complementar (soma) ou substituir (troca o que foi estimado; o que a pessoa editou à mão fica)?", opcoes: ["complementar", "substituir"] } : undefined,
     ...blocoFaltando(faltando),
     proximoPasso: (escolher
@@ -131,8 +139,8 @@ function previaRegistro(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row
   };
 }
 
-type ItemGravadoMcp = { item: string; g: number | null; kcal: number; proteina: number; fonte: string };
-type Feita = { refeicao: Meal; acao: string; kcal: number; proteina: number; /** #247 */ substituiuEstimativa?: string; /** #498 o gravado, relido do banco */ hora?: string; itens?: ItemGravadoMcp[] };
+type ItemGravadoMcp = { item: string; g: number | null; kcal: number; proteina: number; carb?: number; fat?: number; fonte: string };
+type Feita = { refeicao: Meal; acao: string; kcal: number; proteina: number; /** #573 */ carb?: number | null; fat?: number | null; /** #247 */ substituiuEstimativa?: string; /** #498 o gravado, relido do banco */ hora?: string; itens?: ItemGravadoMcp[] };
 const NAO_GRAVEI = "(não gravei";
 /** #247 a refeição foi gravada (conta pela existência: 0 kcal e 0 g também é registro). */
 const gravou = (f: Feita) => !f.acao.includes(NAO_GRAVEI);
@@ -145,10 +153,11 @@ function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: Pl
     for (const sid of pl.substitui) stmts.push(env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND manual = 0").bind(uid, sid));
     // itens no formato do #87 (nome, qtd, g, kcal, prot, fonte, key): o item informado pela IA fica como item próprio
     const itens = r.itens.slice(0, LIMITE_ITEM.itens).map(itemGravadoDePrevia);
-    vai.push({ data: interp.data, refeicao: r.refeicao, kcal: r.kcal, prot: r.prot, itens }); // #498 exatamente o que vai no bind
-    stmts.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, confidence, source, lote, via, created_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?8, ?9, 'claude', ?10, 'mcp', ?11)`)
-      .bind(uid, id(), interp.data, r.texto.slice(0, 2000), r.refeicao, JSON.stringify(itens), r.kcal, r.prot, r.confianca, lote, now + stmts.length));
+    const carb = r.carb ?? null, gord = r.gord ?? null; // #573 só leitura a mais; o kcal é o da prévia
+    vai.push({ data: interp.data, refeicao: r.refeicao, kcal: r.kcal, prot: r.prot, carb, gord, itens }); // #498 exatamente o que vai no bind
+    stmts.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, confidence, source, lote, via, created_at, carb, fat)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?8, ?9, 'claude', ?10, 'mcp', ?11, ?12, ?13)`)
+      .bind(uid, id(), interp.data, r.texto.slice(0, 2000), r.refeicao, JSON.stringify(itens), r.kcal, r.prot, r.confianca, lote, now + stmts.length, carb, gord));
     const trocada = estimativaTrocada(interp, pl, r, dia);
     feitas.push({ refeicao: r.refeicao, acao: pl.acao, kcal: r.kcal, proteina: r.prot, hora: `~${r.hora}`, ...(trocada ? { substituiuEstimativa: `troquei a estimativa de ${br(trocada)} kcal` } : {}) });
   });
@@ -165,14 +174,14 @@ async function conferirAntes(assinatura: string | undefined, vai: LinhaGravada[]
 }
 /** #498 relê do banco o que o lote gravou e põe nas refeições: o retorno do confirmar é o gravado, não o pedido. */
 async function relerGravado(env: Env, uid: string, lote: string, feitas: Feita[][], datas: string[], assinatura: string) {
-  const { results } = await env.DB.prepare("SELECT date, meal, items, kcal, protein FROM food_log WHERE user_id = ?1 AND lote = ?2 AND bebida = 0 ORDER BY created_at LIMIT 100")
-    .bind(uid, lote).all<{ date: string; meal: Meal; items: string | null; kcal: number | null; protein: number | null }>();
-  const linhasLidas: LinhaGravada[] = results.map((r) => ({ data: r.date, refeicao: r.meal, kcal: r.kcal ?? 0, prot: r.protein ?? 0, itens: lerItensGravados(r.items) ?? [] }));
+  const { results } = await env.DB.prepare("SELECT date, meal, items, kcal, protein, carb, fat FROM food_log WHERE user_id = ?1 AND lote = ?2 AND bebida = 0 ORDER BY created_at LIMIT 100")
+    .bind(uid, lote).all<{ date: string; meal: Meal; items: string | null; kcal: number | null; protein: number | null; carb: number | null; fat: number | null }>();
+  const linhasLidas: LinhaGravada[] = results.map((r) => ({ data: r.date, refeicao: r.meal, kcal: r.kcal ?? 0, prot: r.protein ?? 0, carb: r.carb, gord: r.fat, itens: lerItensGravados(r.items) ?? [] }));
   feitas.forEach((fs, n) => fs.forEach((f) => {
     const l = gravou(f) ? linhasLidas.find((x) => x.data === datas[n] && x.refeicao === f.refeicao) : undefined;
     if (!l) return;
-    f.kcal = l.kcal; f.proteina = l.prot;
-    f.itens = l.itens.map((x) => ({ item: x.qtd ? `${x.nome} (${x.qtd})` : x.nome, g: x.g, kcal: x.kcal, proteina: x.prot, fonte: x.fonte }));
+    f.kcal = l.kcal; f.proteina = l.prot; Object.assign(f, mcpMacros(l));
+    f.itens = l.itens.map((x) => ({ item: x.qtd ? `${x.nome} (${x.qtd})` : x.nome, g: x.g, kcal: x.kcal, proteina: x.prot, carb: x.carb ?? undefined, fat: x.gord ?? undefined, fonte: x.fonte }));
   }));
   return (await assinar(linhasLidas)) === assinatura;
 }
@@ -192,7 +201,7 @@ async function gravarRegistro(env: Env, uid: string, p: PayloadRegistro, modoCon
   for (const meal of naoComi) stmts.push(marcarNaoComi(env, uid, { date: interp.data, meal }, "mcp", now));
   if (stmts.length) await env.DB.batch(stmts);
   const confere = await relerGravado(env, uid, lote, [feitas], [interp.data], p.assinatura ?? (await assinar(vai)));
-  const total = somar(await doDia(env, uid, interp.data));
+  const total = totalComMacros(await doDia(env, uid, interp.data));
   const nomes = feitas.filter(gravou).map((f) => MEAL_NM[f.refeicao].toLowerCase() + (f.substituiuEstimativa ? ` (${f.substituiuEstimativa})` : ""));
   return caberNoOrcamento({ // #498 o gravado volta inteiro até o orçamento do MCP; além dele, totais + nº de itens e o aviso
     gravado: nomes.length > 0, data: interp.data, lote, refeicoes: feitas, totalDoDia: total, naoComi: naoComi.length ? naoComi : undefined,
@@ -219,7 +228,7 @@ async function gravarDias(env: Env, uid: string, p: PayloadDias, modo: ModoRegis
   await conferirAntes(p.assinatura, vai);
   if (stmts.length) await env.DB.batch(stmts); // um lote do D1: tudo ou nada
   const confere = await relerGravado(env, uid, lote, feitas, planos.map((x) => x.interp.data), p.assinatura ?? (await assinar(vai)));
-  const dias = await Promise.all(planos.map(async (x, n) => ({ data: x.interp.data, rotulo: p.rotulos[n], refeicoes: feitas[n], totalDoDia: somar(await doDia(env, uid, x.interp.data)) })));
+  const dias = await Promise.all(planos.map(async (x, n) => ({ data: x.interp.data, rotulo: p.rotulos[n], refeicoes: feitas[n], totalDoDia: totalComMacros(await doDia(env, uid, x.interp.data)) })));
   const gravados = dias.filter((d) => d.refeicoes.some(gravou));
   return caberNoOrcamento({
     gravado: gravados.length > 0, lote, dias, gravadoIgualAPrevia: gravados.length ? confere : undefined, proximoPasso: gravados.length ? CONFIRA : undefined,
@@ -299,6 +308,8 @@ async function registrar(a: Args, env: Env, uid: string) {
     const i = aplicarTeto(valores === "informados" ? interpretacaoInformada(lido, its, refeicao) : { ...aplicarItensInformados(lido, its), divergencias: divergenciasMisto(lido, its) });
     // a prévia mostra cada item e o banco guarda até LIMITE_ITEM.itens: mais que isso, a prévia não seria o gravado
     if (i.refeicoes.some((r) => r.itens.length > LIMITE_ITEM.itens)) throw new HttpError(400, `no máximo ${LIMITE_ITEM.itens} itens por refeição: divida o envio`);
+    // #573 o teto do banco (CHECK de food_log) recusado aqui, com o conserto escrito, e não como erro genérico no lote
+    for (const r of i.refeicoes) { const erro = foraDoTetoMacros(r, MEAL_NM[r.refeicao]); if (erro) throw new HttpError(400, erro); }
     return i;
   };
   const diverge = (i: InterpretacaoComida) => !!divergenciaDe(i);
@@ -372,10 +383,12 @@ async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
     if (p.mudanca.texto) {
       if (r.manual && !p.forcar) return { r, ok: false as const, motivo: "manual" as const };
       const i = interpretarComida({ texto: p.mudanca.texto, hoje: r.date, hora: 12, refeicao: r.meal, data: r.date, base });
-      return { r, ok: true as const, kcal: i.total.kcal, prot: i.total.prot, texto: p.mudanca.texto };
+      const erro = foraDoTetoMacros(i.total, r.meal ? MEAL_NM[r.meal] : undefined); // #573 o CHECK do banco, recusado com o conserto escrito
+      if (erro) throw new HttpError(400, erro);
+      return { r, ok: true as const, kcal: i.total.kcal, prot: i.total.prot, carb: i.total.carb ?? null, gord: i.total.gord ?? null, texto: p.mudanca.texto };
     }
-    const c = corrigirValores({ kcal: r.kcal, prot: r.protein, manual: !!r.manual }, p.mudanca, p.forcar);
-    return c.ok ? { r, ok: true as const, kcal: c.kcal, prot: c.prot, texto: undefined } : { r, ok: false as const, motivo: c.motivo };
+    const c = corrigirValores({ kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, manual: !!r.manual }, p.mudanca, p.forcar);
+    return c.ok ? { r, ok: true as const, kcal: c.kcal, prot: c.prot, carb: c.carb, gord: c.gord, texto: undefined } : { r, ok: false as const, motivo: c.motivo };
   });
 }
 async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
@@ -383,9 +396,9 @@ async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const ok = calc.filter((c) => c.ok) as Extract<(typeof calc)[number], { ok: true }>[];
   // #264 a condição "não substituída" vai no próprio UPDATE: o jantar real gravado entre o SELECT e o lote não reativa a estimativa
   // #339 e a trava: o PUT do app entre a leitura e o lote não é sobrescrito (o valor foi calculado sobre a linha lida)
-  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(5)}`; // constantes do código, não do usuário
-  const res = ok.length ? await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null, ...lidos(c.r))),
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(7)}`; // constantes do código, não do usuário
+  const res = ok.length ? await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), carb = ?6, fat = ?7, source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
+    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null, c.carb, c.gord, ...lidos(c.r))),
     // #247 a estimativa corrigida vira registro real: as outras estimativas da refeição saem da conta
     ...[...new Set(ok.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
   const feitos = ok.filter((_, i) => alterou(res[i]));
@@ -446,7 +459,7 @@ async function corrigir(a: Args, env: Env, uid: string) {
     return {
       previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO,
       mudancas: calc.map((c) => c.ok
-        ? { id: c.r.id, refeicao: c.r.meal, ...dado(c.r.raw_text), antes: { kcal: c.r.kcal, proteina: c.r.protein }, depois: { kcal: c.kcal, proteina: c.prot, texto: c.texto } }
+        ? { id: c.r.id, refeicao: c.r.meal, ...dado(c.r.raw_text), antes: { kcal: c.r.kcal, proteina: c.r.protein, carb: c.r.carb, fat: c.r.fat }, depois: { kcal: c.kcal, proteina: c.prot, carb: c.carb, fat: c.gord, texto: c.texto } }
         : { id: c.r.id, refeicao: c.r.meal, ...dado(c.r.raw_text), recusado: "editado à mão pela pessoa: não mexo (só com forcar, se ela pedir)" }),
       proximoPasso: "Mostre antes → depois e pergunte \"Posso corrigir?\". Só com o sim chame de novo com confirmar:<token>.",
     };
@@ -471,7 +484,7 @@ const textoAntes = (r: Row) => { try { return String(JSON.parse(r.antes!).raw_te
 const SAI = `DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND lote = ?3 AND manual = 0 AND antes IS NULL${mesmaLinha(3)}`;
 // json_extract lê a foto guardada; tudo no mesmo UPDATE (o SQLite usa os valores antigos da linha em todas as colunas)
 const VOLTA = `UPDATE food_log SET raw_text = json_extract(antes, '$.raw_text'), items = json_extract(antes, '$.items'), kcal = json_extract(antes, '$.kcal'),
-  protein = json_extract(antes, '$.protein'), source = json_extract(antes, '$.source'), via = json_extract(antes, '$.via'), confidence = json_extract(antes, '$.confidence'),
+  protein = json_extract(antes, '$.protein'), carb = json_extract(antes, '$.carb'), fat = json_extract(antes, '$.fat'), source = json_extract(antes, '$.source'), via = json_extract(antes, '$.via'), confidence = json_extract(antes, '$.confidence'),
   manual = json_extract(antes, '$.manual'), lote = json_extract(antes, '$.lote'), corrigido_at = json_extract(antes, '$.corrigido_at'),
   raw_original = CASE WHEN json_extract(antes, '$.ro') = 1 THEN raw_original ELSE NULL END, antes = NULL
   WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND lote = ?3 AND manual = 0 AND antes IS NOT NULL${mesmaLinha(3)}`;
@@ -513,6 +526,8 @@ export const ITEM_BASE = {
   quantidade: { type: "string", maxLength: LIMITE_ITEM.quantidade, description: "\"300 ml\", \"2 fatias\", \"1 prato\"" },
   g: { type: "number", minimum: 0, maximum: LIMITE_ITEM.g, description: "gramas ou ml, se souber" },
   kcal: { type: "number", minimum: 0, maximum: LIMITE_ITEM.kcal }, proteina: { type: "number", minimum: 0, maximum: LIMITE_ITEM.prot },
+  // #573 opcionais, só leitura a mais: nunca recalculam o kcal; sem eles o registro fica sem o dado (nunca 0)
+  carb: { type: "number", minimum: 0, maximum: LIMITE_ITEM.carb, description: "carboidrato em g, se souber" }, fat: { type: "number", minimum: 0, maximum: LIMITE_ITEM.fat, description: "gordura em g, se souber" },
   fonte: { type: "string", enum: FONTES_ITEM, description: "estimativa (sua) ou rotulo (da embalagem)" },
 };
 const ITEM_REGISTRO = obj({ ...ITEM_BASE, refeicao: { type: "string", enum: MEALS }, data: { ...S.date, description: "obrigatória quando a mensagem tem vários dias" } }, ["nome", "kcal", "proteina", "fonte"]);

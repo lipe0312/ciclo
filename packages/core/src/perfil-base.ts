@@ -42,7 +42,8 @@ export type ProfileData = typeof DEFAULT_PROFILE & { treinoAtual?: TreinoAtual; 
   /** #139 o que a pessoa tem sem academia (IDs do catálogo); [] = só peso corporal. Só vale com 0 academias. */ equipamentos?: string[];
   /** #653 o que mais atrapalha o treino (opcional) */ barreira?: Barreira | null;
   /** #653 o que mais cuidar além do treino (opcional); [] = só o treino */ acompanhar?: Acompanhar[] | null;
-  /** #105 sinais de saúde (opcional): só avisos que encaminham a um profissional; dado de saúde, nunca em log */ saude?: AvisoSaude[] };
+  /** #105 sinais de saúde (opcional): só avisos que encaminham a um profissional; dado de saúde, nunca em log */ saude?: AvisoSaude[];
+  /** #573 meta personalizada opcional de carboidrato e gordura (g/dia; ausente ou 0 = desligada) */ diet: { carbMeta?: number; gordMeta?: number } };
 
 /** Idade mínima para usar o Ciclo (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro e do nascimento.
  * Vale também para a `age` do perfil de treino (#316), que pode ser gravada sem nascimento. */

@@ -46,12 +46,12 @@ test("contraste dos steppers, interruptores, segmentos e foco nos 5 temas", () =
 
 test("mostrar no resumo lê dados anteriores e grava mudanças parciais sem tocar nas médias", () => {
   const inicial = regrasMediasDe(null);
-  assert.deepEqual(mostrarNoResumo(inicial), { kcal: true, porRef: true, agua: false });
+  assert.deepEqual(mostrarNoResumo(inicial), { kcal: true, porRef: true, agua: false, macros: true });
   const primeira = lerRegrasMedias({ mostrar: { kcal: false, agua: true } }, inicial);
   assert.ok(primeira.ok);
   const segunda = lerRegrasMedias({ completar: { lanche: true }, diaVazio: "zero", mostrar: { porRef: false } }, primeira.regras);
   assert.ok(segunda.ok);
-  assert.deepEqual(mostrarNoResumo(regrasMediasDe(JSON.parse(JSON.stringify(segunda.regras)))), { kcal: false, porRef: false, agua: true });
+  assert.deepEqual(mostrarNoResumo(regrasMediasDe(JSON.parse(JSON.stringify(segunda.regras)))), { kcal: false, porRef: false, agua: true, macros: true });
   assert.equal(segunda.regras.completar.lanche, true);
   assert.equal(segunda.regras.diaVazio, "zero");
   for (const mostrar of [null, [], { kcal: 1 }, { prot: false }, { carboidrato: true }, { gordura: true }]) {

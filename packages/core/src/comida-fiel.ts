@@ -12,6 +12,7 @@ import type { ItemGravado, ItemInformado, ItemPreviaInformado } from "./comida-c
 import { TETO, temConferir } from "./porcoes.ts";
 import type { DadoDoUsuario } from "./motivo-falta.ts";
 import { MCP_ORCAMENTO_BYTES, tamanhoJson } from "./mcp.ts";
+import { comDado, macrosDosItens } from "./comida-macros.ts";
 
 /** De onde vêm os valores do registro: `app` (o app lê o texto; `itens` completam, #87) ou `informados` (só os itens da IA). */
 export const VALORES = ["app", "informados"] as const;
@@ -48,7 +49,7 @@ const pior = (a: Confianca, b: Confianca): Confianca => (a === "baixa" || b === 
 /** Item informado no formato da prévia; o rótulo é o mesmo que o gravado mostra (nome + quantidade, ou nome + g). */
 const itemDaPrevia = (x: ItemInformado): ItemPreviaInformado => ({
   nome: x.nome, texto: rotulo(x.nome, x.quantidade ?? (x.g ? `${x.g} g` : null)), key: null, g: x.g ?? null, faixa: null,
-  kcal: x.kcal, prot: x.proteina, confianca: "media", fonte: x.fonte, quantidade: x.quantidade ?? null,
+  kcal: x.kcal, prot: x.proteina, ...(x.carb != null ? { carb: x.carb } : {}), ...(x.fat != null ? { gord: x.fat } : {}), confianca: "media", fonte: x.fonte, quantidade: x.quantidade ?? null,
 });
 
 /** Valores informados: monta a interpretação SÓ com os itens da IA (validados antes, `validarItem`). O que o app leu do texto
@@ -64,7 +65,7 @@ export function interpretacaoInformada(lido: InterpretacaoComida, itens: readonl
   const par = (m: Meal) => lido.refeicoes.find((r) => r.refeicao === m) ?? (lido.refeicoes.length === 1 && meals.length === 1 ? lido.refeicoes[0] : undefined);
   const refeicoes: RefeicaoPrevia[] = meals.map((m) => {
     const its = porMeal.get(m)!, t = somarItens(its);
-    return { refeicao: m, hora: HORA_REFEICAO[m], texto: par(m)?.texto || its.map((x) => x.texto).join(", "), itens: its, kcal: t.kcal, prot: t.prot, confianca: "media" };
+    return { refeicao: m, hora: HORA_REFEICAO[m], texto: par(m)?.texto || its.map((x) => x.texto).join(", "), itens: its, kcal: t.kcal, prot: t.prot, ...comDado(macrosDosItens(its)), confianca: "media" };
   });
   const divergencias: Divergencia[] = [];
   const pareadas = new Set<RefeicaoPrevia>();
@@ -81,7 +82,7 @@ export function interpretacaoInformada(lido: InterpretacaoComida, itens: readonl
     divergencias.push({ refeicao: l.refeicao, informado: null, lidoPeloApp: lado(l.itens), motivo: MOTIVO_DIVERGENCIA.semItem });
   }
   return {
-    data: lido.data, dataRelativa: lido.dataRelativa, refeicoes, total: somarItens(refeicoes.map((r) => ({ kcal: r.kcal, prot: r.prot }))),
+    data: lido.data, dataRelativa: lido.dataRelativa, refeicoes, total: { ...somarItens(refeicoes.map((r) => ({ kcal: r.kcal, prot: r.prot }))), ...comDado(macrosDosItens(refeicoes)) },
     suposicoes: ["valores informados: gravo exatamente estes itens; o texto é só o rótulo"], duvidas: [], confianca: "media", divergencias,
   };
 }
@@ -133,14 +134,16 @@ export function aplicarTeto<T extends InterpretacaoComida>(i: T): T {
 export const precisaConferir = (i: InterpretacaoComida) => temConferir(i as unknown as Parameters<typeof temConferir>[0]);
 
 /** Uma linha que vai para `food_log`: o que a prévia mostrou e o que o gravado tem que repetir. */
-export interface LinhaGravada { data: string; refeicao: Meal; kcal: number; prot: number; itens: readonly Pick<ItemGravado, "nome" | "qtd" | "g" | "kcal" | "prot" | "fonte">[] }
+export interface LinhaGravada { data: string; refeicao: Meal; kcal: number; prot: number; /** #573 */ carb?: number | null; gord?: number | null; itens: readonly Pick<ItemGravado, "nome" | "qtd" | "g" | "kcal" | "prot" | "carb" | "gord" | "fonte">[] }
 /** As linhas que a prévia vai gravar (`grava[k]` false = refeição que não grava: duplicada ou sem item). */
 export const linhasDaPrevia = (i: Pick<InterpretacaoComida, "data" | "refeicoes">, grava?: readonly boolean[]): LinhaGravada[] =>
-  i.refeicoes.flatMap((r, k) => (r.itens.length && (grava?.[k] ?? true) ? [{ data: i.data, refeicao: r.refeicao, kcal: r.kcal, prot: r.prot, itens: r.itens.slice(0, LIMITE_ITEM.itens).map(itemGravadoDePrevia) }] : []));
+  i.refeicoes.flatMap((r, k) => (r.itens.length && (grava?.[k] ?? true) ? [{ data: i.data, refeicao: r.refeicao, kcal: r.kcal, prot: r.prot, carb: r.carb ?? null, gord: r.gord ?? null, itens: r.itens.slice(0, LIMITE_ITEM.itens).map(itemGravadoDePrevia) }] : []));
 /** Assinatura canônica (ordem fixa de campos, números arredondados como o banco guarda): prévia = gravado ⇔ assinaturas iguais. */
 export function assinaturaGravacao(linhas: readonly LinhaGravada[]): string {
   const num = (n: unknown, casas = 0) => { const v = Number(n); if (!Number.isFinite(v)) return null; const f = 10 ** casas; return Math.round(v * f) / f; };
-  const canon = linhas.map((l) => [l.data, l.refeicao, num(l.kcal), num(l.prot, 1), l.itens.map((x) => [x.nome, x.qtd ?? null, x.g == null ? null : num(x.g), num(x.kcal), num(x.prot, 1), x.fonte])]);
+  // #573 carb/gordura entram só quando há o dado (null = ausente): sem eles a forma é a de antes
+  const mac = (x: { carb?: number | null; gord?: number | null }) => (x.carb != null || x.gord != null ? [x.carb == null ? null : num(x.carb, 1), x.gord == null ? null : num(x.gord, 1)] : []);
+  const canon = linhas.map((l) => [l.data, l.refeicao, num(l.kcal), num(l.prot, 1), l.itens.map((x) => [x.nome, x.qtd ?? null, x.g == null ? null : num(x.g), num(x.kcal), num(x.prot, 1), x.fonte, ...mac(x)]), ...mac(l)]);
   canon.sort((a, b) => (`${a[0]}|${MEALS.indexOf(a[1] as Meal)}` < `${b[0]}|${MEALS.indexOf(b[1] as Meal)}` ? -1 : 1));
   return JSON.stringify(canon);
 }
@@ -170,7 +173,7 @@ export function paraToken<T extends InterpretacaoComida>(i: T): T {
       ...r,
       itens: r.itens.map((x) => {
         const y = x as ItemPreviaInformado & { conferir?: boolean };
-        return { nome: y.nome, texto: y.texto, key: y.key, g: y.g, faixa: null, kcal: y.kcal, prot: y.prot, confianca: y.confianca, ...(y.fonte ? { fonte: y.fonte } : {}), ...(y.quantidade ? { quantidade: y.quantidade } : {}), ...(y.conferir ? { conferir: true } : {}) };
+        return { nome: y.nome, texto: y.texto, key: y.key, g: y.g, faixa: null, kcal: y.kcal, prot: y.prot, ...(y.carb != null ? { carb: y.carb } : {}), ...(y.gord != null ? { gord: y.gord } : {}), confianca: y.confianca, ...(y.fonte ? { fonte: y.fonte } : {}), ...(y.quantidade ? { quantidade: y.quantidade } : {}), ...(y.conferir ? { conferir: true } : {}) };
       }),
     })),
   };
