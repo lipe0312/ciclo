@@ -1,6 +1,6 @@
 // #107 Exercício personalizado pelo MCP: a exceção controlada à regra "IDs só do catálogo". Só depois de buscar no
 // catálogo (ciclo_catalogo / ciclo_treino_trocar) sem achar. Nome e descrição voltam marcados como dado do usuário.
-import { EQUIPMENT, LIMITE_PERSONALIZADOS, MUSCLE_IDS } from "@ciclo/core";
+import { EQUIPMENT, LIMITE_PERSONALIZADOS, MUSCULOS_DO_PLANO } from "@ciclo/core";
 import type { ExercicioPersonalizado } from "@ciclo/core";
 import { HttpError } from "./http.ts";
 import { criarPersonalizado } from "./exercicio-personalizado.ts";
@@ -20,7 +20,7 @@ export const TOOLS_EXERCICIO: Tool[] = [
     description: `ÚLTIMO RECURSO. Cria um exercício personalizado desta conta (id cus_…) quando o catálogo não tem o movimento: busque antes no ciclo_catalogo e no ciclo_treino_trocar e mande jaBusqueiNoCatalogo:true. Campos: nome, musculo, aparelho (ID do Ciclo; omita para peso do corpo), descricao (execução, ≤ 600) e video (só YouTube: watch?v=, youtu.be/ ou /shorts/). Mesmo nome e músculo já criados → devolve o existente. Depois use {id, sets} no ciclo_salvar_treino_do_dia. Até ${LIMITE_PERSONALIZADOS} por conta. Escreve.`,
     inputSchema: obj({
       jaBusqueiNoCatalogo: { type: "boolean", description: "true só depois de buscar no ciclo_catalogo/ciclo_treino_trocar sem achar" },
-      nome: { type: "string", maxLength: 80 }, musculo: { type: "string", enum: MUSCLE_IDS },
+      nome: { type: "string", maxLength: 80 }, musculo: { type: "string", enum: MUSCULOS_DO_PLANO },
       aparelho: { type: "string", enum: EQUIPMENT.filter((e) => e.cat !== "cardio").map((e) => e.id) },
       descricao: { type: "string", minLength: 1, maxLength: 600 }, video: { type: "string", maxLength: 300 },
     }, ["jaBusqueiNoCatalogo", "nome", "musculo", "descricao"]),

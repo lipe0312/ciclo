@@ -1,7 +1,7 @@
 // Perfil de treino: formato, padrões, validação (app e Claude usam a MESMA regra), prioridades por subdivisão,
 // "treino desatualizado" e o resumo de contexto entregue ao Claude. TS puro, sem dependências.
 
-import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLES, SUB_MUSCLE_IDS } from "./catalog.ts";
+import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, MUSCULOS_DO_PLANO, SUB_MUSCLES, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { MAX_EQUIPAMENTOS } from "./equipamentos.ts";
 import { EQUIPAMENTOS_CASA } from "./equipamentos-casa.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
@@ -25,7 +25,7 @@ export { OPCIONAIS_PERFIL, manterOpcionais } from "./perfil-opcionais.ts";
 // #643 o que o app precisa ao abrir (padrões, "desatualizado", o que falta, perfil para calcular) mora em perfil-base.ts;
 // a validação daqui fica fora do JS inicial.
 export * from "./perfil-base.ts";
-import { DEFAULT_PROFILE, DIET_MODES, GOAL_IDS, IDADE_MINIMA, faltaParaGerar, planFingerprint } from "./perfil-base.ts";
+import { ACOMPANHAR, BARREIRAS, respostasGerais, DEFAULT_PROFILE, DIET_MODES, GOAL_IDS, IDADE_MINIMA, faltaParaGerar, planFingerprint } from "./perfil-base.ts";
 import type { Falta, PassoPP, PerfilApp, ProfileData } from "./perfil-base.ts";
 export const PLACES = ["academia", "casa"] as const;
 export type PlaceChoice = (typeof PLACES)[number];
@@ -130,10 +130,12 @@ const shape = (fields: Record<string, Rule>, tolerante = false): Rule => (v, p, 
 };
 
 const musclesOnly: Rule = (v, p, err) => (typeof v === "string" && MUSCLE_IDS.includes(v as MuscleId) ? v : (err(`${p}: músculo inválido`), undefined));
-const MUSCLE_GROUP: Record<MuscleId, PriorityGroupId> = { peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps", quad: "pernas", isquio: "pernas", gluteo: "gluteo", pant: "pernas", core: "abdomen" };
+/** #692 Prioridade é só de músculo que o app planeja (o antebraço segue como prioridade fina do bíceps). */
+const doPlanoOnly: Rule = (v, p, err) => (typeof v === "string" && MUSCULOS_DO_PLANO.includes(v as MuscleId) ? v : (err(`${p}: músculo inválido`), undefined));
+const MUSCLE_GROUP: Record<MuscleId, PriorityGroupId> = { peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps", antebraco: "biceps", quad: "pernas", isquio: "pernas", gluteo: "gluteo", pant: "pernas", core: "abdomen" };
 /** Músculos prioritários: sem repetir e de no máximo 5 grupos (ombro e ombro post. contam como um). */
 const musclePriorities: Rule = (v, p, err) => {
-  const r = list(musclesOnly, MAX_PRIORITY_SUBS)(v, p, err) as MuscleId[] | undefined;
+  const r = list(doPlanoOnly, MAX_PRIORITY_SUBS)(v, p, err) as MuscleId[] | undefined;
   if (r && new Set(r.map((m) => MUSCLE_GROUP[m])).size > MAX_PRIORITIES) return err(`${p}: até ${MAX_PRIORITIES} grupos de músculos`), undefined;
   return r;
 };
@@ -178,7 +180,8 @@ const SCHEMA: Record<string, Rule> = {
   dynamics: oneOf(["tradicional", "superserie", "circuito"]), crowdedStrategy: oneOf(["halteres", "reordenar", "esperar"]),
   mobility: objectKeys({ squat: bool, overhead: bool }),
   dayGym: record(dowKey, slug, 7),
-  diet: objectKeys({ mode: oneOf(DIET_MODES), typical: text(1000), restrictions: list(text(40), 10), supplements: list(text(40), 10), kcal: int(800, 8000), protein: int(20, 500), pace: oneOf(["lento", "moderado", "rapido"]), waterMl: int(500, 8000) }),
+  diet: objectKeys({ mode: oneOf(DIET_MODES), typical: text(1000), restrictions: list(text(40), 10), supplements: list(text(40), 10), kcal: int(800, 8000), protein: int(20, 500), pace: oneOf(["lento", "moderado", "rapido"]), waterMl: int(500, 8000),
+    /* #573 meta personalizada opcional de carboidrato e gordura (g/dia), 0 = desligada (padrão) */ carbMeta: int(0, 1000), gordMeta: int(0, 400) }),
   autonomy: oneOf(["so_sugere", "carga_sozinho", "tudo"]), tone: oneOf(["direto", "motivador", "tecnico"]), reviewTime: oneOf(["dom20", "seg7"]),
   tiers: record((v, p, err) => ((TIER_CATS as readonly string[]).includes(v as string) ? v : (err(`${p}: tipo de pedido inválido`), undefined)), oneOf(["haiku", "sonnet", "opus"]), 5),
   // #71 lista vazia = ainda não respondeu (rascunho); fica de fora em vez de dar erro
@@ -194,6 +197,8 @@ const SCHEMA: Record<string, Rule> = {
   saude: list(oneOf(AVISOS_SAUDE), AVISOS_SAUDE.length),
   // #139 o que a pessoa tem sem academia (opcional; nunca entra no faltaParaGerar); lista vazia = só peso corporal
   equipamentos: list(doCatalogo(EQUIPMENT_BY_ID, "aparelho"), MAX_EQUIPAMENTOS),
+  // #653 as duas perguntas gerais dos Primeiros passos (opcionais; nunca entram no faltaParaGerar nem mudam o treino)
+  barreira: oneOf(Object.keys(BARREIRAS)), acompanhar: list(oneOf(Object.keys(ACOMPANHAR)), Object.keys(ACOMPANHAR).length),
   treinoAtual: (v, p, err, ctx) => { const r = validarTreinoAtual(v, p, ctx?.personalizados); if (!r.ok) { r.errors.forEach(err); return undefined; } return r.value; },
   // #82 "Manter minha divisão" / "Ajustar": vale só para a divisão (assinatura dos grupos) em que foi escolhido
   divisaoEscolha: (v, p, err) => {
@@ -237,6 +242,7 @@ export const PERFIL_ROTULO: Record<string, string> = {
   reviewTime: "horário da revisão", tiers: "modelos do Chat", places: "academia, casa ou os dois", meta: "dados do perfil",
   treinoAtual: "meu treino atual", divisaoEscolha: "manter ou ajustar a divisão", ia: "sua IA", iaPedidos: "modelo e esforço por pedido", saude: "saúde",
   equipamentos: "equipamentos", iaGuia: "guia da sua IA",
+  barreira: "o que atrapalha o treino", acompanhar: "o que mais você quer cuidar",
 };
 const juntar = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -272,6 +278,8 @@ export function applyProfilePatch(base: Partial<ProfileData> | Record<string, an
   const v = validateProfilePatch(patch, ctx);
   if (!v.ok) return { ok: false, errors: v.errors, campos: v.campos };
   const p = merge(base as Record<string, any>, v.value);
+  // #653 só estes dois: desmarcar apaga. Nos outros campos, null segue sendo "não respondido" (ignorado).
+  for (const k of ["barreira", "acompanhar"]) if ((patch as Record<string, unknown>)[k] === null) delete p[k];
   const hasSubs = own(v.value, "subPriorities"), hasPri = own(v.value, "priorities");
   if (hasSubs && !hasPri) p.priorities = prioritiesFromSubs(p.subPriorities);
   else if (hasPri && !hasSubs) p.subPriorities = p.subPriorities
@@ -300,7 +308,10 @@ export function contextSummary(profile: Partial<ProfileData> | Record<string, an
   const rotina = `${p.daysTarget} dias/semana (${(p.daysUsual ?? []).join(", ")}), ${p.minutes} min, semana começa na ${p.weekStart}, ${p.flexWeek ? "semana flexível" : "dias fixos"}`;
   // #570 "n" (prefere não dizer): o sexo não vai para o resumo da IA
   const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
-  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.`;
+  const respostas = respostasGerais(p);
+  const extra = (respostas.atrapalha ? ` Atrapalha o treino: ${respostas.atrapalha}.` : "")
+    + (respostas.cuidar ? (respostas.cuidar.length ? ` Quer cuidar também de: ${respostas.cuidar.join(", ")}.` : " Quer cuidar só do treino.") : "");
+  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.${extra}`;
   return { versao, preenchidoPor: p.meta?.filledBy ?? "app", confirmado: p.meta?.confirmed ?? true, texto };
 }
 
@@ -353,7 +364,7 @@ export function profileCompleteness(profile: Partial<ProfileData> | Record<strin
 }
 
 // ---------- perfis antigos ----------
-const DEFAULT_SUB: Record<MuscleId, SubMuscleId> = { peito: "peito_medio", costas: "dorsal", ombro: "ombro_lat", post: "ombro_post", biceps: "biceps", triceps: "triceps_longa", quad: "quad", isquio: "isquio", gluteo: "gluteo", pant: "pant", core: "abdomen" };
+const DEFAULT_SUB: Record<MuscleId, SubMuscleId> = { peito: "peito_medio", costas: "dorsal", ombro: "ombro_lat", post: "ombro_post", biceps: "biceps", triceps: "triceps_longa", antebraco: "antebraco", quad: "quad", isquio: "isquio", gluteo: "gluteo", pant: "pant", core: "abdomen" };
 /**
  * Perfil guardado numa versão anterior → perfil que passa na validação: descarta chaves e valores fora do schema
  * (o padrão preenche depois) e deixa prioridades × subdivisões coerentes (as prioridades antigas mandam; sem subdivisão, usa a padrão do músculo).
@@ -369,7 +380,7 @@ export function normalizeProfile(raw: unknown): Record<string, any> {
     out[k] = v;
   }
   const uniq = <T,>(a: T[]) => [...new Set(a)];
-  const pri = Array.isArray(raw.priorities) ? uniq(raw.priorities.filter((m): m is MuscleId => MUSCLE_IDS.includes(m as MuscleId))) : null;
+  const pri = Array.isArray(raw.priorities) ? uniq(raw.priorities.filter((m): m is MuscleId => MUSCULOS_DO_PLANO.includes(m as MuscleId))) : null;
   const subs = Array.isArray(raw.subPriorities) ? uniq(raw.subPriorities.filter((s): s is SubMuscleId => SUB_MUSCLE_IDS.includes(s as SubMuscleId))) : null;
   if (pri === null && subs === null) return out;
   let final: SubMuscleId[];
@@ -404,6 +415,9 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
     case "casa": return Array.isArray(p.equipamentos) ? { equipamentos: [...new Set(p.equipamentos.filter((x: unknown) => typeof x === "string" && EQUIPAMENTOS_CASA.includes(x)))] } : {};
     case "corpo": return so(p, ["sex", "age", "heightCm", "weightKg"]);
     case "comovoce": return so(p, ["bodyType"]);
+    // #653 null = a pessoa desmarcou: vai no PATCH para apagar (undefined = nunca respondeu)
+    case "barreira": return p.barreira === null ? { barreira: null } : so(p, ["barreira"]);
+    case "acompanhar": return p.acompanhar === null ? { acompanhar: null } : Array.isArray(p.acompanhar) ? { acompanhar: [...p.acompanhar] } : {}; // [] = só o treino
     case "comida": { const m = isObj(p.diet) ? p.diet.mode : null; return temValor(m) ? { diet: { mode: m } } : {}; }
     // #133 as 2 telas de IA salvam o perfil de IA inteiro (é pequeno e substitui no merge)
     case "ia": case "iaacesso": return isObj(p.ia) ? { ia: structuredClone(p.ia) } : {};
@@ -413,7 +427,7 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
 
 const PASSO_DO_CAMPO: Record<string, PassoPP> = {
   goal: "objetivo", subPriorities: "musculos", priorities: "musculos", level: "experiencia", daysUsual: "rotina", daysTarget: "rotina", minutes: "rotina",
-  places: "onde", sex: "corpo", age: "corpo", heightCm: "corpo", weightKg: "corpo", bodyType: "comovoce", diet: "comida",
+  places: "onde", sex: "corpo", age: "corpo", heightCm: "corpo", weightKg: "corpo", bodyType: "comovoce", diet: "comida", barreira: "barreira", acompanhar: "acompanhar",
 };
 /** Validação completa, só ao "Gerar semana": o que falta + o que foi respondido fora da regra, tudo como lista legível. */
 export function validarParaGerar(perfil: Partial<PerfilApp> | Record<string, any>): { ok: boolean; faltando: Falta[] } {

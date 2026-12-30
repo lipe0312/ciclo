@@ -2,17 +2,47 @@
 // planDay monta a sessão de HOJE a partir do que falta, dos dias restantes, do tempo,
 // da academia ativa, das preferências e do mapa de dor. Função pura e determinística.
 
-import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLES } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, REGION_BY_ID, SUB_MUSCLES, doPlano } from "./catalog.ts";
 import type { Exercise, Group, Joint, Kind, MuscleId, SubMuscleId } from "./catalog.ts";
 import { parearItens } from "./superserie.ts";
 import type { Format } from "./semana.ts";
+import { norm } from "./search.ts";
 import { ENFASE_MAIS, ENFASE_MENOS, CANSADO, TIPO_NM, ajusteVariacao, rotuloDia } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 
 
 export type Mode = "normal" | "compensatorio" | "expresso";
 export type Pref = "livre" | "maquina" | "cabo" | "tanto_faz";
-export interface Pain { region: string; intensity: 1 | 2 | 3 }
+/** `exercicios`: #443 os apontados pela pessoa em "Em qual exercício?" (saem em qualquer intensidade). */
+export interface Pain { region: string; intensity: 1 | 2 | 3; exercicios?: string[] }
+
+// #443 O exercício apontado vai no texto do contexto ("quando · exercício · nota"), que passa pelo filtro de dado pessoal, e o id
+// do catálogo é guardado à parte (`pain.exercicios`): é ele que a regra usa. No texto, vale o nome inteiro do catálogo num trecho.
+const ID_PELO_NOME = new Map(EXERCISES.map((e) => [norm(e.nm), e.id]));
+export function exerciciosDaDor(context: unknown): string[] {
+  if (typeof context !== "string") return [];
+  return [...new Set(context.split("·").flatMap((t) => ID_PELO_NOME.get(norm(t)) ?? []))];
+}
+/** `exercicios` como veio: o JSON da coluna `pain.exercicios` ou a lista; só ids do catálogo passam. */
+function idsGuardados(v: unknown): string[] {
+  let x = v;
+  if (typeof x === "string") try { x = JSON.parse(x); } catch { return []; }
+  return Array.isArray(x) ? x.filter((id): id is string => typeof id === "string" && Object.hasOwn(EXERCISE_BY_ID, id)) : [];
+}
+/** Os apontados se somam: ids guardados e nomes no contexto de todas as linhas (a dor ativa e o registro novo). Só a dor resolvida zera. */
+export function exerciciosApontados(...linhas: { context?: unknown; exercicios?: unknown }[]): string[] {
+  return [...new Set(linhas.flatMap((l) => [...idsGuardados(l.exercicios), ...exerciciosDaDor(l.context)]))];
+}
+/** Linha da dor → o que o treino usa. O texto livre do contexto não segue adiante. */
+export function dorDaLinha(l: { region: string; intensity: number; context?: unknown; exercicios?: unknown }): Pain {
+  const exercicios = exerciciosApontados(l);
+  return { region: l.region, intensity: l.intensity as Pain["intensity"], ...(exercicios.length ? { exercicios } : {}) };
+}
+/** Contexto com o exercício apontado por id (MCP), no mesmo formato do app; até 300 caracteres. */
+export function contextoDaDor(exerciseId: string | undefined, context?: string | null): string | null {
+  const partes = [exerciseId ? EXERCISE_BY_ID[exerciseId]?.nm : undefined, context].filter(Boolean);
+  return partes.length ? partes.join(" · ").slice(0, 300) : null;
+}
 
 export interface DayInput {
   targets: Partial<Record<MuscleId, number>>;   // alvo semanal (séries)
@@ -99,6 +129,8 @@ export interface DayPlan {
 export type RevisaoTreino = "pendente" | "revisada" | "mantida";
 
 const MIN_PER_SET = 3;
+/** #654 Quantas séries cabem no tempo, já descontado o fortalecimento (mínimo 4). */
+export const capDeSeries = (minutos: number, prehabMin = 0) => Math.max(4, Math.floor((minutos - prehabMin) / MIN_PER_SET));
 /** Repetições em reserva no "mais leve hoje" (o normal é sobrar 1–2). */
 export const LEVE_RIR = 3;
 /** Fortalecimento por região (ordem = preferência). Não é tratamento: dor persistente → profissional. */
@@ -127,7 +159,7 @@ export const REPOSICAO = 4.5;
  *  atrasada delas (trapézio, lombar, antebraço, adutores e oblíquos só entram como prioridade fina). docs/09-base-cientifica.md#subparte-alvo */
 export const SUB_PRINCIPAIS: Record<MuscleId, SubMuscleId[]> = {
   peito: ["peito_sup", "peito_medio"], costas: ["dorsal", "costas_meio"], ombro: ["ombro_lat"], post: ["ombro_post"],
-  biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"], quad: ["quad"], isquio: ["isquio"], gluteo: ["gluteo"],
+  biceps: ["biceps"], triceps: ["triceps_longa", "triceps_lateral"], antebraco: ["antebraco"], quad: ["quad"], isquio: ["isquio"], gluteo: ["gluteo"],
   pant: ["pant"], core: ["abdomen"],
 };
 /** Alvo padrão de cada músculo (a 1ª subparte principal). O orçamento "ombro" é o ombro LATERAL (o anterior já vem dos
@@ -179,11 +211,14 @@ export function notaAlvo(ex: Exercise, m: MuscleId, alvo?: SubMuscleId | null): 
 }
 
 /** Exercício é permitido com estas dores? intensidade 3 bloqueia qualquer estresse; 1 só o alto.
- * Porção de músculo (#416): a partir da intensidade 2 também tira os exercícios do próprio músculo (`musculo`), que o `joint` não pega. */
+ * Porção de músculo (#416): a partir da intensidade 2 também tira os exercícios do próprio músculo (`musculo`), que o `joint` não pega.
+ * #443 Em qualquer intensidade tira o exercício que mira a `parte` dolorida (ex.: cadeira adutora na dor em adutores) e o que
+ * a pessoa apontou. */
 export function painBlocks(ex: Exercise, pains: Pain[]): boolean {
   for (const p of pains) {
+    if (p.exercicios?.includes(ex.id)) return true;
     const r = REGION_BY_ID[p.region];
-    if (r?.musculo && p.intensity >= 2 && ex.m === r.musculo) return true;
+    if (r?.musculo && ex.m === r.musculo && (p.intensity >= 2 || (r.parte && ex.eficiencia?.[r.parte] === 3))) return true;
     const j = r?.joint as Joint | undefined;
     if (!j) continue;
     const s = ex.joints[j] ?? 0;
@@ -202,8 +237,12 @@ export function candidates(m: MuscleId, inp: CandInput, alvoItem?: SubAlvoItem):
   const ai = alvoItem ?? subAlvos(m, inp)[0];
   const alvo = ai.sub;
   const out: Candidate[] = [];
+  // #664 havendo opção com aparelho para o músculo (fora as evitadas e as que a dor bloqueia), a variação sem carga não entra
+  const temCarga = EXERCISES.some((e) => e.m === m && !!e.eq.length && !e.planOff && e.id !== "Scapular_Pull-Up" && e.eq.every((q) => eq.has(q))
+    && !inp.avoid?.includes(e.id) && !painBlocks(e, inp.pains ?? []));
   EXERCISES.forEach((ex, idx) => {
     if (ex.m !== m || ex.id === "Scapular_Pull-Up" || ex.planOff) return; // só aquecimento / acessório
+    if (ex.reserva && temCarga && inp.pinned?.[m] !== ex.id) return; // fixado pela pessoa vale
     if (!ex.eq.every((q) => eq.has(q))) return;
     if (inp.avoid?.includes(ex.id)) return;
     const blockedByPain = painBlocks(ex, inp.pains ?? []);
@@ -245,7 +284,7 @@ export function planDay(inp: DayInput): DayPlan {
   else groups = [inp.lastGroup === "sup" ? "inf" : "sup"];
 
   const normal = inp.mode === "normal" && !focus;
-  let muscles = MUSCLE_IDS.filter((m) => groups.includes(MUSCLES[m].group) && !inp.exclude?.includes(m) && (!normal || !inp.musculos?.length || inp.musculos.includes(m)));
+  let muscles = MUSCULOS_DO_PLANO.filter((m) => groups.includes(MUSCLES[m].group) && !inp.exclude?.includes(m) && (!normal || !inp.musculos?.length || inp.musculos.includes(m)));
   if (normal) for (const m of inp.extras ?? []) if (!muscles.includes(m) && !inp.exclude?.includes(m)) muscles.push(m);
   if (inp.mode === "expresso") muscles = muscles.filter((m) => inp.priorities.includes(m) || focus?.includes(m));
   const isPrio = (m: MuscleId) => inp.priorities.includes(m) || !!focus?.includes(m);
@@ -305,7 +344,7 @@ export function planDay(inp: DayInput): DayPlan {
 
   // 4. cabe no tempo?
   const prehabMin = prehab.reduce((s, i) => s + i.sets * 2, 0);
-  const cap = Math.max(4, Math.floor((inp.minutes - prehabMin) / MIN_PER_SET));
+  const cap = capDeSeries(inp.minutes, prehabMin);
   const total = () => alloc.reduce((s, a) => s + a.sets, 0);
   // corta em camadas: demais até 2 → ênfase até 2 → prioridades fora da ênfase até 3 → prioridades até 3 → foco até 4;
   // depois remove demais (primeiro quem já tem a frequência da semana, depois o de menor déficit)
@@ -441,6 +480,7 @@ export function weeklyTargets(level: 0 | 1 | 2 | 3, priorities: MuscleId[], poor
   const add = [-2, 0, 2, 4][level];
   const out = {} as Record<MuscleId, number>;
   for (const m of MUSCLE_IDS) {
+    if (!doPlano(m)) { out[m] = 0; continue; } // #692 sem volume planejado: nem o piso de 4 nem a prioridade criam alvo
     let t = MUSCLES[m].base + (MUSCLES[m].base >= 10 ? add : 0);
     if (priorities.includes(m)) t += 4;
     if (poorRecovery) t -= 2;

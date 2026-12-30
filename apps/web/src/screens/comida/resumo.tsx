@@ -3,10 +3,11 @@
 // Quando o resumo sai da tela, uma faixa compacta de vidro (70/150 g · 892/2.600 kcal) aparece no topo e leva de volta num toque.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Ref } from "preact";
-import { MEAL_NM } from "@ciclo/core";
+import { MEAL_NM, somarMacros } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
 import { calc, today } from "../../lib/store/index.ts";
-import { foodTotals } from "../../lib/store/regras.ts";
+import { foodDoDia, foodTotals } from "../../lib/store/regras.ts";
+import { LinhaMacros } from "./macros.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
@@ -62,6 +63,12 @@ export function PorRefeicao({ dia }: { dia: string }) {
   </div>;
 }
 
+/** #573 carboidrato e gordura do dia em linha discreta (com a meta personalizada, se a pessoa ligou); kcal não muda. */
+function macrosDoDia(dia: string) {
+  const m = somarMacros(foodDoDia(dia));
+  return <LinhaMacros carb={m.carb} gord={m.gord} parcial={m.parcial} comMeta cls="cm-res-mac" />;
+}
+
 /** O cartão do resumo. `refEl` deixa a faixa compacta saber quando ele saiu da tela. */
 export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement> }) {
   const d = calc().diet, t = foodTotals(dia), mostrar = preferenciasResumo(), jejum = regras().jejum;
@@ -82,6 +89,7 @@ export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement>
         <p class="cm-res-l"><span class="sub">Proteína</span> <b class="num">{fmt(t.prot)}</b> <span class="sub num">de {fmt(d.protein)} g</span></p>
         {mostrar.kcal && <div class="cm-res-k"><p class="cm-res-l"><span class="sub">Calorias</span> <b class="num">{fmt(t.kcal)}</b> <span class="sub num">de {fmt(d.kcal)}</span></p>
           <Barra pct={pct(t.kcal, d.kcal)} rotulo="Calorias do dia" /></div>}
+        {mostrar.macros && macrosDoDia(dia)}
         <Dica estado={batida ? "feito" : "falta"} texto cls="cm-res-falta">
           {batida ? <>Proteína batida{f.kcal ? `; faltam ~${fmt(f.kcal)} kcal para a meta` : ""}. O resto é livre.</>
             : <>Faltam {fmt(f.prot)} g de proteína{f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.</>}

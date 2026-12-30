@@ -1,0 +1,15 @@
+{
+  "implemento": {"degrau": {"altura": 0.44, "y": 0.15, "comp": 0.17}},
+  "pegada": {"meia_largura": 0.24},
+  "montagem": {"base": "pendurado", "maos": "barra", "pega_altura": 0.46, "tornozelo_frente": 0.66, "pes_meia_largura": 0.1},
+  "quadros": [0, 1],
+  "angulos": {"ombro_abducao": [24, 86], "ombro_plano": [-84, -84], "ombro_rotacao": 0, "cotovelo": [8, 90], "punho": -20, "tronco": [-6, -12], "escapula_elevacao": [-4, 4]},
+  "fases": [
+    {"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false},
+    {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.6, "esforco": false},
+    {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 0.2, "esforco": true},
+    {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.2, "esforco": true},
+    {"nome": "braço esticado", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false}
+  ],
+  "camera": {"azimute": 68, "elevacao": 8}
+}

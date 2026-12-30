@@ -8,7 +8,7 @@ import { EXB, profileChanged, salvarPerfil } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
-import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { MiniClipe } from "../../lib/clipe/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
 import { BotaoPerigo, useDoisToques } from "../conta/dois-toques.tsx";
@@ -19,11 +19,15 @@ const TOPO = 8; // exercícios por grupo antes do "Ver todos"
 const expandidos = new Set<string>();
 const salvar = () => { profileChanged(); commit(); };
 /** #93 Grava na hora, no servidor, só os treinos que passam na validação (um treino com erro não perde os outros). */
-async function salvarTreino(nome: string): Promise<boolean> {
+async function salvarTreino(nome: string): Promise<"salvo" | "na fila" | null> {
   const ok = C.divisoesSalvaveis(treino());
-  if (!ok.divisoes.some((x) => x.nome === nome)) { toast(`${nome}: confira os exercícios e o nome`); return false; }
-  try { await send("PATCH", "/api/profile", { data: { treinoAtual: ok } }); toast(`${nome} salvo`); return true; }
-  catch { return false; } // send() já avisou o motivo; o que está salvo no servidor continua lá
+  if (!ok.divisoes.some((x) => x.nome === nome)) { toast(`${nome}: confira os exercícios e o nome`); return null; }
+  try {
+    // #740 null = está na fila deste aparelho, sem a confirmação do servidor (na demonstração, tudo é local)
+    const fila = await send("PATCH", "/api/profile", { data: { treinoAtual: ok } }) === null && !!SERVER;
+    toast(fila ? `${nome} guardado neste aparelho. Envia quando der` : `${nome} salvo`, fila ? { tom: "info" } : {});
+    return fila ? "na fila" : "salvo";
+  } catch { return null; } // send() já avisou o motivo; o que está salvo no servidor continua lá
 }
 const treino = () => S.profile.treinoAtual as C.TreinoAtual | undefined;
 const nomeEx = (it: C.ItemTreinoAtual) => (C.ehLivre(it) ? it.nome : EXB[it.id]?.nm ?? it.id);
@@ -34,7 +38,7 @@ function addExercicio(d: C.DivisaoAtual, id: string) {
   if (d.exercicios.length >= C.TREINO_ATUAL_LIM.exercicios) return toast(`Até ${C.TREINO_ATUAL_LIM.exercicios} exercícios por treino`);
   d.exercicios.push({ id });
   const g = C.grupoDoExercicio(EXB[id]);
-  if (!d.grupos.includes(g)) d.grupos.push(g);
+  if (g && !d.grupos.includes(g)) d.grupos.push(g);
   salvar();
 }
 function addLivre(d: C.DivisaoAtual, texto: string, g: G): boolean {
@@ -98,7 +102,7 @@ function Grupo({ d, g, idx }: { d: C.DivisaoAtual; g: G; idx: number }) {
     <h3>{C.GRUPO_TREINO_NM[g]} <span class="tiny sub num">{n ? `${n} escolhido${n > 1 ? "s" : ""}` : "toque nos que você faz"}</span></h3>
     <div class="ta-grid">{vis.map((e) => { const on = marcado(e.id), parte = C.partePrincipal(e);
       return <button type="button" key={e.id} class="ta-ex" aria-pressed={on} onClick={() => on ? tirar(d, d.exercicios.find((x) => !C.ehLivre(x) && x.id === e.id)!) : addExercicio(d, e.id)}>
-        <SemFoto size={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
+        <MiniClipe id={e.id} size={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
     {!todos && lista.length > vis.length && <button type="button" class="ta-digite" onClick={() => { expandidos.add(chave); commit(); }}>Ver todos de {C.GRUPO_TREINO_NM[g]} ({lista.length})</button>}
     <DigiteVoce d={d} g={g} uid={`ta-${idx}-${g}`} />
   </section>;
@@ -134,7 +138,7 @@ function Divisao({ d, idx, onRemover }: { d: C.DivisaoAtual; idx: number; onRemo
         {!C.ehLivre(it) && <ComoFaz it={it} />}
         <Botao v="texto" cls="ta-x" aria-label={`Tirar ${nomeEx(it)}`} onClick={() => tirar(d, it)}><Icon id="x" /></Botao>
       </div>)}</div>}
-    <Botao cheio style="margin-top:14px" disabled={gravando || !d.exercicios.length} onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</Botao>
+    <Botao cheio style="margin-top:14px" disabled={gravando || !d.exercicios.length} onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome) === "salvo") { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</Botao>
     <BotaoPerigo cls="ghost sm" rotulo="Remover este treino" armado="Toque de novo para remover" aviso={d.exercicios.length ? "Os exercícios deste treino saem junto." : undefined} onConfirmar={onRemover} />
   </div>;
 }

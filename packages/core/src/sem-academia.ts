@@ -4,6 +4,7 @@
 // equipamentoSemAcademia e PESO_CORPORAL ficam em equipamentos.ts (#139: a semana usa sem ciclo de import).
 import type { Visibilidade } from "./home-inicio.ts";
 import { faltaParaGerar } from "./perfil.ts";
+import type { DayPlan } from "./plan-day.ts";
 
 /** Marca, no retorno do MCP e da API, que o treino saiu sem academia (para o Claude avisar a pessoa). */
 export const EQUIPAMENTO_SEM_ACADEMIA = "sem_academia" as const;
@@ -29,3 +30,15 @@ export function faixaSemAcademia(i: { academias: number; dispensadaEm: string | 
 export function semBaseParaGerar(perfil: Record<string, unknown> | null | undefined, academias: number): boolean {
   return academias === 0 && faltaParaGerar(perfil ?? {}).length > 0;
 }
+
+/** #664 Treino sem nenhum exercício porque a dor marcada tirou o que dava para fazer: a tela nunca mostra o vazio sem dizer por quê.
+ *  null = não é o caso (tem exercício, ou o vazio é só de aparelho, que a tela já explica). */
+export function avisoTreinoVazio(plan: { items: DayPlan["items"]; missing?: DayPlan["missing"] }): string | null {
+  if (plan.items.length || !plan.missing?.some((x) => x.reason === "dor")) return null;
+  return "Nenhum exercício deste treino dá para fazer com a dor marcada e o que você tem. Dor forte ou que não passa pede um profissional de saúde.";
+}
+
+/** #664 Por que o "Gerar treino" não montou nada. Com dor marcada, a recusa fala dela (em casa, a dor no ombro já tira o dia de superior). */
+export const recusaSemTreino = (dores: readonly unknown[] | null | undefined): string => (dores?.length
+  ? "Não deu para montar o treino deste dia com a dor marcada e o que você tem. Dor forte ou que não passa pede um profissional de saúde."
+  : "Não deu para montar um treino válido com o perfil e a academia de hoje");

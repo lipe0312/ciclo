@@ -15,6 +15,7 @@ import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
 import { barreiraDaConta, foraDeRevisao } from "./conta-revisao.ts";
+import { logarErro, recusaPrevista } from "./erro-log.ts";
 
 const te = new TextEncoder();
 const rnd = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -37,7 +38,7 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods
 const cors = (r: Response) => { for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v); return r; };
 const oErro = (error: string, descricao: string, status = 400, extra: Record<string, string> = {}) => json({ error, error_description: descricao }, status, extra);
 /** #565 erro TEMPORÁRIO (não `invalid_grant`): o cliente guarda a conexão e ela volta sozinha depois da liberação. */
-const contaEmRevisao = () => oErro("temporarily_unavailable", "conta em revisão", 503, { "Retry-After": "3600" });
+const contaEmRevisao = () => recusaPrevista(oErro("temporarily_unavailable", "conta em revisão", 503, { "Retry-After": "3600" }));
 const ir = (location: string) => new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 const texto = (msg: string, status = 400) => new Response(msg, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" } });
 
@@ -78,7 +79,9 @@ export async function handleOauth(req: Request, env: Env, quem: Quem, now = Date
       const r = e.status === 429 ? oErro("slow_down", e.message, 429, { "Retry-After": "60" }) : oErro(e.status === 401 ? "invalid_client" : "invalid_request", e.message, e.status);
       return publico ? cors(r) : r;
     }
-    return json({ error: "server_error" }, 500);
+    const ref = logarErro("oauth", p.replace(/^(\/oauth\/pedido)\/.*/, "$1"), e); // #744 sem o id do pedido
+    const r = json({ error: "server_error", error_description: `erro interno (código ${ref})`, ref }, 500);
+    return publico ? cors(r) : r;
   }
 }
 
@@ -95,7 +98,7 @@ async function registrar(req: Request, env: Env, now: number): Promise<Response>
     env.DB.prepare("INSERT INTO oauth_client (id, name, redirect_uris, auth_method, secret_hash, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM oauth_client) < ?7 RETURNING id")
       .bind(id, v.value.nome, JSON.stringify(v.value.redirectUris), v.value.metodo, secret ? await sha256Hex(secret) : null, now, OAUTH_MAX_CLIENTES),
   ]);
-  if (!ins.results?.length) return oErro("temporarily_unavailable", "muitos clientes registrados; tente mais tarde", 503);
+  if (!ins.results?.length) return recusaPrevista(oErro("temporarily_unavailable", "muitos clientes registrados; tente mais tarde", 503));
   return json({
     client_id: id, client_id_issued_at: Math.floor(now / 1000), client_name: v.value.nome, redirect_uris: v.value.redirectUris,
     grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: v.value.metodo,
@@ -128,7 +131,7 @@ async function pedidoInfo(req: Request, env: Env, quem: Quem, id: string, now: n
   const rid = pedidoId(id);
   const r = rid ? await env.DB.prepare("SELECT redirect_uri, escopo FROM oauth_request WHERE id = ?1 AND expires_at > ?2").bind(rid, now).first<{ redirect_uri: string; escopo: string | null }>() : null;
   if (!r) return json({ error: "pedido vencido ou inválido: volte ao Claude e tente de novo", code: "vencido" }, 404);
-  const u = await quem(req, env).catch(() => null);
+  const u = await quem(req, env);
   const verificado = redirectPermitido(r.redirect_uri, listaRedirects(env.OAUTH_REDIRECT_HOSTS)) === "verificado";
   // #81 o que a conexão vai poder: a tela mostra os escopos (ler e/ou escrever) antes do Face ID
   // #322 o id da conta vai junto: a tela o devolve no X-Ciclo-Conta e o decidir só vale para a conta cujo nome ela mostrou
@@ -144,7 +147,7 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
   if (!rid) throw new HttpError(400, "req inválido");
   // negar não precisa de conta; permitir pede o Face ID agora, mesmo com sessão ativa
   // (o pedido não é consumido: a tela faz a passkey e tenta de novo)
-  const u = b.permitir === true ? await quem(req, env).catch(() => null) : null;
+  const u = b.permitir === true ? await quem(req, env) : null;
   if (b.permitir === true) {
     if (!u) return json({ error: "entre com o Face ID primeiro", code: "entrar" }, 401);
     // #62: o mesmo Face ID recente das ações sensíveis (exigirFaceId); MCP sem aceite dos termos fica bloqueado (#62)

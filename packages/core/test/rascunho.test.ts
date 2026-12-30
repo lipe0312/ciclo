@@ -77,7 +77,7 @@ test("montar o perfil do app: vazio + o que está salvo, sem DEFAULT_PROFILE por
 
 test("patch do passo: só os campos daquele passo e só o que foi respondido", () => {
   const p = perfilVazio();
-  assert.deepEqual(PASSOS_PP, ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa"]); // #480: casa entra no fim, os números antigos não mudam
+  assert.deepEqual(PASSOS_PP, ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa", "barreira", "acompanhar"]); // #480: casa entra no fim, os números antigos não mudam
   const vazio: Record<string, unknown> = { musculos: { subPriorities: [] }, rotina: { daysUsual: [] } };
   for (const id of PASSOS_PP) assert.deepEqual(patchDoPasso(id, p), vazio[id] ?? {}, `${id}: nada respondido, nada enviado (listas vão como "nenhum")`);
   Object.assign(p.goal, goalDefaults("shape_v"));

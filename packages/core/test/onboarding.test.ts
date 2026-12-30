@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROFILE, GOAL_IDS, GOAL_INFO, METODOS, MUSCLES, PRIORITY_GROUP_IDS, SUB_MUSCLE_IDS, MAX_PRIORITIES,
+  DEFAULT_PROFILE, GOAL_IDS, GOAL_INFO, METODOS, MUSCULOS_DO_PLANO, PRIORITY_GROUP_IDS, SUB_MUSCLE_IDS, MAX_PRIORITIES,
   applyProfilePatch, fatorRampa, goalDefaults, goalPreset, groupOfSub, groupsOfSubs, moveGroup, normalizeProfile, parametrosDoPerfil,
   planDay, prioritiesFromSubs, priorityGroups, resumoMetodo, toggleGroup, toggleSub, validatePriorities, validateProfilePatch, weeklyTargets,
 } from "../src/index.ts";
@@ -156,7 +156,7 @@ test("retorno: volume reduzido nas 2 primeiras semanas e normal depois; os outro
   assert.equal(fatorRampa(p(), "2026-03-02"), 1, "sem data de início não reduz");
   assert.equal(fatorRampa(perfil("forca", { goal: { ...DEFAULT_PROFILE.goal, id: "forca", since: "2026-03-02" } }), "2026-03-02"), 1);
   const cheio = weeklyTargets(1, ["ombro"]), leve = weeklyTargets(1, ["ombro"], false, METODOS.retorno.rampa.fator);
-  for (const m of Object.keys(MUSCLES) as (keyof typeof MUSCLES)[]) assert.ok(leve[m] <= cheio[m] && leve[m] >= 4, m);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok(leve[m] <= cheio[m] && leve[m] >= 4, m);
   assert.ok(leve.ombro < cheio.ombro);
   assert.deepEqual(weeklyTargets(1, ["ombro"], false, 1), cheio);
   const vol = parametrosDoPerfil(p("2026-03-02"), "2026-03-02").volume.ombro, vol2 = parametrosDoPerfil(p("2026-03-02"), "2026-03-30").volume.ombro;

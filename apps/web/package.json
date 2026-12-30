@@ -14,7 +14,8 @@
     "@ciclo/core": "*",
     "leaflet": "~1.9.4",
     "pdfjs-dist": "6.4.299",
-    "preact": "~10.29.7"
+    "preact": "~10.29.7",
+    "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
     "@preact/preset-vite": "~2.10.2",

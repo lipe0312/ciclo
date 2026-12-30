@@ -1,0 +1,11 @@
+{
+  "molde": "panturrilha",
+  "implemento": {"maquina_panturrilha": null, "degrau": {"altura": 0.1, "y": -0.6, "comp": 0.09}, "maquina": {"assento": "reto", "braco": {"em": "coxa", "lado": 1, "eixo": [0.27, -0.95, 0.35]}}},
+  "montagem": {"base": "sentado", "assento_altura": 0.5, "tornozelo_frente": 0.4, "maos": "livre"},
+  "angulos": {"tornozelo": null, "joelho": null, "calcanhar": [-14, 28], "pe_z": 0.1, "tronco": 2, "ombro_abducao": 12, "ombro_plano": -60, "ombro_rotacao": 22, "cotovelo": 74, "punho": 0, "pronacao": 160},
+  "camera": {"azimute": 112},
+  "adaptacao": "A fonte não dá graus; o tornozelo vai de 12° para cima a 28° para baixo.",
+  "fontes": [
+    {"titulo": "Seated Calf Raise (Your PT)", "url": "https://your-pt.com/exercises/seated-calf-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "almofada em cima da coxa perto do joelho, joelho a 90°, calcanhar abaixo do apoio, pausa, erros"}
+  ]
+}

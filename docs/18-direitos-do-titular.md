@@ -205,7 +205,7 @@ Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). A fonte que o c�
 | Fotos e vídeos | `media` + objetos do R2 | Só mídia da própria pessoa |
 | Conversas e memória da IA | `conversa`, `conversa_msg`, `chat_proposta`, `rotina_chat`, `claude_memory`, `claude_heartbeat`, `inbox`, `busca`, `mcp_previa` | As chaves de IA **não** entram: têm "Desconectar" (3.9) |
 | Academias e locais | `gym`, `gym_weekday` | Tem endereço e coordenadas |
-| **Só com a conta** | `user`, `profile`, `profile_history`, `sessions`, `passkeys`, `recovery_codes`, `consent`, `ui_pref`, `conta_versao`, `invites`, `admin_log`, `rate_limit`, `auth_challenge`, `mcp_token`, `oauth_code*`, `push_subscription`, `user_google`, `chave_ia*`, `espelho_*` | Sem eles a conta não entra; sai na eliminação da conta |
+| **Só com a conta** | `user`, `profile`, `profile_history`, `sessions`, `passkeys`, `recovery_codes`, `consent`, `ui_pref`, `conta_versao`, `envio_unico`, `invites`, `admin_log`, `rate_limit`, `auth_challenge`, `mcp_token`, `oauth_code*`, `push_subscription`, `user_google`, `chave_ia*`, `espelho_*` | Sem eles a conta não entra; sai na eliminação da conta. `envio_unico` (controle de reenvio) sai antes, 30 dias depois de cada envio, e não com o registro apagado: fica só o código calculado, o id e a hora |
 
 **Campos do perfil por categoria** (além de Medidas e Dores): Comida leva `diet`; Treinos leva `remembered`, `treinoAtual`, `prefs`, `pinned`, `avoid`, `divisaoEscolha`; Academias leva `dayGym`, `equipamentos`. O resto do perfil só sai com a conta.
 

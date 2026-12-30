@@ -26,6 +26,7 @@ import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { FaixaAneis } from "../../lib/aneis/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import { MiniClipe } from "../../lib/clipe/index.tsx";
 import { cascata } from "../../lib/dicas/index.ts";
 import { Volume } from "./volume.tsx";
 import { AbasTreino } from "../../lib/abas-treino/index.tsx";
@@ -86,7 +87,7 @@ function Motivos({ s }: { s: Semana }) {
 function Lista({ s }: { s: Semana }) {
   const treinos = s.days.filter((d) => d.kind !== "folga").length;
   const dias = useRef<HTMLElement>(null);
-  const falha = getFalhaSemana();
+  const falha = getFalhaSemana(), frase = C.fraseDaMeta(s.meta); // #667 uma frase só, quando a rotina leva menos que o recomendado
   useEffect(() => {
     if (retorno.rota) {
       const y = retorno.y;
@@ -106,7 +107,8 @@ function Lista({ s }: { s: Semana }) {
     abrirDia(dia, alvo);
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p>
-      <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
+      <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p>
+      {frase && <Dica estado="info" texto>{frase}</Dica>}</header>
     <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" data-uso="trocar_dia" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
@@ -119,7 +121,7 @@ function Lista({ s }: { s: Semana }) {
     <section class="sem-resto" aria-label="Mais da semana">
       <HojeNaoDa s={s} />
       <Oferta s={s} />
-      <Recolhe id="sem-volume" titulo="Volume projetado" resumo={`${s.days.filter((d) => d.plan).length} treinos · ${C.MUSCLE_IDS.filter((m) => (s.projected.freq[m] ?? 0) >= 2).length} de ${C.MUSCLE_IDS.length} músculos com 2× ou mais`}>
+      <Recolhe id="sem-volume" titulo="Volume projetado" resumo={`${s.days.filter((d) => d.plan).length} treinos · ${C.MUSCULOS_DO_PLANO.filter((m) => (s.projected.freq[m] ?? 0) >= 2).length} de ${C.MUSCULOS_DO_PLANO.length} músculos com 2× ou mais`}>
         <Volume s={s} /></Recolhe>
       <Motivos s={s} />
       <Recolhe id="sem-geracoes" titulo="Gerações" resumo="Regenerar a semana">
@@ -154,7 +156,7 @@ function Detalhe({ date }: { date: string }) {
       {p && p.items.length > 0 ? <Cartao cls="sem-exercicios"><h2>Exercícios</h2><div class="sem-exs">{C.exerciciosDoDia(p).map((it, i) => <Exercicio key={i} it={it} />)}</div></Cartao>
         : <Cartao><Estado tipo="vazio" titulo={semTreino(d) ? (gerandoEm(d.date) ? "Gerando seu treino" : "Sem treino neste dia") : "Sem exercícios planejados"}
           acao={semTreino(d) ? { label: gerandoEm(d.date) ? "Ver o andamento" : "Gerar treino", onClick: () => void gerarTreino(d.date) } : undefined}>
-          {gerandoEm(d.date) ? "Estamos montando o treino deste dia. Ele aparece aqui quando ficar pronto." : p?.why[0] ?? (semTreino(d) ? "Se for treinar, gere um treino para este dia." : "Dia de descanso. Recuperar também conta.")}
+          {gerandoEm(d.date) ? "Estamos montando o treino deste dia. Ele aparece aqui quando ficar pronto." : (p && C.avisoTreinoVazio(p)) ?? p?.why[0] ?? (semTreino(d) ? "Se for treinar, gere um treino para este dia." : "Dia de descanso. Recuperar também conta.")}
         </Estado></Cartao>}
 
       {d.cardio && <Cartao><h2>Cardio previsto</h2><p class="small" style="margin-top:6px"><b>{C.CARDIO_BY_ID[d.cardio.type]?.nm} · {d.cardio.minutes} min · {C.INTENSITIES[d.cardio.intensity].nm.toLowerCase()}</b></p><p class="tiny sub">{d.cardio.why}</p></Cartao>}
@@ -171,7 +173,8 @@ function Detalhe({ date }: { date: string }) {
 function Exercicio({ it }: { it: C.PlanItem }) {
   const cat = C.CATALOG_BY_ID[it.exerciseId];
   const corpo = <div style="min-width:0"><h3>{it.nm}</h3><p class="tiny sub num">{it.prehab ? "fortalecimento · " : ""}{mName(it.muscle)} · {it.sets} × {it.reps[0]}–{it.reps[1]} · descanso {it.rest}s</p></div>;
-  return cat ? <a class="sem-ex" href={href("treino", ["exercicio", it.exerciseId])}>{corpo}<Lucide nome="info" /></a> : <div class="sem-ex">{corpo}</div>;
+  const figura = <MiniClipe key={it.exerciseId} id={it.exerciseId} size={48} anima />;
+  return cat ? <a class="sem-ex" href={href("treino", ["exercicio", it.exerciseId])}>{figura}{corpo}<Lucide nome="info" /></a> : <div class="sem-ex">{figura}{corpo}</div>;
 }
 
 export default function Tela({ route }: { route: Route }) {

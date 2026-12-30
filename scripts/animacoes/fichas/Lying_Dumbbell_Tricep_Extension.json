@@ -1,0 +1,6 @@
+{
+  "molde": "extensao_deitado",
+  "adaptacao": "Pegada neutra, como na fonte. Os graus são estimativa: os halteres descem até a altura da testa, um de cada lado.",
+  "fontes": [{"titulo": "Dumbbell Lying Triceps Extension (LiftTrack)", "url": "https://lifttrackapp.com/exercises/dumbbell-lying-triceps-extension/", "leitura": "página inteira, por resumo automático", "usado_para": "pegada neutra, braços parados acima do peito, halteres para os lados da cabeça"}, {"titulo": "Skull Crusher (Your PT)", "url": "https://your-pt.com/exercises/skull-crusher/", "leitura": "página inteira, por resumo automático", "usado_para": "braço quase vertical e parado, cotovelos para o teto, peso até a testa ou pouco além, parar antes de travar, erros"}],
+  "angulos": {"eixo": [[0, -1, 0], [0, -0.6, 0.8], [0, 0.65, 0.76]]}
+}

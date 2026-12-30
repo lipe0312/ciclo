@@ -73,7 +73,7 @@ export function resumoHistorico(e: EstadoHistorico, j: JanelaHistorico): ResumoH
     const alvo = e.alvo[m] ?? 0;
     if (!alvo && !doM.length) continue;
     const meta = Math.round((alvo * n) / 7), falta = Math.max(0, meta - rec.length);
-    musculos[m] = `${rec.length}/${meta} · ${new Set(rec.map((s) => s.date)).size}×${falta ? ` · falta ${falta}` : ""} · mês ${r1((doM.length * 7) / JANELA_MES)}/sem`;
+    musculos[m] = `${alvo ? `${rec.length}/${meta}` : `${rec.length} séries, sem alvo`} · ${new Set(rec.map((s) => s.date)).size}×${falta ? ` · falta ${falta}` : ""} · mês ${r1((doM.length * 7) / JANELA_MES)}/sem`;
   }
 
   // subparte alvo dos focos (séries efetivas pela eficiência) contra a meta do mês

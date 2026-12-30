@@ -11,7 +11,7 @@ export const demo = (() => {
   const ok = { sleepH: 8, energy: 3, soreness: 0, stress: 1 } as const;
   const prog = () => C.weekProgression({
     base: C.weeklyTargets(calc().level, S.profile.priorities), prevWeeks: [{ offsets: {} }], checkinsByWeek: [[ok, ok, ok, ok]],
-    pump: { ombro: [0.5, 1], triceps: [1, 2], biceps: [2, 2] }, freq: Object.fromEntries(C.MUSCLE_IDS.map((m) => [m, 2])),
+    pump: { ombro: [0.5, 1], triceps: [1, 2], biceps: [2, 2] }, freq: Object.fromEntries(C.MUSCULOS_DO_PLANO.map((m) => [m, 2])),
     e1rm: [
       { exerciseId: "Cable_Rope_Overhead_Triceps_Extension", muscle: "triceps", week: 1, value: 26 }, { exerciseId: "Cable_Rope_Overhead_Triceps_Extension", muscle: "triceps", week: 0, value: 28 },
       { exerciseId: "Cable_Seated_Lateral_Raise", muscle: "ombro", week: 1, value: 7 }, { exerciseId: "Cable_Seated_Lateral_Raise", muscle: "ombro", week: 0, value: 7.6 },
@@ -20,13 +20,13 @@ export const demo = (() => {
   const input = (overrides: Record<string, C.DayOverride>, prev: C.WeekPlan | null, fixed: C.WeekInput["fixed"] = load().at(-1)?.fixed): C.WeekInput => {
     const sets: Record<string, C.Sets> = {};
     for (const ses of S.week.sessions as { date: string; groups?: C.Group[] }[])
-      for (const m of C.MUSCLE_IDS) if (ses.groups?.includes(C.MUSCLES[m].group) && S.week.done[m]) (sets[ses.date] ??= {})[m] = S.week.done[m];
+      for (const m of C.MUSCULOS_DO_PLANO) if (ses.groups?.includes(C.MUSCLES[m].group) && S.week.done[m]) (sets[ses.date] ??= {})[m] = S.week.done[m];
     const p = calc();
     return {
       weekStart: monday, today, sets, attendance: S.week.attendance as C.WeekInput["attendance"],
       profile: { daysUsual: p.daysUsual, daysTarget: p.daysTarget, minutes: p.minutes, priorities: p.priorities, dayGym: p.dayGym,
         gyms: S.gyms.map((g) => ({ id: g.id, equipment: g.equipment })), equipamentos: S.profile.equipamentos ?? null, prefs: p.prefs, pinned: p.pinned, avoid: p.avoid,
-        pains: S.pains.map((x) => ({ region: x.region, intensity: x.intensity })), goalId: S.profile.goal?.id ?? null,
+        pains: S.pains.map(C.dorDaLinha), goalId: S.profile.goal?.id ?? null,
         ...C.entradaTreinoAtual(S.profile), formato: C.formatoDe(S.profile.dynamics) },
       targets: prog().targets, overrides, prev, cardioLog: S.week.cardio, fixed,
     };
@@ -34,8 +34,10 @@ export const demo = (() => {
   const load = () => lsGet<Stored[]>(KEY, []);
   /** #121 o salvo dos dias substituídos sai (o algoritmo gera esses dias de novo) */
   const semSalvos = (fixed: C.WeekInput["fixed"], datas: string[]) => (fixed && datas.length ? Object.fromEntries(Object.entries(fixed).filter(([d]) => !datas.includes(d))) : fixed);
-  const push = (plan: C.WeekPlan, overrides: Record<string, C.DayOverride>, source: string, fixed = load().at(-1)?.fixed) => {
-    const vs = load().concat({ plan, overrides, source, createdAt: Date.now(), fixed }).slice(-20);
+  const push = (plan: C.WeekPlan, overrides: Record<string, C.DayOverride>, source: string, fixed = load().at(-1)?.fixed, mudou = false) => {
+    // #667 como no servidor: a meta segue nas versões (falta, folga, extra); trocar o conteúdo ou regenerar a refaz
+    const comMeta = C.comMeta(input(overrides, null, fixed), plan, load().at(-1)?.plan, { mudou });
+    const vs = load().concat({ plan: comMeta, overrides, source, createdAt: Date.now(), fixed }).slice(-20);
     lsSet(KEY, vs); return vs;
   };
   /** Dia gerado pelo app (o mesmo gerador do servidor), com "revisão da IA pendente". */
@@ -45,7 +47,7 @@ export const demo = (() => {
     const p = calc(), dow = C.DOWS[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7];
     const gym = S.gyms.find((g) => g.id === p.dayGym?.[dow]) ?? S.gyms[0];
     const g = G.gerarTreinoDia({ sexo: S.profile.sex ?? null, nivel: p.level, prioridades: p.priorities, equipamentos: gym ? gym.equipment : C.equipamentoSemAcademia(S.profile), dias: p.daysUsual, diasMeta: p.daysTarget,
-      minutos: p.minutes, dores: S.pains.map((x) => ({ region: x.region, intensity: x.intensity })), evitar: p.avoid, prefs: p.prefs, pinned: p.pinned }, dow);
+      minutos: p.minutes, dores: S.pains.map(C.dorDaLinha), evitar: p.avoid, prefs: p.prefs, pinned: p.pinned }, dow);
     return g ? G.planoDoDiaGerado(g.dia, "pendente") : null;
   };
   /** #108 demonstração: o 1º dia de folga depois de hoje já vem com um treino gerado, revisão da IA pendente. */
@@ -81,7 +83,7 @@ export const demo = (() => {
         // #121 gerar o dia de novo substitui o treino salvo nele (como no servidor)
         if (b.action === "gerar" || b.action === "outro") fixed = semSalvos(fixed, C.salvosSubstituidos({ tipo: "dia", date }, fixed ?? {}, input(ov, c.plan), { manual: true }));
       }
-      push(C.planWeek(input(ov, c.plan, fixed)), ov, b.action === "falta" ? "falta" : "ajuste", fixed);
+      push(C.planWeek(input(ov, c.plan, fixed)), ov, b.action === "falta" ? "falta" : "ajuste", fixed, !["falta", "folga", "extra"].includes(b.action));
       return { week: ver() };
     },
     semear,
@@ -89,14 +91,14 @@ export const demo = (() => {
       const c = cur(), plan = await diaGerado(date);
       if (!plan) throw Object.assign(new Error("Não deu para montar um treino válido"), { status: 409 });
       const fixed = { ...(c.fixed ?? {}), [date]: { plan, source: "claude" as const } };
-      push(C.planWeek(input(c.overrides, c.plan, fixed)), c.overrides, "ajuste", fixed);
+      push(C.planWeek(input(c.overrides, c.plan, fixed)), c.overrides, "ajuste", fixed, true);
       return { week: ver() };
     },
     empurrar(apply: boolean) {
       const c = cur();
       const r = C.empurrarTreinos(input(c.overrides, c.plan, c.fixed), c.plan);
       if ("error" in r) throw Object.assign(new Error(r.error), { status: 409 });
-      if (apply) push(r.plan, r.overrides, "ajuste", r.fixed);
+      if (apply) push(r.plan, r.overrides, "ajuste", r.fixed, true);
       return { moves: r.moves, diff: r.diff, week: apply ? ver() : null };
     },
     regenerar(reset: boolean, apply: boolean, divisaoEscolha?: C.DivisaoEscolha) {
@@ -107,7 +109,7 @@ export const demo = (() => {
       const inp = input(ov, c.plan, fixed);
       const plan = C.planWeek(divisaoEscolha && !apply ? { ...inp, profile: { ...inp.profile, divisaoEscolha } } : inp);
       const diff = C.diffWeeks(c.plan, plan);
-      if (apply) push(plan, ov, "regenerar", fixed);
+      if (apply) push(plan, ov, "regenerar", fixed, true);
       return { diff, week: apply ? ver() : null };
     },
   };

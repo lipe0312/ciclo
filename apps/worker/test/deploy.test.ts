@@ -26,7 +26,8 @@ test("CSP do app: só 'self', o Turnstile (ADR-0012) e, só com o item em vigor,
   const h = readFileSync(new URL("../../web/public/_headers", import.meta.url), "utf8");
   const csp = /Content-Security-Policy: (.+)/.exec(h)![1];
   const dir = Object.fromEntries(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
-  assert.deepEqual(dir["script-src"], ["'self'", "https://challenges.cloudflare.com"]);
+  // #572 'wasm-unsafe-eval' só compila WebAssembly (o leitor de código de barras, ADR-0025); não libera eval de JS
+  assert.deepEqual(dir["script-src"], ["'self'", "'wasm-unsafe-eval'", "https://challenges.cloudflare.com"]);
   assert.deepEqual(dir["frame-src"], ["https://challenges.cloudflare.com"]);
   assert.deepEqual(dir["connect-src"], ["'self'"]);
   assert.deepEqual(dir["frame-ancestors"], ["'none'"]);
@@ -34,7 +35,8 @@ test("CSP do app: só 'self', o Turnstile (ADR-0012) e, só com o item em vigor,
   const hosts = csp.match(/https?:\/\/[^\s;]+/g) ?? [];
   // #625 falha fechada também na CSP: quem puser transferencia_osm em vigor precisa devolver o host dos tiles ao img-src
   assert.deepEqual([...new Set(hosts)].sort(), ["https://challenges.cloudflare.com", ...(CATALOGO.transferencia_osm.vigente ? ["https://tile.openstreetmap.org"] : [])]);
-  assert.ok(!/unsafe-eval|\*/.test(csp));
+  assert.ok(!/'unsafe-eval'|\*/.test(csp), "sem 'unsafe-eval' (só o 'wasm-unsafe-eval' do ADR-0025)");
+  for (const [k, v] of Object.entries(dir)) if (k !== "script-src") assert.ok(!v.includes("'wasm-unsafe-eval'"), `'wasm-unsafe-eval' só em script-src (${k})`);
   assert.match(h, /Strict-Transport-Security/); assert.match(h, /Permissions-Policy/);
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), "sem script inline");
@@ -118,6 +120,10 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
         // #199 move a cópia do checkout para a tabela dona: conta e data vêm da própria linha do checkout
         assert.match(i, /\bSELECT user_id,/i);
         assert.match(i, /\bFROM checkout\b/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else if (name === "0344_344_conta_menor_revisao.sql" && /^INSERT INTO admin_log\b/i.test(i)) {
+        // #344 abre a revisão das contas de menor já no banco: os ids são os da administração e os das contas marcadas
+        assert.match(i, /SELECT o\.id, 'revisao_aberta', m\.id,[\s\S]*FROM menor_344 m, user o WHERE o\.role = 'owner'/i);
         assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
       } else {
         assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);

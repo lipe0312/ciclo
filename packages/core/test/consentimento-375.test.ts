@@ -196,7 +196,7 @@ test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operad
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
-  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-23`);
+  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-27`);
   // mexer no conteúdo muda o selo (o teste acima pegaria)
   const mexido = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, rotulo: CATALOGO.saude_dados.rotulo + "!" } };
   assert.notEqual(createHash("sha256").update(conteudoDoItem("saude_dados", mexido)).digest("hex"), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
@@ -218,7 +218,7 @@ test("trava de publicação: os dados reais não têm pendência; texto publicad
   const osm = pendenciasDePublicacao(ligado("transferencia_osm"), TEXTOS_LEGAIS);
   assert.equal(osm.length, 1); assert.match(osm[0], /OpenStreetMap.*fora do Brasil/);
   const off = pendenciasDePublicacao(ligado("transferencia_off"), TEXTOS_LEGAIS);
-  assert.equal(off.length, 2); assert.match(off[0], /Open Food Facts.*a conferir/); assert.match(off[1], /sem tela/); // #625
+  assert.equal(off.length, 1); assert.match(off[0], /Open Food Facts.*a conferir/); // #572 a tela do leitor pede o aceite: sem a trava "sem tela" (#625)
   assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
 });
 

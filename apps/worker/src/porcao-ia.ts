@@ -10,7 +10,7 @@ import {
 } from "@ciclo/core/porcao-ia";
 import type { Candidato, ProvedorPorcao } from "@ciclo/core/porcao-ia";
 import { aprenderPorcoes, compararSombra, parsePorcao } from "@ciclo/core/porcao-parser";
-import { ALIMENTO_BY_KEY, MAX_DUVIDAS, configOpenai, custoUsd, estimarTokens, estimativaPiorUsd, mesUtc, normTexto } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, MAX_DUVIDAS, configOpenai, custoUsd, estimarTokens, estimativaPiorUsd, parametrosOpenaiServidor, mesUtc, normTexto } from "@ciclo/core";
 import type { InterpretarEntrada } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { id } from "./http.ts";
@@ -19,6 +19,8 @@ import { contarJanela, usoGlobal } from "./limites.ts";
 import { EnvioNegado, buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
 import type { OperadorEnvio } from "@ciclo/core/envio-terceiros";
 import { searchTacoIdx } from "./taco.ts";
+import { buscarPorCodigo } from "./alimento-codigo.ts";
+import { codigoDoTexto, porcaoInicial } from "@ciclo/core/comida-codigo";
 
 export const MAX_PORCOES_PESSOAIS = 200;
 const IA_TIMEOUT_MS = 8_000;
@@ -92,8 +94,17 @@ export async function buscarOpenFoodFacts(env: Env, uid: string, nome: string, n
     .bind(chave, JSON.stringify(out), now).run();
   return out;
 }
-/** Candidatos de um trecho que a regra não reconheceu: TACO primeiro; sem nada na TACO, Open Food Facts. */
-async function buscarAlimento(env: Env, uid: string, nome: string): Promise<Candidato[]> {
+/** Candidatos de um trecho que a regra não reconheceu: TACO primeiro; sem nada na TACO, Open Food Facts. #572 `codigo` (ou um
+ *  código de barras válido sozinho no trecho) busca o produto pelo código; sem autorização, fora do ar ou não achado: lista vazia. */
+export async function buscarAlimento(env: Env, uid: string, busca: string | { codigo: string }): Promise<Candidato[]> {
+  const codigo = typeof busca === "string" ? codigoDoTexto(busca) : busca.codigo;
+  if (codigo) {
+    const r = await buscarPorCodigo(env, uid, codigo).catch(() => null);
+    const p = r?.achado ? r.produto : null, ini = p ? porcaoInicial(p) : undefined;
+    if (!p || p.por100.kcal == null || p.por100.prot == null) return [];
+    return [{ id: `off:${p.codigo}`, nome: p.nome, kcal: p.por100.kcal, prot: p.por100.prot, gTipico: Math.min(ini?.g ?? 100, 1000), gMax: 1000 }];
+  }
+  const nome = busca as string;
   const taco = searchTacoIdx(nome, 3).map((t): Candidato => ({ id: `taco:${t.idx}`, nome: t.nome, kcal: t.kcal, prot: t.prot, gTipico: 150, gMax: 1000 }));
   return taco.length ? taco : buscarOpenFoodFacts(env, uid, nome);
 }
@@ -156,7 +167,7 @@ export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao
     const r = await buscarTerceiro(env, uid, destinoDe(prov), OPENAI_URL, {
       method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
       headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: cfg.modelo, messages: msgs, response_format: { type: "json_object" }, max_completion_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
+      body: JSON.stringify({ ...parametrosOpenaiServidor(cfg.modelo, PORCAO_MAX_SAIDA), messages: msgs, response_format: { type: "json_object" } }),
     });
     const j = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
     if (j?.usage) await acertar(env, res.mes, res.est, Math.ceil(custoUsd(cfg.modelo, j.usage) * 1e6));

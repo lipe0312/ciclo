@@ -8,6 +8,7 @@ import { go } from "../../lib/roteador/index.ts";
 import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
+import { Clipe, OQueMuda } from "../../lib/clipe/index.tsx";
 import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf } from "./sessao.ts";
 import { desfazerNaoFiz, dropSet, marcarNaoFiz } from "./sessao-tirar.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -100,20 +101,30 @@ export async function fecharSessao(feedback: unknown) {
   if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); // o dia vira "feito" na semana
 }
 async function doFinish() {
-  const joint = S.ui.fb.joint, fb = S.ui.fb; S.ui.fb = null; closeSheet();
+  const joint = S.ui.fb.joint, fb = S.ui.fb, ms = musculosPerguntados(S.session); S.ui.fb = null; closeSheet();
+  fb.pump = Object.fromEntries(Object.entries(fb.pump).filter(([m]) => ms.includes(m as C.MuscleId))); // #692 escolhido e depois tirado da folha não vai
   go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
   await fecharSessao(fb);
+}
+/** #704 Os músculos da pergunta do pump: só os com série registrada, do plano ou não (punho pelo Chat na sessão aberta, #692). */
+function musculosPerguntados(s: any): C.MuscleId[] {
+  const itens: C.PlanItem[] = s.plan.items, feitos: C.Sets = {};
+  for (const [id, ls] of Object.entries(s.logs as Record<string, any[]>)) {
+    const m = EXB[id]?.m ?? S.personalizados[id]?.musculo ?? itens.find((i) => i.exerciseId === id)?.muscle, n = ls.filter((l) => l.done).length;
+    if (m && n) feitos[m] = (feitos[m] ?? 0) + n;
+  }
+  return C.musculosDoPump(feitos);
 }
 /** #429 Terminar: a folha cresce do botão e tudo é segmentado (pump em 5 níveis por músculo, esforço, dor articular); o "Salvar e encerrar" fica
  *  preso embaixo, no terço do polegar. Cada exercício mostra a situação como dica (ícone + palavra); sem registro, dá para marcar "Não fiz". */
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
   const plan: C.DayPlan = s.plan, f = S.ui.fb;
-  const ms = [...new Set(plan.items.map((i) => i.muscle))];
+  const ms = musculosPerguntados(s);
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
     <Dica estado="info" texto cls="dica-bloco">15 s. É o que decide séries e cargas da próxima semana.</Dica>
-    <h3 class="kicker fin-sec">Pump por músculo</h3>
+    {ms.length > 0 && <h3 class="kicker fin-sec">Pump por músculo</h3>}
     {ms.map((m) => <div class="fin-linha" key={m}><span class="small fin-rot">{mName(m)}</span><Seg cls="pump fin-seg" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
     <h3 class="kicker fin-sec">Esforço geral</h3>
     <Seg cls="fin-seg n3" opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço geral" />
@@ -136,7 +147,11 @@ function ComoFazer({ exId }: { exId: string }) {
     {exId.startsWith("cus_") && <InfoPersonalizado id={exId} />}
     <p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
   return <><SheetHead kicker={it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"} title={it.nm} />
-        <h3 style="margin:14px 0 4px">Passo a passo</h3>
+        <Clipe key={exId} id={exId} legenda />
+
+    <h3 style="margin:14px 0 4px">Passo a passo</h3>
+
+    <OQueMuda frase={tx?.muda} />
     {tx?.howTo.length ? <ol class="steps">{tx.howTo.map((t, i) => <li key={i}>{t}</li>)}</ol> : tx === undefined ? null : <p class="small sub">Movimento controlado, amplitude completa e sobrar 1–2 repetições.</p>}
     {tx?.tips.length ? <><h3 style="margin:14px 0 4px">Dicas</h3><ol class="steps">{tx.tips.map((t, i) => <li key={i}>{t}</li>)}</ol></> : null}
     <h3 style="margin:14px 0 4px">Seu aparelho</h3><MediaBox exId={exId} /></>;

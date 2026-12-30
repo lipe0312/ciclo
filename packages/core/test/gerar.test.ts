@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CARDIO_BY_ID, CARDIO_DOSE, CARDIO_ESPORTES, EQUIPMENT, EXERCISE_BY_ID, INTENSITIES, MODALIDADES, MUSCLES, MUSCLE_IDS,
+  CARDIO_BY_ID, CARDIO_DOSE, CARDIO_ESPORTES, EQUIPMENT, EXERCISE_BY_ID, INTENSITIES, MODALIDADES, MUSCLES, MUSCULOS_DO_PLANO,
   applyDayAction, cardioDayKcal, cardioDoseFor, cardioKcalOf, checkCardio, planWeek, regenerarDia, sugerirAdiantar, weekDates, weekView, weeklyTargets,
 } from "../src/index.ts";
 import type { CardioEntry, DayPlan, MuscleId, WeekInput, WeekProfile } from "../src/index.ts";
@@ -68,9 +68,9 @@ test("mais leve: menos séries e RIR maior, nenhum músculo sai (2× da semana i
   assert.ok(depois.items.every((x) => (x.rir ?? 0) >= 3), "RIR 3");
   assert.ok(antes.items.every((x) => x.rir == null), "normal não marca RIR");
   assert.equal(depois.leve, true);
-  for (const m of MUSCLE_IDS) assert.equal((depois.perMuscle[m] ?? 0) > 0, (antes.perMuscle[m] ?? 0) > 0, `${m} continua no dia`);
+  for (const m of MUSCULOS_DO_PLANO) assert.equal((depois.perMuscle[m] ?? 0) > 0, (antes.perMuscle[m] ?? 0) > 0, `${m} continua no dia`);
   const v = weekView({ ...i, overrides: r.overrides }, r.plan);
-  for (const m of MUSCLE_IDS) assert.ok((v.projected.freq[m] ?? 0) >= 2, `${m} 2×`);
+  for (const m of MUSCULOS_DO_PLANO) assert.ok((v.projected.freq[m] ?? 0) >= 2, `${m} 2×`);
   // o que ficou de fora vai para os outros dias do mesmo grupo (não some do orçamento)
   assert.ok(sum(r.plan.days[3].plan!) >= sum(w.days[3].plan!), "quinta (superior) absorve parte");
   // desfazer = voltar às escolhas anteriores gera a versão anterior, igualzinha
@@ -87,15 +87,15 @@ test("adiantar: o músculo mais atrás ganha séries sem passar do que falta na 
   const a = w.days[0].plan!, b = r.plan.days[0].plan!;
   assert.ok((b.perMuscle[m!] ?? 0) > (a.perMuscle[m!] ?? 0), `${m}: ${a.perMuscle[m!]} → ${b.perMuscle[m!]}`);
   const v1 = weekView({ ...i, overrides: r.overrides }, r.plan);
-  for (const k of MUSCLE_IDS) assert.ok((v1.projected.done[k] ?? 0) <= Math.max(T[k], v.projected.done[k] ?? 0), `${k} não dobra: ${v1.projected.done[k]} > ${T[k]}`);
+  for (const k of MUSCULOS_DO_PLANO) assert.ok((v1.projected.done[k] ?? 0) <= Math.max(T[k], v.projected.done[k] ?? 0), `${k} não dobra: ${v1.projected.done[k]} > ${T[k]}`);
   // outro músculo do dia também vale
-  const outro = a.groups.length ? MUSCLE_IDS.find((k) => MUSCLES[k].group === a.groups[0] && k !== m && (a.perMuscle[k] ?? 0) > 0)! : m!;
+  const outro = a.groups.length ? MUSCULOS_DO_PLANO.find((k) => MUSCLES[k].group === a.groups[0] && k !== m && (a.perMuscle[k] ?? 0) > 0)! : m!;
   assert.ok(ok(regenerarDia(w, i, D[0], { adiantar: outro })).plan.days[0].plan);
 });
 
 test("adiantar sem nada atrás na semana: sem sugestão", () => {
   const i = inp(), w = planWeek(i), v = weekView(i, w);
-  const cheio = { ...v, targets: Object.fromEntries(MUSCLE_IDS.map((m) => [m, 0])) as Record<MuscleId, number> };
+  const cheio = { ...v, targets: Object.fromEntries(MUSCULOS_DO_PLANO.map((m) => [m, 0])) as Record<MuscleId, number> };
   assert.equal(sugerirAdiantar(cheio, w.days[0].plan!, PRIOS), null);
 });
 

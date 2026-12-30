@@ -54,6 +54,33 @@ async function subir() {
 const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"], ${raiz} [aria-checked="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
 /** #481 o passo é o id da rota (#primeiros-passos/objetivo); o assistente de Academias não usa isto. */
 const passoAtual = async (c) => (await c.hash()).split("/")[1] ?? "";
+/** #655 entre algumas perguntas toca uma cena curta: confere que ela apareceu, pula com o Continuar (um toque cada) e espera a pergunta. */
+async function pularCenas(c, ids) {
+  for (const id of ids) {
+    ok(await c.esperar(`!!document.querySelector('.pp-cena [data-cena="${id}"]')`, 6000), `sem a cena ${id}`);
+    await c.clicar("Continuar", ".pp-cta");
+  }
+  ok(await c.esperar("!document.querySelector('.pp-cena') && !!document.querySelector('.pp-q')", 4000), "a pergunta não entrou depois da cena");
+}
+/** #655 "Gerar a minha semana": passa pela tela de carregamento (esperada pelo estado, sem tempo fixo) e só então chega no Hoje. */
+async function gerarSemanaPelaTela(c) {
+  await c.clicar("Gerar a minha semana");
+  ok(await c.esperar("document.querySelector('.sheet.open .gd-folha #sheetTitle, .sheet.open #sheetTitle')?.textContent === 'Gerando sua semana'", 8000), "sem a tela de carregamento");
+  ok(await c.esperar("document.querySelectorAll('.gd-et').length === 6 && !!document.querySelector('.gd-a')", 15000), "as etapas não mostraram o que saiu das respostas");
+  ok(await c.esperar("location.hash === '#hoje' && !document.querySelector('.sheet.open')", 30000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
+}
+/** #649 a folha só cresce do elemento tocado depois que o movimento (lib/folha, baixado 300 ms após montar) está de pé; antes disso
+ *  ela abre direto, sem View Transition. O sinal é o arrasto ligado na própria .sheet (ouvinte de touchstart). */
+async function esperarMovimentoDaFolha(c) {
+  const ligado = async () => {
+    const objectId = (await c.send("Runtime.evaluate", { expression: "document.querySelector('.sheet')" })).result?.result?.objectId;
+    if (!objectId) return false;
+    const r = await c.send("DOMDebugger.getEventListeners", { objectId });
+    await c.send("Runtime.releaseObject", { objectId });
+    return !!r.result?.listeners?.some((l) => l.type === "touchstart");
+  };
+  for (const fim = Date.now() + 15_000; !(await ligado()); await sleep(100)) ok(Date.now() < fim, "o movimento da folha não ligou em 15 s");
+}
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
   const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
@@ -399,7 +426,7 @@ async function primeiroAcesso(c) {
     igual(await c.hash(), "#primeiros-passos/abertura", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
     await c.esperar("document.querySelector('.pp-q')");
     ok((await titulo(c)).includes("Vamos montar"), "não abriu o acolhimento");
-    ok(/1 de 8/.test(await c.texto()), "contagem inicial (abertura + 6 perguntas + resumo)");
+    ok(/1 de 11/.test(await c.texto()), "contagem inicial (abertura + 9 perguntas + resumo)");
     const st = await c.ev("fetch('/api/account').then((r) => r.json())");
     ok(st.account?.name === "Ana" && st.onboarding === "pendente", "a conta do cenário não é a logada");
     await c.clicar("Começar"); igual(await passoAtual(c), "objetivo", "passo");
@@ -410,50 +437,65 @@ async function primeiroAcesso(c) {
     await c.clicar("Continuar"); igual(await passoAtual(c), "objetivo", "avançou sem objetivo");
     ok(await c.esperar("!!document.querySelector('.pp-trava.on[role=alert]')"), "a dica não virou atenção");
   }, c);
-  await passo("1. escolhe um objetivo: o caminho ganha Músculos (2 de 9)", async () => {
+  await passo("1. escolhe um objetivo: o caminho ganha Músculos (2 de 12)", async () => {
     await c.clicar(OBJETIVO, ".pp-body");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "o objetivo não ficou marcado");
-    ok(/2 de 9/.test(await c.texto()), "contagem não mudou com o objetivo");
+    ok(/2 de 12/.test(await c.texto()), "contagem não mudou com o objetivo");
   }, c);
   await passo("2. avança e volta: o passo anterior reabre com a resposta", async () => {
-    await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), "objetivo", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), "objetivo", "passo");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao voltar");
   }, c);
   await passo("3. recarrega no meio do fluxo: volta no mesmo passo, com as respostas", async () => {
     await c.clicar("Continuar"); await c.recarregar(); await c.esperar("document.querySelector('.pp-q')");
-    igual(await passoAtual(c), "musculos", "passo depois de recarregar");
+    igual(await passoAtual(c), "barreira", "passo depois de recarregar");
     await c.clicar("Voltar uma pergunta");
     if (!(await marcados(c)).length) await c.clicar(OBJETIVO, ".pp-body"); // a recarga pode chegar antes do PATCH
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao recarregar");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "barreira", "passo");
   }, c);
-  await passo("3. link antigo por número (#primeiros-passos/2) abre o passo certo (Experiência)", async () => {
+  await passo("3. link por id (musculos) e link antigo por número (#primeiros-passos/2) abrem o passo certo", async () => {
+    await c.abrir(`${BASE}/#primeiros-passos/musculos`); await c.esperar("location.hash === '#primeiros-passos/musculos' && !!document.querySelector('.prio-list, .mc-lista')", 8000);
     await c.abrir(`${BASE}/#primeiros-passos/2`); await c.esperar("location.hash === '#primeiros-passos/experiencia'", 8000);
     igual(await passoAtual(c), "experiencia", "passo do link antigo");
-    await c.abrir(`${BASE}/#primeiros-passos/musculos`); await c.esperar("location.hash === '#primeiros-passos/musculos' && !!document.querySelector('.prio-list, .mc-lista')", 8000);
   }, c);
-  await passo("4. Músculos: nada pré-marcado (a sugestão é só sugestão); marca 2 e a ordem fica", async () => {
-    igual(await marcados(c), [], "músculos pré-marcados");
-    await c.clicar("Ombro", ".mc-lista"); await c.clicar("Bíceps", ".mc-lista");
-    igual(await c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)"), ["Ombro", "Bíceps"], "ordem das prioridades");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "onde", "passo");
+  await passo("4. O que atrapalha: nada marcado; um toque e segue", async () => {
+    await c.abrir(`${BASE}/#primeiros-passos/barreira`); await c.esperar("document.querySelector('.pp-q')?.textContent.includes('atrapalha')", 8000);
+    igual(await marcados(c), [], "barreira pré-marcada");
+    await c.clicar("Falta de tempo", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo");
+  }, c);
+  await passo("4. Experiência: nada marcado; responde", async () => {
+    igual(await marcados(c), [], "experiência pré-marcada");
+    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "onde", "passo");
   }, c);
   await passo("5. Onde: nada marcado; Academia só tira 'O que tem em casa' do caminho", async () => {
     igual(await marcados(c), [], "onde pré-marcado");
-    await c.clicar("Academia", ".pp-body"); ok(/4 de 9/.test(await c.texto()), "contagem");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
+    await c.clicar("Academia", ".pp-body"); ok(/5 de 12/.test(await c.texto()), "contagem");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo"); await pularCenas(c, ["em-casa"]);
   }, c);
   await passo("6. Rotina: nada marcado; marca seg, qua e sex nos anéis e a duração", async () => {
     igual(await marcados(c), [], "rotina pré-marcada");
     for (const d of ["Segunda", "Quarta", "Sexta"]) await c.clicar(d, ".pp-body");
     ok((await c.texto()).includes("3 dias por semana"), "sem a contagem dos dias");
     await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "seguiu sem a duração");
-    await c.clicar("mais", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo");
+    await c.clicar("Aumentar duração do treino", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "acompanhar", "passo"); await pularCenas(c, ["sua-semana"]);
   }, c);
-  await passo("7. Experiência: nada marcado; responde", async () => {
-    igual(await marcados(c), [], "experiência pré-marcada");
-    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "passo");
+  await passo("7. Além do treino: marca várias; 'Só o treino' limpa", async () => {
+    igual(await marcados(c), [], "pré-marcado");
+    await c.clicar("Só o treino por enquanto", ".pp-body"); igual(await marcados(c), ["Só o treino por enquanto"], "só o treino");
+    await c.clicar("Comida", ".pp-body"); await c.clicar("Sono", ".pp-body"); igual(await marcados(c), ["Comida", "Sono"], "várias");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-ia"]);
+  }, c);
+  await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
+    ok((await titulo(c)).includes("inteligência artificial"), "sem a pergunta de IA");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo");
+  }, c);
+  await passo("7. Músculos: nada pré-marcado (a sugestão é só sugestão); marca 2 e a ordem fica", async () => {
+    igual(await marcados(c), [], "músculos pré-marcados");
+    await c.clicar("Ombro", ".mc-lista"); await c.clicar("Bíceps", ".mc-lista");
+    igual(await c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)"), ["Ombro", "Bíceps"], "ordem das prioridades");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "passo"); await pularCenas(c, ["seu-foco"]);
   }, c);
   await passo("8. Dores: ombro forte mostra o aviso; Nenhuma dor limpa e segue", async () => {
     igual(await marcados(c), [], "dores pré-marcadas");
@@ -471,12 +513,11 @@ async function primeiroAcesso(c) {
   }, c);
   await passo("10. Resumo: 'Você disse, o treino faz' com o objetivo e a prévia do primeiro treino", async () => {
     const t = await c.texto();
-    ok(/Você disse, o treino faz/.test(t) && /braços e ombros maiores/i.test(t) && /3 dias, 60 min/.test(t), `sem o eco das respostas (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(/Você disse, o app faz/i.test(t) && /braços e ombros maiores/i.test(t) && /Falta de tempo/.test(t) && /Comida e sono/.test(t), `sem o eco das respostas (${t.replace(/\s+/g, " ").slice(0, 200)})`);
     ok(/primeiro treino/i.test(t), "sem a prévia do primeiro treino");
   }, c);
   await passo("11. Gerar semana termina sem erro e o Hoje mostra o treino", async () => {
-    await c.clicar("Gerar a minha semana");
-    ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
+    await gerarSemanaPelaTela(c);
     const st = await c.ev("fetch('/api/state?date=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())).then((r) => r.json())");
     ok(st.onboarding === "concluido", "Primeiros passos não foi concluído");
     // #139 o roteiro marca seg, qua e sex (passo Rotina). Em dia de descanso não há treino de hoje, e isso é certo.
@@ -527,6 +568,7 @@ async function responderFaltas(c) {
       continue;
     }
     if (!/Não deu\?/.test(t)) return;
+    if (i) await sleep(600); // duas faltas (quinta em diante): o aviso ignora toque por ARMAR_MS (500 ms) depois de gravar a anterior (#695)
     await c.ev("[...document.querySelectorAll('.hm-avisos button')].find((b) => b.offsetParent && b.textContent.trim() === 'Folga planejada')?.click()");
     ok(await c.esperar(`(${JSON.stringify(t)}) !== ([...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? '')`, 8000), `a falta não saiu do slot (${t.slice(0, 80)})`);
   }
@@ -551,6 +593,13 @@ async function boasVindas(c) {
     ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
     // #544 o cartão NASCE do box: o gancho registra quem tinha o view-transition-name "folha" quando a transição começou
     await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem foco o navegador pula a transição
+    // #649 no automático, máquina carregada mede < 28 fps e o app cai no Econômico, que abre a folha sem transição (certo no app):
+    // a prova do #544 vale no Alto, então a preferência é fixada (e a recarga vale para a conta e para o aparelho)
+    ok(await c.ev("fetch('/api/preferencias', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ graf: 'alto' }) }).then((r) => r.ok)"), "não gravou os gráficos no Alto");
+    await c.ev("localStorage.setItem('ciclo:aparencia', JSON.stringify({ ...JSON.parse(localStorage.getItem('ciclo:aparencia') ?? '{}'), graf: 'alto', nivel: 'alto' }))");
+    await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou no Alto");
+    ok(await c.esperar(`!!${rot} && document.documentElement.getAttribute('data-graf') === 'alto'`, 8000), "a caixa de Proteína não voltou no Alto");
+    await esperarMovimentoDaFolha(c);
     ok(await c.ev("(() => { const o = document.startViewTransition?.bind(document); if (!o) return false; window.__vts = []; document.startViewTransition = (f) => { window.__vts.push([...document.querySelectorAll('.met')].find((e) => e.style.viewTransitionName === 'folha')?.getAttribute('aria-label') ?? null); return o(f); }; return true; })()"), "o navegador não tem View Transition");
     await c.ev(`${rot}.click()`);
     ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /Registrar comida/.test(document.querySelector('.sheet').innerText) && !/Registrar 30 g/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o botão Registrar comida");
@@ -580,6 +629,7 @@ async function boasVindas(c) {
     ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "o item da comida continua na lista");
     ok(await c.esperar("fetch('/api/state?date=' + " + HOJE_JS + ").then((r) => r.json()).then((j) => j.profile?.diet?.mode === 'leve')", 8000), "o servidor não gravou diet.mode");
     await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
+    ok(await c.esperar("!!document.querySelector('.hm-prox-passos .linha')", 8000), "o cartão não voltou ao recarregar"); // #649 o título da Hoje chega antes do cartão
     ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "a comida respondida voltou ao recarregar");
   }, c);
   await passo("11. #482 'Lembrar depois' esconde os próximos passos e o 'Sua semana está pronta' volta ao slot", async () => {
@@ -697,6 +747,10 @@ async function teclado(c) {
     ok(await c.esperar("location.hash === '#academias' && !!document.querySelector('.pp')", 8000), `o assistente de Academias não abriu (${await c.hash()}: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)})`);
     await c.clicar("Continuar");
     await digitarLetraALetra(c, "#ass-nome", NOME_ACAD);
+    // #739 app morto no meio: o assistente volta no mesmo passo, com o nome
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar(`document.querySelector('#ass-nome')?.value === ${JSON.stringify(NOME_ACAD)}`, 10000), "o assistente não voltou no passo do nome");
   }, c);
   await passo("Academias (passo a passo completo): o nome aceita letra a letra", async () => {
     await c.abrir(`${BASE}/#academias/novo`);
@@ -707,6 +761,13 @@ async function teclado(c) {
     await digitarLetraALetra(c, "textarea[aria-label='Dia típico']", "café com ovo");
   }, c);
 }
+
+// ---------- #739 interrupções: esconder e voltar (ligação, outro app) e recarregar no meio (app morto) ----------
+const esconder = (c) => c.ev("Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))");
+const voltarAoApp = (c) => c.ev("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new Event('focus'))");
+const escreverEm = (c, seletor, texto) => c.ev(`(() => { const t = document.querySelector(${JSON.stringify(seletor)}); t.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(t), 'value').set.call(t, ${JSON.stringify(texto)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const valorDe = (c, seletor) => c.ev(`document.querySelector(${JSON.stringify(seletor)})?.value ?? null`);
+const RASCUNHOS = "(localStorage.getItem('ciclo:v1:rascunhos') ?? '')";
 
 // ---------- #139 sem academia: Primeiros passos → Gerar semana → faixa; cadastrar a 1ª academia e refazer → a faixa some ----------
 const semanaApi = (c) => c.ev(`fetch('/api/week?date=' + ${HOJE_JS}).then((r) => r.json())`);
@@ -720,24 +781,29 @@ async function semAcademia(c) {
     igual(await c.ev("fetch('/api/gyms').then((r) => r.json()).then((j) => j.gyms.length)"), 0, "academias");
   }, c);
   await passo("responde o básico (objetivo, casa, 7 dias, 60 min, experiência) e marca halteres em 'O que você tem em casa'", async () => {
-    // #481 caminho: objetivo → músculos → onde → casa → rotina → experiência → dores → corpo → resumo
+    // #653 caminho: objetivo → atrapalha → experiência → onde → rotina → cuidar → IA → músculos → dores → corpo → resumo
     await c.esperar("location.hash === '#primeiros-passos/objetivo'", 8000);
     await c.clicar(OBJETIVO, ".pp-body"); await c.clicar("Continuar");
-    igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
+    igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Continuar"); // o que atrapalha (opcional)
+    igual(await passoAtual(c), "experiencia", "passo"); await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "onde", "passo"); await c.clicar("Casa", ".pp-body"); await c.clicar("Continuar");
-    igual(await passoAtual(c), "casa", "passo (O que você tem em casa)");
+    igual(await passoAtual(c), "rotina", "passo"); await pularCenas(c, ["em-casa"]);
+    for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
+    await c.clicar("Aumentar duração do treino", ".pp-body"); await c.clicar("Continuar");
+    igual(await passoAtual(c), "acompanhar", "passo"); await pularCenas(c, ["sua-semana"]); await c.clicar("Continuar"); // além do treino (opcional)
+    igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-ia"]); await c.clicar("Continuar"); // IA (opcional)
+    igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
+    igual(await passoAtual(c), "dores", "passo (a pergunta de casa saiu do caminho)");
+    await c.abrir(`${BASE}/#primeiros-passos/casa`); // a tela segue no link próprio
+    await c.esperar("location.hash === '#primeiros-passos/casa' && !!document.querySelector('.pp-chips')", 8000);
     await c.clicar("Halteres", ".pp-body");
     ok((await marcados(c)).some((t) => t.includes("Halteres")), "halteres não ficou marcado");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
-    for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
-    await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
-    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "sair da tela de casa não pula dores");
     await c.clicar("Continuar"); await c.clicar("Continuar"); // dores e corpo (opcionais)
     igual(await passoAtual(c), "resumo", "passo (Resumo)");
   }, c);
   await passo("Gerar semana funciona sem academia e o perfil guardou os equipamentos", async () => {
-    await c.clicar("Gerar a minha semana");
-    ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (${(await c.texto()).replace(/\s+/g, " ").slice(-140)})`);
+    await gerarSemanaPelaTela(c);
     const st = await c.ev(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json())`);
     igual(st.profile.equipamentos, ["halteres"], "equipamentos no perfil");
     ok((await semanaApi(c)).week, "a semana não foi gerada");
@@ -1156,7 +1222,7 @@ async function tempoEmSegundos(c) {
 async function pumpAoTerminar(c) {
   const NIVEIS = ["muito fraco", "fraco", "normal", "forte", "muito forte"];
   await passo("pump: a folha Terminar mostra os 5 níveis do músculo", async () => {
-    await c.ev(`(async () => { const id = crypto.randomUUID(); const r = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, date: ${HOJE_JS}, startedAt: Date.now(), plan: { name: 'Pump e2e', mode: 'normal', groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 4, setsTotal: 2, estMinutes: 5, weekClosePct: 0, suggestCompensatory: false, perMuscle: { core: 1 }, items: [{ exerciseId: 'Plank', nm: 'Prancha', muscle: 'core', kind: 'isolado', sets: 2, reps: [30, 45], rest: 45, alts: [] }] } }) }); if (!r.ok) throw new Error('sessão ' + r.status); return id; })()`);
+    await c.ev(`(async () => { const id = crypto.randomUUID(); const r = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, date: ${HOJE_JS}, startedAt: Date.now(), plan: { name: 'Pump e2e', mode: 'normal', groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 4, setsTotal: 2, estMinutes: 5, weekClosePct: 0, suggestCompensatory: false, perMuscle: { core: 1 }, items: [{ exerciseId: 'Plank', nm: 'Prancha', muscle: 'core', kind: 'isolado', sets: 2, reps: [30, 45], rest: 45, alts: [] }] } }) }); if (!r.ok) throw new Error('sessão ' + r.status); const s = await fetch('/api/sessions/' + id + '/sets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ exerciseId: 'Plank', setNo: 1, segundos: 40 }) }); if (!s.ok) throw new Error('série ' + s.status); return id; })()`); // #704 o pump só pergunta de músculo com série
     await abrirNoCenario(c, "treino");
     ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), "sem botão para abrir o treino");
     await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
@@ -1207,7 +1273,7 @@ async function salvarSuaIa(c) {
     await c.ev("document.querySelector('.sheet.open [aria-label=\"Fechar\"]')?.click()");
     ok(await c.esperar("!document.querySelector('.sheet.open')"), "a folha não fechou");
   };
-  const selecionar = async (nome, grupo = ".sheet .opts") => { await garantirEscolha(); await c.clicar(nome, grupo); };
+  const selecionar = async (nome, grupo = ".sheet .escolhas") => { await garantirEscolha(); await c.clicar(nome, grupo); };
   const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
   const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
   const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;
@@ -1326,7 +1392,7 @@ async function salvarSuaIa(c) {
     ok(await c.esperar("document.querySelector('.perfil-detalhe h1')?.textContent === 'Sua semana'"), "não navegou após descartar");
   }, c);
   await passo("editar a duração em outra tela, recarregar e rever a Sua IA preserva a configuração", async () => {
-    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 Sua semana: Stepper de 15 em 15 (60 → 75 min)
+    await c.clicar("Aumentar duração do treino", ".perfil-detalhe .campo-n"); // #558 Sua semana: de 15 em 15 (60 → 75 min)
     ok(await c.esperar(`${perfilServidor}.then((p) => p.minutes === 75)`), "o PUT da duração não terminou");
     await abrir(); await c.recarregar(); await abrir(); await marcado();
     igual(await salvo(), esperado, "o PUT de outra tela sobrescreveu a escolha de IA");
@@ -1343,7 +1409,7 @@ async function salvarSuaIa(c) {
       };
       window.restaurarFetch = () => { window.fetch = original; };
     })()`);
-    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 75 → 90 min
+    await c.clicar("Aumentar duração do treino", ".perfil-detalhe .campo-n"); // #558 75 → 90 min
     ok(await c.esperar("!!window.liberarPut"), "o PUT não iniciou");
     await abrir(); await selecionar("Gemini");
     await c.clicar("Hoje", ".bottom");
@@ -1562,18 +1628,18 @@ async function diario(c) {
   }, c);
   await passo("checkout de hoje mostra a água vazia e o botão 'Usar a média · 2 L' (#527), sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
-    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
+    ok(await c.esperar("!!document.querySelector('#checkout .campo-n-v')", 10000), `sem o campo de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
+    ok(await c.esperar("document.querySelector('#checkout .campo-n-v')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .campo-n-v')?.textContent")}`);
     ok(await c.esperar("(document.querySelector('#checkout')?.innerText ?? '').includes('Usar a média · 2 L')", 5000), "sem o botão 'Usar a média · 2 L'");
     hoje = await c.ev(HOJE_JS);
     igual(await c.ev(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
   await passo("digitar 2,5 + Enter e Salvar checkout grava 2500 ml", async () => {
-    await c.ev("document.querySelector('#checkout .stepper-val').click()");
-    await digitarLetraALetra(c, "#checkout .stepper-in", "2,5");
+    await c.ev("document.querySelector('#checkout .campo-n-v').click()");
+    await digitarLetraALetra(c, "#checkout .campo-n-in", "2,5");
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
+    ok(await c.esperar("document.querySelector('#checkout .campo-n-v')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
@@ -1612,6 +1678,31 @@ async function diario(c) {
     await c.ev(`document.querySelector('#checkin a[href="#comida/${ontem}"]').click()`);
     ok(await c.esperar(`location.hash === '#comida/${ontem}'`, 5000), `o atalho foi para ${await c.ev("location.hash")}`);
   }, c);
+  await passo("#739 nota do checkout e folha do cardio sobrevivem a esconder, voltar e recarregar; o botão segue alcançável com a tela baixa", async () => {
+    await c.abrir(`${BASE}/#diario/checkout`);
+    ok(await c.esperar("!!document.querySelector('#coNote')", 10000), "sem o checkout");
+    await escreverEm(c, "#coNote", "dia corrido (fictício)");
+    await c.ev("document.querySelector('#checkout .dia-lin-cardio').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #coSteps')", 5000), "a folha do cardio não abriu");
+    await escreverEm(c, "#coSteps", "4321");
+    await esconder(c); await voltarAoApp(c);
+    igual([await valorDe(c, "#coNote"), await valorDe(c, "#coSteps")], ["dia corrido (fictício)", "4321"], "depois de esconder e voltar");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.sheet.open #coSteps')?.value === '4321'", 10000), "a folha do cardio não voltou com os passos");
+    igual(await valorDe(c, "#coNote"), "dia corrido (fictício)", "a nota depois de recarregar");
+    ok(await c.esperar("document.querySelector('#checkout').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso de rascunho recuperado");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 480, deviceScaleFactor: 1, mobile: true });
+    const alcanca = (sel) => c.ev(`(() => { const b = ${sel}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const a = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height >= 44 && b.contains(a); })()`);
+    ok(await alcanca("[...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto')"), "com a tela baixa o Pronto da folha não é alcançável");
+    await c.clicar("Fechar", ".sheet.open");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "a folha não fechou");
+    ok(await alcanca("document.querySelector('#checkout .dia-acao')"), "com a tela baixa o botão do checkout não é alcançável");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    ok(!(await c.ev(RASCUNHOS)).includes("4321"), "fechar a folha devia apagar o rascunho dela");
+    await c.clicar("Descartar rascunho do checkout", "#checkout");
+    ok(await c.esperar(`document.querySelector('#coNote').value === '' && ${RASCUNHOS} === ''`, 4000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
+  }, c);
 }
 
 
@@ -1622,7 +1713,9 @@ async function evolucao(c) {
   await passo("Evolução > Treino abre com gráficos e botões repetir e tabela de 44 px", async () => {
     await abrirNoCenario(c, "evolucao/treino");
     ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card .gr-fig')", 12000), "sem gráfico");
-    await c.ev("document.querySelectorAll('.gr-card:has(.gr-fig)')[0].setAttribute('data-e2e', '')"); // #587 o 1º cartão COM gráfico (14 dias de histórico: "Dias treinados" é tabela por dia)
+    // #649 o cartão pelo nome, não pela ordem: o 1º de Força (#610 tirou o de séries desta aba; em 14 dias "Dias treinados" é só tabela)
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card:has(.gr-fig) [aria-label^=\\\"Ver Força: \\\"]')", 8000), "sem o cartão de Força");
+    await c.ev("document.querySelector('.evo-lista .gr-card:has(.gr-fig) [aria-label^=\\\"Ver Força: \\\"]').closest('.gr-card').setAttribute('data-e2e', '')");
     const m = await c.ev("(() => { const b = [...document.querySelector('.gr-card[data-e2e]').querySelectorAll('.gr-bts .botao-icone')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); return { b, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()");
     ok(m.b.length === 2 && m.b.every(([w, h]) => w >= 44 && h >= 44), `botões menores que 44 px: ${JSON.stringify(m.b)}`);
     ok(m.sw <= m.cw, `rolagem lateral em 390: ${m.sw} > ${m.cw}`);
@@ -1651,14 +1744,14 @@ async function evolucao(c) {
   }, c);
   await passo("o gráfico tem aria-label em frase e o botão tabela troca por <table> com os mesmos números", async () => {
     const r = await c.ev("(() => { const f = document.querySelector('.gr-card[data-e2e]'); return { aria: f.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '', grupo: f.querySelector('.gr-fig')?.getAttribute('aria-label') ?? '' }; })()");
-    ok(/^Séries de .+: .+ \d/.test(r.aria), `aria-label do gráfico: ${r.aria.slice(0, 100)}`);
+    ok(/^Força: .+: \d{1,2} de \S+ \d+(,\d)? kg/.test(r.aria), `aria-label do gráfico: ${r.aria.slice(0, 100)}`);
     ok(/Toque ou arraste/.test(r.grupo), `aria-label da régua: ${r.grupo.slice(0, 100)}`);
     await c.ev("document.querySelector('.gr-card[data-e2e]').querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelector('.gr-card[data-e2e]').querySelector('table.gr-tab tbody tr') && !document.querySelector('.gr-card[data-e2e]').querySelector('.gr-fig')", 3000), "a tabela não substituiu o gráfico");
     const linhas = await c.ev("[...document.querySelector('.gr-card[data-e2e]').querySelectorAll('table.gr-tab tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\\s+/g, ' ')))");
     ok(linhas.length >= 2, `tabela com ${linhas.length} linhas`);
     // "os mesmos números": cada linha (rótulo + valor) é um par do aria-label do gráfico, e o gráfico não tem par que a tabela não tenha
-    const pares = linhas.map(([rot, val]) => `${rot} ${val}`);
+    const pares = linhas.filter(([, val]) => val !== "sem registro").map(([rot, val]) => `${rot} ${val}`); // a linha só diz os dias com valor
     const falta = pares.filter((p) => !r.aria.includes(p));
     ok(falta.length === 0, `a tabela tem linhas que o gráfico não diz: ${JSON.stringify(falta.slice(0, 3))} | gráfico: ${r.aria.slice(0, 160)}`);
     const dig = (t) => (t.match(/\d+(?:,\d+)?/g) ?? []).join("|");
@@ -1687,11 +1780,11 @@ async function evolucao(c) {
     const vs = await vistasDe(c, ".evo-vis");
     ok(vs.n === 5 && vs.atual === "Treino" && m.pers === 1 && m.chips === 0, `#557 visões ${vs.n}/${vs.atual} (título seletor), botão de período ${m.pers}, chips ${m.chips}`);
   }, c);
-  await passo("#528 a Evolução abre em Por músculo: kicker da semana e lista no alto, visões num Seg e o período numa folha", async () => {
+  await passo("#528 a Evolução abre em Por músculo: kicker do período (#610: 3 meses) e lista no alto, visões num Seg e o período numa folha", async () => {
     await abrirNoCenario(c, "evolucao");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 400)}`);
     const m = await c.ev("(() => ({ k: document.querySelector('.mu-k')?.textContent ?? '', h1: [...document.querySelectorAll('h1')].map((h) => h.textContent),  y: Math.round(document.querySelector('.mu-lin').getBoundingClientRect().top), chv: document.querySelectorAll('.mu-lin .lin-chv').length, lin: document.querySelectorAll('.mu-lin').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))()");
-    ok(/^Semana de /.test(m.k) && m.h1.length === 1 && m.h1[0].replace(/\s+/g, ' ').trim() === 'Evolução Músculos', `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
+    ok(/^3 meses · .+ · séries por /.test(m.k) && m.h1.length === 1 && m.h1[0].replace(/\s+/g, ' ').trim() === 'Evolução Músculos', `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
     const vs = await vistasDe(c, '.evo-vis');
     ok(vs.n === 5 && vs.atual === 'Músculos' && m.chv === m.lin && m.sw <= m.cw, `#557 visões ${vs.n}/${vs.atual}, chevrons ${m.chv}/${m.lin}, rolagem ${m.sw}>${m.cw}`);
     ok(m.y <= 420, `a lista começa em y=${m.y} (esperado ≤ 420 em 390)`);
@@ -1700,56 +1793,67 @@ async function evolucao(c) {
     await vista(c, ".evo-vis", "Músculos");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 8000), "o Seg não voltou aos Músculos");
   }, c);
-  await passo("Por músculo: lista com 1ª e 2ª vez, Ver no mapa ↔ Ver em lista, detalhe com cartões e tabela, e voltar para Evolução", async () => {
-    await vista(c, ".evo-vis", "Músculos");
+  await passo("#667 Por músculo: em 3 meses, lista sem meta e mapa pelo recomendado; na Semana, a meta; Ver no mapa ↔ Ver em lista", async () => {
+    await abrirNoCenario(c, "evolucao/musculo");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 600)}`);
     const l = await c.ev("(() => { const r = document.querySelector('.mu-lin').getBoundingClientRect(); return { h: Math.round(r.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, t: document.querySelector('.mu-lin').innerText.replace(/\\s+/g, ' ') }; })()");
     ok(l.h >= 44 && l.sw <= l.cw, `linha ${l.h}px, rolagem lateral ${l.sw} > ${l.cw}`);
-    ok(/\d+ de \d+ séries/.test(l.t), `linha sem total e meta: ${l.t}`);
+    ok(/\d+ séries/.test(l.t) && !/\d+ de \d+|meta/.test(l.t), `3 meses: linha sem total ou com a meta desta semana: ${l.t}`);
     await c.clicar("Ver no mapa");
     ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 4000), "o mapa não trocou a lista por Frente e Costas lado a lado");
     ok((await c.ev("document.querySelectorAll('.mu-leg li').length")) === 4, "a legenda do mapa não tem 4 degraus");
     ok(await c.ev("(() => { const [a, b] = [...document.querySelectorAll('svg.mu-mapa')].map((s) => s.getBoundingClientRect()); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 2 && !document.querySelector('.mu-mapa-c .linha'); })()"), "Frente e Costas não estão lado a lado, ou a lista dos músculos se repete no mapa");
+    const mapa = "document.querySelector('.mu-mapa-c').innerText + [...document.querySelectorAll('svg.mu-mapa')].map((s) => s.getAttribute('aria-label')).join(' ')";
+    const rec = await c.ev(mapa);
+    ok(/contra o recomendado para você hoje/.test(rec) && !/meta(?!de)/.test(rec), `3 meses: o mapa não diz que a referência é o recomendado: ${rec.slice(0, 260)}`);
+    ok(await c.ev("document.querySelectorAll('svg.mu-mapa .cp-d1, svg.mu-mapa .cp-d2, svg.mu-mapa .cp-d3').length > 0"), "3 meses: nenhum músculo pintado no mapa");
+    // #528 abrir um músculo estando no mapa e voltar leva de volta ao mapa
+    await c.ev("location.hash = '#evolucao/musculo/ombro'");
+    ok(await c.esperar("location.hash === '#evolucao/musculo/ombro' && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), "o detalhe não abriu a partir do mapa");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 5000), "voltar do detalhe não devolveu ao mapa");
+    // na Semana (o mapa escolhido continua) a referência é a meta, e a lista diz "N de N séries"
+    await c.ev("location.hash = '#evolucao/musculo?p=semana'");
+    ok(await c.esperar("/^Semana/.test(document.querySelector('.mu-k')?.textContent ?? '') && document.querySelectorAll('svg.mu-mapa').length === 2", 8000), "a Semana não abriu no mapa");
+    const sem = await c.ev(mapa);
+    ok(/meta batida/.test(sem) && !/recomendado/.test(sem), `Semana: o mapa não usa a meta: ${sem.slice(0, 260)}`);
     await c.clicar("Ver em lista");
     ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
-    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
+    ok(await c.ev("[...document.querySelectorAll('.mu-lin')].some((x) => /\\d+ de \\d+ séries/.test(x.innerText))"), "Semana: nenhuma linha com total e meta");
+  }, c);
+  await passo("Por músculo: detalhe com cartões e tabela, e voltar para Evolução", async () => {
+    await abrirNoCenario(c, "evolucao/musculo");
+    ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), "sem linhas de músculo");
+    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões (#610): "Séries", "Força: …" (e1RM) e "Último treino: …" série a série
     const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin a.linha')].map((a) => a.getAttribute('href'))");
     ok(hrefs.length >= 1, "sem links de detalhe");
     let completo = null;
     for (const h of hrefs) {
       await c.ev(`location.hash = ${JSON.stringify(h)}`);
-      ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
-      await sleep(400);
+      // #649 o cabeçalho já é do músculo pedido e os cartões estão de pé (antes era um tempo fixo)
+      ok(await c.esperar(`location.hash === ${JSON.stringify(h)} && !!document.querySelector('.mu-detalhe .mu-h') && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1`, 8000), `o detalhe não abriu: ${await c.hash()}`);
       const d = await c.ev(`(() => { const raiz = document.querySelector('.mu-detalhe'), r = raiz.getBoundingClientRect(), cards = [...raiz.querySelectorAll('.gr-card')];
-        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').toLowerCase(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
-        const ser = cards.find((c) => /^séries por semana/.test(tit(c))), exc = cards.filter((c) => c.classList.contains('mu-exc')), e1 = exc.find((c) => c.querySelector('svg[role=img]') && /e1RM (desta semana|da semana de)/.test(txt(c)));
-        // #528 um cartão por exercício: e1RM com miniatura, carga da melhor série e o último treino em barras pareadas (nunca tabela)
-        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ de \\d+/.test(txt(ser)), e1: !!e1 && /\\d+(,\\d)? kg/.test(txt(e1)),
-          carga: !!e1 && /Carga da melhor série · \\d+(,\\d)? kg × \\d+/.test(txt(e1)), ultimo: !!e1 && e1.querySelectorAll('.gr-pa li').length >= 1 && e1.querySelectorAll('.gr-pa .gr-pa-s').length >= 1 && !e1.querySelector('.gr-pa table') && !!e1.querySelector('.sem-foto'),
-          soltos: cards.filter((c) => /^(último treino|carga da melhor série)/.test(tit(c))).length, pref: !!document.querySelector('.mu-detalhe .gr-pref'), voltar: document.querySelector('.voltar span')?.textContent }; })()`);
+        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').trim(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
+        const ser = cards.find((c) => tit(c) === 'Séries'), e1 = cards.find((c) => tit(c).startsWith('Força: ')), ult = cards.find((c) => c.classList.contains('mu-exc') && tit(c).startsWith('Último treino: '));
+        // #528 o último treino em barras pareadas, nunca tabela
+        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ séries?/.test(txt(ser)), e1: !!e1?.querySelector('svg[role=img]') && /\\d+(,\\d)? kg/.test(txt(e1)) && /e1RM/.test(txt(e1)),
+          carga: !!ult && /\\d+(,\\d)? kg × \\d+/.test(txt(ult)) && /melhor série do último treino/.test(txt(ult)), ultimo: !!ult && ult.querySelectorAll('.gr-pa li').length >= 1 && ult.querySelectorAll('.gr-pa .gr-pa-s').length >= 1 && !ult.querySelector('.gr-pa table') && !!ult.querySelector('.sem-foto'),
+          voltar: document.querySelector('.voltar span')?.textContent }; })()`);
       ok(d.visivel, `o detalhe de ${h} não está visível`);
       igual(d.voltar, "Evolução", "texto do voltar no detalhe");
       if (d.serie && d.e1 && d.carga && d.ultimo) { completo = { h, d }; break; }
     }
-    ok(completo, "nenhum músculo mostrou o detalhe completo (séries com meta, e1RM da semana com número, carga da melhor série e último treino série a série)");
+    ok(completo, "nenhum músculo mostrou o detalhe completo (séries, e1RM com número, melhor série do último treino e o treino série a série)");
     await c.ev("document.querySelector('.mu-detalhe .gr-card [aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
-    // #528 o cartão do exercício tem o botão tabela (e1RM e carga por semana), e o último treino fica em barras pareadas mesmo na tabela
-    ok(await c.ev("(() => { const u = document.querySelector('.mu-detalhe .mu-exc'); return !!u?.querySelector('[aria-label^=\"Ver\"][aria-pressed]') && !!u.querySelector('.gr-pa'); })()"), "o cartão do exercício não tem o botão tabela ou as barras pareadas");
     // #528 pareamento: cada série tem a barra do último e a do anterior (na mesma escala), e a tendência do volume no título
     ok(await c.ev("(() => { const l = [...document.querySelectorAll('.mu-detalhe .mu-exc .gr-pa li')]; return l.length >= 1 && l.every((x) => x.querySelector('.gr-pa-s.ult')) && l.some((x) => x.querySelector('.gr-pa-s.ant')) && /barra = carga × reps/.test(document.querySelector('.mu-exc .gr-pa').innerText); })()"), "as barras pareadas (último e anterior por série) não apareceram");
-    // a troca para tabela no cartão do exercício: a tabela traz e1RM e carga por semana, e as barras continuam
-    await c.ev("document.querySelector('.mu-detalhe .mu-exc [aria-label^=\"Ver\"][aria-pressed]').click()");
-    ok(await c.esperar("!!document.querySelector('.mu-detalhe .mu-exc table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão do exercício não trocou o gráfico pela tabela (ou as barras sumiram)");
+    // a troca para tabela no cartão de força: a tabela traz o e1RM, e as barras do último treino continuam
+    const forca = "[...document.querySelectorAll('.mu-detalhe [aria-label^=\"Ver Força: \"]')][0]";
+    await c.ev(forca + ".click()");
+    ok(await c.esperar("!!" + forca + "?.closest('.gr-card').querySelector('table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão de força não trocou o gráfico pela tabela (ou as barras sumiram)");
     await c.ev("document.querySelector('.voltar').click()");
     ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
-    // #528 abrir um músculo estando no mapa e voltar leva de volta ao mapa
-    await c.clicar("Ver no mapa");
-    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2", 4000), "o mapa não abriu");
-    await c.ev(`location.hash = ${JSON.stringify(completo.h)}`);
-    ok(await c.esperar("document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), "o detalhe não abriu a partir do mapa");
-    await c.ev("document.querySelector('.voltar').click()");
-    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 5000), "voltar do detalhe não devolveu ao mapa");
   }, c);
 }
 
@@ -1883,17 +1987,18 @@ async function treinoCartao(c) {
     await c.clicar("Começar série 2", ".b-acoes");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 3000), "o foco não foi ao Feito");
   }, c);
-  await passo("#421 no fim do descanso: 'Descanso acabou' sem 'Vai' e o foco volta ao Feito; navigator.vibrate nunca chamado", async () => {
+  await passo("#640 no fim do descanso: 'Vai!' no anel, depois 'Descanso acabou' e o foco no Feito; navigator.vibrate nunca chamado", async () => {
     await c.clicar("Feito", ".b-acoes");
+    ok(await c.esperar("document.querySelector('.desc.vai .ad-n b')?.innerText === 'Vai!'", 14000), "o anel não virou Vai!");
     ok(await c.esperar("document.querySelector('.b-aberto .desc-faixa.fim')?.innerText.trim() === 'Descanso acabou'", 14000), "no fim o exercício aberto não avisou");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 4000), "no fim o foco não foi ao Feito");
-    ok(!/\bVai!/.test(await c.texto()), "sobrou 'Vai!' no fim do descanso");
+    ok(!/\bVai!/.test(await c.texto()), "o 'Vai!' não passou depois do anel");
     igual(await c.ev("window.__vib"), 0, "navigator.vibrate foi chamado");
     await c.ev("document.querySelectorAll('.s-chip')[1].click()");
     await c.clicar("Desfazer", ".b-acoes");
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
   }, c);
-  await passo("#421 −15 até zerar segue o mesmo fim: 'Descanso acabou' e o foco no Feito", async () => {
+  await passo("#421 −15 até zerar segue o mesmo fim: 'Vai!', 'Descanso acabou' e o foco no Feito", async () => {
     await c.clicar("Feito", ".b-acoes");
     ok(await c.esperar("!!document.querySelector('.ex-palco .desc')", 4000), "o anel não voltou");
     for (let i = 0; i < 2; i++) await c.ev("document.querySelector('.b-acoes.tres .mini')?.click()");
@@ -2149,7 +2254,7 @@ async function comida(c) {
   await passo("escrever o que está claro vira cartão com anel e rótulo, e o Desfazer tira", async () => {
     await escrever("3 ovos e 2 pães");
     ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 1", 8000), "o cartão não apareceu");
-    const t = await c.ev("document.querySelector('.cm-ref').innerText");
+    const t = await c.ev("document.querySelector('.cm-thread .cm-ref').innerText"); // a barra Por refeição também usa .cm-ref
     ok(/das kcal vêm da proteína/.test(t), `sem o rótulo da proporção: ${t.slice(0, 120)}`);
     ok(await c.ev("!!document.querySelector('.cm-ref svg.cm-anel')"), "sem o anel");
     ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
@@ -2180,6 +2285,36 @@ async function comida(c) {
     igual(await cartoes(), 1, "o 1º toque não pode apagar");
     await c.clicar("Confirmar: apagar", ".cm-editando");
     ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o 2º toque não apagou");
+  }, c);
+  await passo("#739 prévia, texto do composer e edição aberta voltam depois de recarregar; descartar e sair limpam", async () => {
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cv-campo')", 8000), "sem o composer");
+    await escrever("um pouco de arroz com frango");
+    ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
+    await escreverEm(c, ".cv-campo", "meio abacate (fictício)");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.cv-campo')?.value === 'meio abacate (fictício)' && !!document.querySelector('.cm-ref.pendente')", 10000), `não voltou: ${(await c.texto()).replace(/\s+/g, " ").slice(-200)}`);
+    ok(await c.esperar("document.querySelector('.cm-thread').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso");
+    await c.clicar("Descartar texto e prévias", ".cm-thread");
+    ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelector('.cv-campo').value === '' && ${RASCUNHOS} === ''`, 5000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
+    await escrever("3 ovos e 2 pães");
+    ok(await c.esperar("!!document.querySelector('.cm-thread .cm-ed:not([disabled])')", 10000), "sem refeição registrada para editar");
+    await c.ev("document.querySelector('.cm-thread .cm-ed:not([disabled])').click()");
+    ok(await c.esperar("!!document.querySelector('.cm-editando textarea')", 4000), "a edição não abriu");
+    await escreverEm(c, ".cm-editando textarea", "arroz, frango e salada (fictício)");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.cm-editando textarea')?.value === 'arroz, frango e salada (fictício)'", 10000), "a edição aberta não voltou");
+    ok(await c.esperar("(() => { const r = document.querySelector('.cm-editando textarea')?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()", 4000), "a edição recuperada ficou fora da tela");
+    igual(await c.ev("document.querySelectorAll('.cm-thread .rascunho-aviso').length"), 1, "um aviso de rascunho por vez");
+    await c.clicar("Descartar edição", ".cm-editando");
+    ok(await c.esperar(`!document.querySelector('.cm-editando') && ${RASCUNHOS} === ''`, 4000), "descartar a edição não limpou");
+    // devolve o dia sem refeição para os passos seguintes
+    await c.ev("document.querySelector('.cm-thread .cm-ed').click()");
+    await c.clicar("Apagar", ".cm-editando");
+    await c.clicar("Confirmar: apagar", ".cm-editando");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "a refeição do passo não saiu");
   }, c);
   // #426 resumo do dia: coluna rola até o cartão, faixa compacta aparece e volta ao resumo, troca de dia (seta e arrastar), abas
   await passo("resumo: a coluna da refeição rola até o cartão e a faixa compacta aparece e volta", async () => {
@@ -2246,6 +2381,31 @@ async function comida(c) {
     ok(await c.esperar("!!document.querySelector('.cm-dia-grade .cm-ref.pendente')", 4000), "a prévia sumiu na troca de aba");
     await c.clicar("Registrar", ".cm-ref.pendente");
     ok(await c.esperar("!document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
+  }, c);
+  await passo("#572 código de barras: sem câmera fica a digitação; número inválido avisa; sem a busca, os valores do rótulo viram prévia e só o Adicionar dela grava", async () => {
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer");
+    const registrados = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length");
+    const antes = await registrados();
+    await c.ev("document.querySelector('.cv-mais button').click()");
+    ok(await c.esperar("!!document.querySelector('.menu [role=menuitem]')", 4000), "o + não abriu");
+    await c.clicar("Ler código de barras", ".menu");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #lc-num')", 8000), "a folha do leitor não abriu com o campo do número");
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-aviso')", 8000), "Chrome sem câmera: a folha devia dizer para digitar o número");
+    const preencher = (sel, v) => c.ev(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(t, ${JSON.stringify(v)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await preencher("#lc-num", "7891234567890"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    ok(await c.esperar("!!document.querySelector('#lc-num-erro')", 3000), "dígito verificador errado sem aviso");
+    await preencher("#lc-num", "7891234567895"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    // cenário local: o item do Open Food Facts não está em vigor, então a busca não sai e a tela leva a digitar os valores
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-sem')", 8000), "sem a busca, devia oferecer digitar os valores");
+    await c.clicar("Digitar os valores", ".sheet");
+    ok(await c.esperar("!!document.querySelector('#lc-nome')", 3000), "sem o cartão dos valores do rótulo");
+    await preencher("#lc-nome", "Iogurte fictício, 1 pote"); await preencher("#lc-kcal", "120"); await preencher("#lc-prot", "10,5");
+    await c.clicar("Adicionar", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && !!document.querySelector('.cm-ref.pendente')", 6000), "o produto devia virar prévia");
+    igual(await registrados(), antes, "nada gravado antes do Adicionar da prévia");
+    await c.clicar("Adicionar", ".cm-ref.pendente");
+    ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length === ${antes + 1}`, 8000), "a prévia não virou registro");
   }, c);
   await passo("seta atualiza a URL sem rolar nem mostrar o Voltar; link com data abre o dia e o resumo; datas ruins caem em hoje", async () => {
     const dia = (n) => c.ev(`(() => { const d = new Date(Date.now() - 864e5 * ${n}); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); })()`);

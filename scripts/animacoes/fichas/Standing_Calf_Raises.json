@@ -1,0 +1,10 @@
+{
+  "molde": "panturrilha",
+  "adaptacao": "A amplitude de 17° a -29° segue o estudo com 2° e 1° de diferença.",
+  "fontes": [
+    {"titulo": "Knee position affects medial gastrocnemius and soleus activation during dynamic plantarflexion", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11708772/", "leitura": "texto completo", "usado_para": "de 15° de dorsiflexão a 30° de flexão plantar; joelho estendido ativa mais o gastrocnêmio"},
+    {"titulo": "Calf raises, Wikipedia", "url": "https://en.wikipedia.org/wiki/Calf_raises", "leitura": "texto completo", "usado_para": "calcanhar abaixo dos dedos, joelho reto, máquina com almofada"},
+    {"titulo": "Standing Calf Raise (Hermq)", "url": "https://hermq.com/articles/standing-calf-raise-easy-guide-tips-benefits-video-demo/", "leitura": "trecho no resultado de busca", "usado_para": "tempos de pausa e descida"},
+    {"titulo": "Standing Calf Raise (Gympsycho)", "url": "https://gympsycho.com/exercises/standing-calf-raise/", "leitura": "trecho no resultado de busca", "usado_para": "erros: quicar e dobrar os joelhos"}
+  ]
+}

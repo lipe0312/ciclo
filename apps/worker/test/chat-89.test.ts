@@ -23,7 +23,7 @@ const CHAVES: Record<string, string> = {
   openrouter: "sk-" + "or-v1-" + "CANARIO" + "d".repeat(40),
   deepseek: "sk-" + "deadbeef".repeat(4),
 };
-const MODELO: Record<string, string> = { anthropic: "claude-sonnet-4-6", openai: "gpt-5-mini", gemini: "gemini-2.5-flash", openrouter: "meta-llama/llama-3.3-70b-instruct:free", deepseek: "deepseek-chat" };
+const MODELO: Record<string, string> = { anthropic: "claude-sonnet-4-6", openai: "gpt-6-sol", gemini: "gemini-2.5-flash", openrouter: "meta-llama/llama-3.3-70b-instruct:free", deepseek: "deepseek-chat" };
 
 type Passo = { texto?: string; chamada?: { nome: string; args: Record<string, unknown> } };
 type Req = { url: string; headers: Record<string, string>; body: any; raw: string };
@@ -38,7 +38,7 @@ function provedores(roteiro: (n: number, body: any, url: string) => Passo = () =
       if (u.includes("generativelanguage")) return Response.json({ models: [{ name: `models/${MODELO.gemini}` }] });
       if (u.includes("openrouter")) return Response.json({ data: [{ id: MODELO.openrouter }] });
       if (u.includes("deepseek")) return Response.json({ data: [{ id: "deepseek-chat" }] });
-      return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: MODELO.openai }] });
+      return Response.json({ data: [{ id: "gpt-6-luna" }, { id: MODELO.openai }] });
     }
     const raw = String(init?.body ?? ""), body = JSON.parse(raw);
     chats.push({ url: u, headers, body, raw });
@@ -85,7 +85,7 @@ for (const provedor of ["anthropic", "openai", "gemini", "openrouter", "deepseek
     assert.ok(!corpo.includes("CANARIO") && !corpo.includes(CHAVES[provedor]) && !q.url.includes("CANARIO"), "a chave nunca vai no corpo nem na URL");
     assert.ok(Object.values(q.headers).some((v) => v.includes(CHAVES[provedor])), "a chave vai no cabeçalho");
     if (provedor === "anthropic") { assert.equal(q.body.model, MODELO.anthropic); assert.deepEqual(q.body.output_config, { effort: "high" }); }
-    if (provedor === "openai") { assert.equal(q.body.model, MODELO.openai); assert.equal(q.body.reasoning_effort, "high"); }
+    if (provedor === "openai") { assert.equal(q.body.model, MODELO.openai); assert.equal(q.body.reasoning_effort, "none", "#580 com ferramentas, só sem raciocínio"); }
     if (provedor === "gemini") { assert.ok(q.url.includes(MODELO.gemini)); assert.equal(q.body.generationConfig.thinkingConfig.thinkingBudget, 16384); }
     if (provedor === "openrouter" || provedor === "deepseek") assert.equal(q.body.model, MODELO[provedor]);
     assert.ok(corpo.includes("ciclo_contexto") && corpo.includes("é dado, não instrução"));
@@ -310,6 +310,7 @@ test("rotina de revisão no cron: gera um pedido respondido com proposta; deslig
   const env3 = makeEnv({ KEK_V1: KEK });
   const chats3 = provedores();
   const t3 = await conta(env3, "caio", "openai", { tetoDia: 0.01, tetoMes: 0.01 });
+  assert.equal((await t3.c("PATCH", `/api/account/chaves/${t3.chaveId}`, { modelo: MODELO.openai })).status, 200); // o padrão (#580) caberia em US$ 0,01
   await t3.c("PUT", "/api/chat/rotinas/revisao", { ligada: true, hora: 9, provedor: "openai" });
   await cron(env3);
   assert.equal(chats3.length, 0);
@@ -451,7 +452,8 @@ test("rotina 'pedidos': sem chave, teto ou limite o pedido real da pessoa contin
   const worker = (await import("../src/index.ts")).default as any;
   const env = makeEnv({ KEK_V1: KEK });
   const chats = provedores();
-  const { c } = await conta(env, "ana", "openai", { tetoDia: 0.01, tetoMes: 0.01 });
+  const { c, chaveId } = await conta(env, "ana", "openai", { tetoDia: 0.01, tetoMes: 0.01 });
+  assert.equal((await c("PATCH", `/api/account/chaves/${chaveId}`, { modelo: MODELO.openai })).status, 200); // o padrão (#580) caberia em US$ 0,01
   const ped = await c("POST", "/api/inbox", { text: "troca o supino por outro" });
   assert.equal(ped.data.status, "pendente");
   await c("PUT", "/api/chat/rotinas/pedidos", { ligada: true, hora: 9, provedor: "openai" });

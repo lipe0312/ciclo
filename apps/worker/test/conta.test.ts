@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTH_LIMIT, CLEAR_SESSION } from "../src/auth-conta.ts";
-import { call, makeEnv, mcp, executarPedidos } from "./fakes.ts";
+import { call, executarPedidos, makeEnv, mcp, relogioParado } from "./fakes.ts";
 import { CAD, DONO_EMAIL, ORIGEM, SETUP, cadastro, contaPorConvite, convite, cookieDe, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
-import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
+import { assinar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
 /** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
 const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 let codN = 0;
@@ -294,7 +294,8 @@ test("a dona não apaga a própria conta enquanto houver outras; o convite em an
   await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
 });
 
-test("brute force em /auth/*: limite por IP → 429; outro IP segue", async () => {
+test("brute force em /auth/*: limite por IP → 429; outro IP segue", async (t) => {
+  relogioParado(t);
   const env = envConta();
   const h = { "CF-Connecting-IP": "203.0.113.7" };
   let last = 0;
@@ -360,4 +361,28 @@ test("logout (#443): Content-Type ambíguo ('application/json, text/plain') ou p
     assert.equal(r.status, 415, ct); assert.equal(r.headers.get("set-cookie"), null);
   }
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1, "sessão intacta");
+});
+
+test("#741 login e Face ID de novo dizem qual conta entrou (o app só devolve o destino inteiro à mesma conta)", async () => {
+  const env = envConta(), d = await dono(env), c = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const id = (await call(env, "GET", "/api/account", { user: c.cookie })).data.account.id;
+  const e = await entrar(env, c.auth);
+  assert.equal(e.data.conta, id);
+  const opt = await call(env, "POST", "/auth/reauth/options", { user: e.cookie, body: {}, headers: ip() });
+  const credential = await assinar(c.auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: e.cookie, body: { challengeId: opt.data.challengeId, credential }, headers: ip() })).data.conta, id);
+});
+
+test("#741 Face ID de novo: passkey de outra conta e passkey desconhecida têm a mesma resposta, sem mexer na de ninguém", async () => {
+  const env = envConta(), d = await dono(env), a = await contaPorConvite(env, d.cookie, "Ana Fictícia"), b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const passkeys = () => env.DB.raw.prepare("SELECT id, counter, last_used_at FROM passkeys ORDER BY id").all();
+  const antes = passkeys(), respostas = [];
+  for (const auth of [b.auth, await novoAutenticador("ES256")]) {
+    const opt = await call(env, "POST", "/auth/reauth/options", { user: a.cookie, body: {}, headers: ip() });
+    const credential = await assinar(auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+    const r = await call(env, "POST", "/auth/reauth", { user: a.cookie, body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
+    respostas.push({ status: r.status, corpo: r.text, cookie: r.headers.get("set-cookie") });
+  }
+  assert.equal(respostas[0].status, 401); assert.deepEqual(respostas[0], respostas[1]);
+  assert.deepEqual(passkeys(), antes);
 });

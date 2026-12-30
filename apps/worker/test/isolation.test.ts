@@ -6,7 +6,13 @@ import { EQUIPMENT } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
-import { call, makeEnv, mcp, executarPedidos, autorizarEnvios } from "./fakes.ts";
+import { autorizarEnvios, call, executarPedidos, makeEnv, mcp } from "./fakes.ts";
+/** #572 Open Food Facts falso durante uma chamada: "não achado", sem rede. */
+async function semRede<T>(f: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ status: 0 }), { status: 404 })) as typeof fetch;
+  try { return await f(); } finally { globalThis.fetch = real; }
+}
 import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
@@ -91,7 +97,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   // #88 chave de API (só metadados e um envelope fictício: o cofre tem teste próprio em chaves-88.test.ts)
   const chave = `chv_${tag.slice(-1).toLowerCase()}_${SID.slice(0, 8)}`;
   env.DB.raw.prepare(`INSERT INTO chave_ia (id, user_id, provedor, apelido, ultimos4, impressao, ciphertext, iv, dek_cifrada, kek_versao, modelos_json, teto_dia, teto_mes, criado_em)
-    VALUES (?1, ?2, 'openai', ?3, 'ABCD', 'abcdef012345', 'Y3Q=', 'aXY=', 'ZGVr', 1, '["gpt-4.1-mini"]', 100, 500, 1)`).run(chave, exp.user.id, `${tag} chave`);
+    VALUES (?1, ?2, 'openai', ?3, 'ABCD', 'abcdef012345', 'Y3Q=', 'aXY=', 'ZGVr', 1, '["gpt-6-luna"]', 100, 500, 1)`).run(chave, exp.user.id, `${tag} chave`);
   // #89 uma proposta pendente da IA do Chat (com a marca na prévia) e uma rotina ligada
   const prop = `prop_${tag.slice(-1).toLowerCase()}_${SID.slice(0, 8)}`;
   env.DB.raw.prepare(`INSERT INTO chat_proposta (user_id, id, conversa_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, 'ciclo_comida_registrar', ?4, ?5, 'pendente', 1)`)
@@ -169,6 +175,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],
     ["POST /api/account/recovery-codes", () => a("POST", "/api/account/recovery-codes", {}), 201],
     ["GET /api/account/people", () => a("GET", "/api/account/people"), 403],
+    ["GET /api/account/cota", () => a("GET", "/api/account/cota"), 403],
     ["POST /api/account/invites", () => a("POST", "/api/account/invites", {}), 403],
     ["DELETE /api/account/invites/:id", () => a("DELETE", "/api/account/invites/x1"), 403],
     ["POST /api/account/people/:id/reset", () => a("POST", `/api/account/people/${B.uid}/reset`, {}), 403],
@@ -251,6 +258,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/food/:id", () => a("PUT", `/api/food/${B.food}`, { text: "hackeado", kcal: 1 }), 404],
     ["DELETE /api/food/:id", () => a("DELETE", `/api/food/${B.food}`), 404],
     ["GET /api/food-items", () => a("GET", "/api/food-items")],
+    // #572 produto por código: dado público (cache global, sem conta); o OFF falso responde "não achado" (nada sai para a rede)
+    ["GET /api/food-codigo/:codigo", () => semRede(() => a("GET", "/api/food-codigo/96385074"))],
     // #115 a A marca o dela; desmarcar o "não comi" da B = não encontrado; regras só da própria conta
     ["PUT /api/food-nao-comi", () => a("PUT", "/api/food-nao-comi", { date: D, meal: "cafe" })],
     ["DELETE /api/food-nao-comi/:date/:meal", () => a("DELETE", `/api/food-nao-comi/${D}/lanche`), 404],
@@ -275,6 +284,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/media (lugar da B)", () => a("GET", `/api/media?gymId=${B.lug}&equipmentId=halteres`)],
     ["POST /api/media (lugar da B)", () => call(env, "POST", `/api/media?gymId=${B.lug}&equipmentId=halteres`, { user: ana, raw: PNG, ct: "image/png" }), 404],
     ["POST /api/media (tipo errado)", () => call(env, "POST", "/api/media?gymId=acad1&equipmentId=halteres", { user: ana, raw: PNG, ct: "text/html" }), 415],
+    ["GET /api/catalogo/midia", () => a("GET", "/api/catalogo/midia")], // #678 conteúdo do catálogo, igual para todas as contas (ADR-0023)
+    ["GET /api/catalogo/midia/:exercicio/:arquivo (chave da B)", () => a("GET", `/api/catalogo/midia/u/${B.media}`), 404],
     ["GET /api/media/:id", () => a("GET", `/api/media/${B.media}`), 404],
     ["GET /api/media/:id (mídia do lugar da B)", () => a("GET", `/api/media/${B.mediaLug}`), 404],
     ["GET /api/claude", () => a("GET", "/api/claude")],
@@ -289,6 +300,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/account/ia", () => a("GET", "/api/account/ia")],
     ["POST /api/account/chaves", () => a("POST", "/api/account/chaves", { provedor: "openai", apelido: "x", chave: "sk-" + "y".repeat(30), tetoDia: 1, tetoMes: 1 }), 503],
     ["PUT /api/account/chaves/:id/segredo", () => a("PUT", `/api/account/chaves/${B.chave}/segredo`, { chave: "sk-" + "y".repeat(30) }), 404],
+    ["POST /api/account/chaves/:id/modelos", () => a("POST", `/api/account/chaves/${B.chave}/modelos`), 404],
     ["PATCH /api/account/chaves/:id", () => a("PATCH", `/api/account/chaves/${B.chave}`, { ativo: false }), 404],
     ["DELETE /api/account/chaves/:id", () => a("DELETE", `/api/account/chaves/${B.chave}`), 404],
     ["DELETE /api/account/chaves/:id/subida", () => a("DELETE", `/api/account/chaves/${B.chave}/subida`), 404], // #138 cancelar a subida da B
@@ -334,6 +346,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_comida_registrar", { confirmar: B.previa }, true], ["ciclo_comida_corrigir", { id: B.food, fator: 0.5 }, true], ["ciclo_comida_desfazer", {}], ["ciclo_comida_pendentes", {}],
     // #87: editar um registro da B (direto ou no meio de um lote) = não encontrado; os vagos da A não trazem os da B
     ["ciclo_comida_editar", { edicoes: [{ id: B.food, itens: [{ nome: "hackeado", kcal: 1, proteina: 1, fonte: "estimativa" }] }], simular: true }, true], ["ciclo_comida_vagos", { de: "2026-11-01", ate: D }],
+    ["ciclo_alimento_buscar", { codigo: "96385074" }], // #572 cache do "não achado" da rota acima: nada sai
     ["ciclo_semana_ver", { date: D }], ["ciclo_semana_gerar", { date: D, simular: true }], ["ciclo_semana_empurrar", {}], ["ciclo_semana_empurrar", { confirmar: B.previa }, true], ["ciclo_treino_registrar", { exercicioId: B.ex, series: [{ kg: 1, reps: 1 }] }], ["ciclo_treino_corrigir", { date: D, descartarSessao: B.sid }, true], ["ciclo_treino_corrigir", { confirmar: B.previa }, true], ["ciclo_treino_corrigir", { date: D }],
     ["ciclo_treino_trocar", { exercicioId: B.ex, date: D }], ["ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["biceps"], exercicios: [{ nome: "Rosca livre", grupo: "biceps" }] }] } }],
     // #95: o treino atual e as academias lidos pelo MCP são só da A; academia da B no gymId = não encontrada
@@ -498,7 +511,7 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
   const tok = await newMcpToken();
   env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, admId, tok.hash, Date.now());
   const ra = await mcp(env, tok.token, "ciclo_estado");
-  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.code, "conta_admin"); noLeakB(ra.text);
+  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.error.data.code, "conta_admin"); noLeakB(ra.text);
   assert.equal((await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 403);
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
   assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");

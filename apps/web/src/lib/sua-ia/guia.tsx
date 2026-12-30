@@ -3,7 +3,7 @@
 // Todo texto é nó de texto (o Preact escapa); nada de HTML montado.
 import { useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { GUIAS_IA } from "@ciclo/core/ia-guias";
+import { AVISO_TESTE_GRATIS, GUIAS_IA } from "@ciclo/core/ia-guias";
 import { SERVER } from "../api/index.ts";
 import { closeSheet, openSheet, SheetHead } from "../folha/index.tsx";
 import { Chip, Icon, toast } from "../ui/index.tsx";
@@ -34,16 +34,18 @@ function Guia({ passo, onChave, conectado }: { passo: C.PassoIa; onChave?: (p: C
   const abrir = g.teste ? C.linkAbrirIa(passo.ia, PEDIDO_TESTE) : null;
   const app = g.teste && !abrir ? C.linkAbrirApp(passo.ia) : null; // #140 sem pedido na URL: abre o app limpo
   const destino = abrir ?? app;
-  const aviso = passo.gratis && passo.provedorChave ? C.avisoChaveGratis(passo.provedorChave) : null;
+  const aviso = passo.gratis && passo.provedorChave ? C.avisoChaveGratis(passo.provedorChave)
+    : passo.guia === "alternativa" || passo.acesso === "gratis" ? AVISO_TESTE_GRATIS : null; // #659
   return <div class="sia-guia">
     <p class="small sub">Plano mínimo: {C.planoMinimoIa(passo.ia === "alternativa" ? "claude" : passo.ia)}</p>
     <h3 class="sr">{g.titulo}</h3>
+    {/* #659 antes dos passos: quem segue o guia já leu */}
+    {aviso && <p class="note warn small"><Icon id="warn" /><span>{aviso}</span></p>}
     <Checklist guia={passo.guia} passos={g.passos} />
     {g.urlConector && <><Copiavel titulo="Endereço do conector (MCP)" valor={urlConector()} rotulo="Copiar o endereço" ok="URL copiada" />
       {!SERVER && <p class="tiny sub">Na demonstração a URL é de exemplo e não conecta.</p>}</>}
     {g.teste && <><Copiavel titulo="Pedido de teste" valor={PEDIDO_TESTE} rotulo="Copiar o pedido" ok="Pedido copiado" />
       {passo.caminho === "conector" && !conectado && <p class="small sub" role="status">Assim que a sua IA chamar o Ciclo, aparece conectado aqui.</p>}</>}
-    {aviso && <p class="note warn small"><Icon id="warn" /><span>{aviso}</span></p>}
     {destino && <Botao v={g.cofre && onChave ? "sec" : "pri"} grande cheio href={destino} target="_blank" rel="noopener noreferrer"><Icon id="chat" />Abrir o {passo.nomeIa}</Botao>}
     {g.cofre && onChave && <Botao v="pri" grande cheio onClick={() => onChave(g.cofre!)}><Icon id="key" />Cadastrar a chave</Botao>}
     {passo.beta && <Botao v="texto" cheio onClick={() => setAlt(true)}>Não apareceu a opção?</Botao>}

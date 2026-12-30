@@ -42,6 +42,9 @@ export function naoComi(date: string, meal: C.Meal, on: boolean) {
   req.catch(() => { NAOCOMI.list = antes; commit(); });
 }
 
+// um envio de cada vez, na ordem dos toques; `aceito` é o último que o servidor guardou (ou que espera na fila offline)
+let envio: Promise<unknown> = Promise.resolve(), naFila = 0, aceito: typeof DIET.medias;
+
 /** Muda uma regra das médias (otimista; volta se o servidor recusar). */
 export async function salvarMedias(patch: M.AjusteMetricas): Promise<"salvo" | "pendente" | "erro"> {
   const antes = DIET.medias, conta = S.account?.id;
@@ -50,14 +53,18 @@ export async function salvarMedias(patch: M.AjusteMetricas): Promise<"salvo" | "
   DIET.medias = proximo.regras;
   commit();
   if (!SERVER) { lsSet(DEMO_PREF_COMIDA.medias, DIET.medias); return "salvo"; }
+  if (!naFila++) aceito = antes;
+  const pedido = envio.then(() => (S.account?.id === conta ? send<{ regras: M.RegrasMedias }>("PUT", "/api/food-metricas", patch) : null));
+  envio = pedido.catch(() => {});
   try {
-    const r = await send<{ regras: M.RegrasMedias }>("PUT", "/api/food-metricas", patch);
+    const r = await pedido;
+    aceito = r?.regras ?? proximo.regras;
     if (r?.regras && S.account?.id === conta && DIET.medias === proximo.regras) { DIET.medias = r.regras; commit(); }
     return r ? "salvo" : "pendente";
   } catch {
-    if (S.account?.id === conta && DIET.medias === proximo.regras) { DIET.medias = antes; commit(); }
+    if (S.account?.id === conta && DIET.medias === proximo.regras) { DIET.medias = aceito; commit(); }
     return "erro";
-  }
+  } finally { naFila--; }
 }
 
 /** "O que entra na conta": as regras em vigor, em uma frase. */

@@ -1,15 +1,18 @@
 // Comida 2.0 (#28): registros (editar/apagar), refeições salvas, calorias adaptativas e transcrição de voz.
 // Todo SQL com bind e filtrado por user_id; entrada validada com http.ts. Nada de texto do usuário em log.
-import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood, TETO_MACROS_REFEICAO } from "@ciclo/core";
 import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import { devolverTranscricao, reservarTranscricao } from "./limites.ts";
 import { exigirEnvio, iaDaCloudflare } from "./terceiros.ts";
+import { marcarEnvio } from "./envio-unico.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
+import { buscarPorCodigo } from "./alimento-codigo.ts";
+import { MSG_NAO_ACHEI } from "@ciclo/core/comida-codigo";
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
@@ -25,6 +28,13 @@ const WINDOW_DAYS = 62;
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const mealOrNull = (v: unknown): Meal | null => (v == null || v === "" ? null : oneOf(v, "meal", MEALS));
+/** #573 carb/gord (g) opcionais no corpo: ausente fica o padrão; null apaga (sem o dado); número entre 0 e o teto da coluna. */
+// A estimativa do texto acima do teto do banco (CHECK de food_log, TETO_MACROS_REFEICAO) fica sem o dado: nunca derruba o registro.
+const noTeto = (v: number | null, teto: number) => (v != null && v > teto ? null : v);
+const macrosIn = (b: Record<string, unknown>, padrao: { carb: number | null; gord: number | null }) => ({
+  carb: b.carb === undefined ? noTeto(padrao.carb, TETO_MACROS_REFEICAO.carb) : num(b.carb, "carb", 0, TETO_MACROS_REFEICAO.carb, false),
+  gord: b.gord === undefined ? noTeto(padrao.gord, TETO_MACROS_REFEICAO.gord) : num(b.gord, "gord", 0, TETO_MACROS_REFEICAO.gord, false),
+});
 
 function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
   if (b.bebida !== undefined && typeof b.bebida !== "boolean") throw new HttpError(400, "bebida deve ser booleano");
@@ -33,14 +43,15 @@ function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
   return marca;
 }
 
-interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null }
+interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null; /** #573 */ carb: number | null; fat: number | null }
 // #81 via = "mcp": entrou pela IA conectada (selo "via Chat, 12:40 · ≈ estimativa" no app)
-export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada });
+export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada,
+  carb: r.carb ?? null, gord: r.fat ?? null }); // #573 só leitura a mais (null = sem o dado, "—"); o kcal é o de sempre
 /** #247 o dia como conta, lido no fim do mesmo lote da escrita: o app troca o dia inteiro (a estimativa que voltou aparece na hora). */
 const diaDepois = (env: Env, uid: string, d: string) =>
   env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 200`).bind(uid, d);
 const diaOut = (r: D1Result) => (r.results as FoodRow[]).map(foodOut);
-export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
+export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario, carb, fat";
 
 // ---- base de alimentos pessoal (#43) ----
 interface ItemRow { key: string; name: string; kcal: number; protein: number; carb: number; fat: number; units: string; source: Alimento["fonte"]; uses: number }
@@ -131,6 +142,12 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     if (!r.meta.changes) throw new HttpError(404, "marca não encontrada");
     return json({ ok: true });
   });
+  // #572 produto por código de barras (Open Food Facts, com a autorização do item; sem ela, 403 e a tela pede). Não achado = 200 com a mensagem.
+  on("GET", "/api/food-codigo/:codigo", async (_req, env, p, u) => {
+    const r = await buscarPorCodigo(env, u.id, str(p.codigo, "codigo", 20)!);
+    if (r.achado) return json({ achado: true, produto: r.produto });
+    return json({ achado: false, motivo: r.motivo, mensagem: r.motivo === "nao_achado" ? MSG_NAO_ACHEI : "O Open Food Facts não respondeu agora. Tente de novo ou digite os valores." });
+  });
   on("GET", "/api/food-metricas", async (_req, env, _p, u) => json({ regras: await regrasMedias(env, u.id) }));
   on("PUT", "/api/food-metricas", async (req, env, _p, u) => json({ regras: await salvarRegrasMedias(env, u.id, await readJson(req, 2 * 1024)) }));
 
@@ -141,22 +158,26 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const text = (await limpador(env, u.id)).texto(str(b.text ?? (bebida ? "Bebida" : null), "text", 2000)!, 2000); // #231 antes de food_log e da caixa
     if (bebida) {
       const m = medidaIn(b), kcal = m ? kcalBebida(m.ml, m.teor) : null;
-      await env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
+      await env.DB.batch([env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
         VALUES (?1,?2,?3,?4,?5,?6,0,?6,0,'local',?7,1,?8,?9)`)
-        .bind(u.id, fid, d, text, meal, kcal, Date.now(), m?.ml ?? null, m?.teor ?? null).run();
+        .bind(u.id, fid, d, text, meal, kcal, Date.now(), m?.ml ?? null, m?.teor ?? null), ...marcarEnvio(env, u.id, u.envio, fid)]);
       return json({ id: fid, meal, kcal, prot: 0, bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado: false }, 201);
     }
     const given = { kcal: num(b.kcal, "kcal", 0, 20000, false), prot: num(b.protein, "protein", 0, 1000, false) };
     const est = estimarComBase(text, await basePessoal(env, u.id)), now = Date.now();
     const kcal = given.kcal ?? (est.kcal || null), prot = given.prot ?? (est.prot || null);
+    // #573 carb/gordura: só leitura a mais. Com kcal/proteína dados pelo app (refeição salva, repetição) a estimativa do texto pode
+    // não ser o prato: fica o que veio no corpo, senão sem o dado (nunca um zero falso)
+    const { carb, gord } = macrosIn(b, given.kcal != null || given.prot != null ? { carb: null, gord: null } : est);
     await env.DB.batch([
       ...lembrar(env, u.id, est.partes, now),
-      env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10)")
-        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now()),
+      env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at, carb, fat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10, ?11, ?12)")
+        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now(), carb, gord),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
       ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
+      ...marcarEnvio(env, u.id, u.envio, fid),
     ]);
-    return json({ id: fid, meal, kcal, prot }, 201);
+    return json({ id: fid, meal, kcal, prot, carb, gord }, 201);
   });
 
   // #264 a estimativa que o registro real já trocou some da tela; editá-la (tela velha em outro aparelho) viraria linha manual sem kcal
@@ -167,6 +188,13 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   type LinhaPut = FoodRow & { items: string | null; raw_original: string | null; antes: string | null };
   const lerLinha = (env: Env, uid: string, fid: string) => env.DB.prepare(`SELECT ${FOOD_COLS}, items, raw_original, antes FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(uid, fid);
   const TENTATIVAS = 3;
+  /**
+   * #367 todo PUT do app tira a linha do lote do Chat (lote e foto `antes` saem): o ciclo_comida_desfazer não descarta a edição
+   * da pessoa. Das opções da issue é a mais simples e segura: não muda o sentido de `manual` (= kcal/proteína à mão, que
+   * travaria as correções pelo Chat de um texto só reestimado) e não depende de comparar `corrigido_at`, que o PUT não mexe.
+   * A linha editada fica como a pessoa deixou; o resto do envio ainda se desfaz. Constante do código, sem valor do usuário.
+   */
+  const SAI_DO_LOTE = "lote = NULL, antes = NULL";
   /**
    * Uma tentativa do PUT sobre a linha lida: a resposta, ou a linha como ficou se outra escrita a mudou entre a leitura e o
    * UPDATE (#339 relida no fim do próprio lote: o conflito não faz outra leitura). Apagada = 404; trocada pelo real = 409 (#264).
@@ -185,7 +213,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
       const estimado = !!cur.bebida_estimada && (b.ml === undefined || b.teor === undefined); // #222 a medida preservada de uma estimativa segue estimada; só reenviar as duas a confirma
       const res = await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
-        bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
+        bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL, carb=NULL, fat=NULL, ${SAI_DO_LOTE}
         WHERE user_id=?1 AND id=?2${NAO_SUBSTITUIDA}${mesmaLinha(8)}`).bind(u.id, fid, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado), ...lidos(cur)),
         ...reconciliar(env, u.id, { date: cur.date }), // #247 o real virou bebida: a refeição pode ter ficado sem registro
         lerLinha(env, u.id, fid)]);
@@ -195,21 +223,27 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
     let { kcal, protein, kcal_est, protein_est, source, confidence, manual } = cur;
+    // #573 carb/gordura seguem o registro: ajuste de kcal/proteína não mexe neles; texto novo reestima; o corpo pode mandar os dois
+    let carb = cur.carb ?? null, gord = cur.fat ?? null;
     if (kcalIn != null || protIn != null) { kcal = kcalIn ?? kcal; protein = protIn ?? protein; source = "local"; confidence = null; manual = 1; } // ajuste manual do dono: o Claude não sobrescreve
     else if (cur.bebida || text !== cur.raw_text) {
       const est = estimarComBase(text, await basePessoal(env, u.id));
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
+      carb = est.carb; gord = est.gord;
     }
+    ({ carb, gord } = macrosIn(b, { carb, gord }));
+    // revisão #573: carb/gordura mandados pela pessoa são ajuste dela, como kcal/proteína: o Claude (MCP) não sobrescreve
+    if (b.carb !== undefined || b.gord !== undefined) { source = "local"; confidence = null; manual = 1; }
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(11)}`)
-        .bind(u.id, fid, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual, ...lidos(cur)),
+      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, carb = ?12, fat = ?13, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0, ${SAI_DO_LOTE} WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(13)}`)
+        .bind(u.id, fid, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual, carb, gord, ...lidos(cur)),
       ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
       diaDepois(env, u.id, cur.date),
       lerLinha(env, u.id, fid),
     ]);
     const p = perdeu(res);
     if (p) return p;
-    return json({ ok: true, kcal, prot: protein, source, dia: diaOut(res[res.length - 2]) });
+    return json({ ok: true, kcal, prot: protein, carb, gord, source, dia: diaOut(res[res.length - 2]) });
   }
   on("PUT", "/api/food/:id", async (req, env, p, u) => {
     const b = await readJson<Record<string, unknown>>(req);
@@ -292,10 +326,10 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const kcal = num(b.kcal, "kcal", 0, 20000, false) ?? (est.kcal || null), prot = num(b.protein, "protein", 0, 1000, false) ?? (est.prot || null);
     const tid = id();
     // o teto de 20 é checado no mesmo comando (atômico)
-    const r = await env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)
+    const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE (SELECT COUNT(*) FROM meal_template WHERE user_id = ?1) < ?9`)
-      .bind(u.id, tid, name, meal, text, kcal, prot, Date.now(), MAX_TEMPLATES).run();
-    if (!r.meta.changes) throw new HttpError(409, `até ${MAX_TEMPLATES} refeições salvas`);
+      .bind(u.id, tid, name, meal, text, kcal, prot, Date.now(), MAX_TEMPLATES), ...marcarEnvio(env, u.id, u.envio, tid, "meal_template")]);
+    if (!r!.meta.changes) throw new HttpError(409, `até ${MAX_TEMPLATES} refeições salvas`);
     return json({ id: tid }, 201);
   });
   on("DELETE", "/api/meal-templates/:id", async (_req, env, p, u) => {

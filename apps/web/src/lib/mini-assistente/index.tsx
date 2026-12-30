@@ -30,14 +30,16 @@ export function marcarAssistente(tela: string) {
   profileChanged(); commit();
 }
 
-export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onManual }: {
+export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onManual, passoInicial = 0, onPasso }: {
   tela: string; passos: PassoMini[]; concluir?: string;
   /** roda no último passo; se der erro, o assistente fica aberto e mostra a mensagem */
   onFim: () => void | Promise<void>;
   /** "Fazer manual": segue para o formulário de sempre */
   onManual: () => void;
+  /** #739 retomar de onde parou e saber onde está (rascunho de quem chama) */ passoInicial?: number; onPasso?: (i: number) => void;
 }) {
-  const [i, setI] = useState(0), [busy, setBusy] = useState(false);
+  const [i, setIdx] = useState(passoInicial), [busy, setBusy] = useState(false);
+  const setI = (n: number) => { setIdx(n); onPasso?.(n); };
   const n = passos.length, step = Math.min(i, n - 1), P = passos[step], ultimo = step === n - 1;
   const pct = Math.round(((step + 1) / n) * 100);
   const manual = () => { marcarAssistente(tela); onManual(); };

@@ -1,0 +1,12 @@
+{
+  "molde": "rosca_barra",
+  "implemento": {"barra": null, "polia": {"acessorio": "corda", "batente": "polegar", "topo": [0, -0.34, 0.12]}},
+  "pegada": {"meia_largura": 0.09},
+  "montagem": {"maos": "neutro"},
+  "quadros": [0, 0.5, 1],
+  "angulos": {"ombro_abducao": [11, 11, 11], "ombro_plano": [80, 82, 84], "cotovelo": [14, 75, 128], "eixo": [[0, 1, -0.2], [0, 0.1, -1], [0, -0.75, -0.65]], "polo": [[0.35, -1, -0.3], [0.35, -1, -0.3], [0.35, -1, -0.3]]},
+  "adaptacao": "A fonte não dá ângulos; a corda fica com a mesma abertura do começo ao fim, como pede o catálogo.",
+  "fontes": [
+    {"titulo": "Rope Hammer Curl (Stronger)", "url": "https://www.strongermobileapp.com/exercises/rope-hammer-curl", "leitura": "página inteira, por resumo automático", "usado_para": "polia baixa de frente, pegada neutra com o polegar para cima, cotovelo junto ao corpo, descida lenta, erros"}
+  ]
+}

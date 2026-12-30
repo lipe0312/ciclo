@@ -60,7 +60,7 @@ O app marca quem respondeu: "Ciclo (regra, sem IA)", "IA de reserva" ou "Claude"
 - Serve **só de reserva**, para quem quer resposta na hora sem rotina.
 - **Sem SDK:** é um `fetch` direto para `api.openai.com/v1/chat/completions`.
 - **Ligar:** `wrangler secret put OPENAI_API_KEY` e `wrangler secret put OPENAI_MAX_USD` (ex.: `2`, em US$ por mês, até 100).
-  - Opcional: `OPENAI_MODEL` (padrão `gpt-4.1-mini`). Modelo fora da tabela de preços conta com um preço alto, para errar do lado seguro.
+  - Opcional: `OPENAI_MODEL` (padrão `gpt-6-luna`, sem raciocínio). Modelo com data de saída na OpenAI é trocado pelo padrão; os aceitos e os preços ficam em `packages/core/src/modelos-openai.ts`. Modelo fora da tabela de preços conta com um preço alto, para errar do lado seguro.
 - **Seus dados vão para a OpenAI.** Com ela ligada, a fatia do contexto do pedido (treino, volume, dores, médias de saúde) é enviada à OpenAI. Quem liga é o dono do app; a aba Chat avisa todas as contas enquanto estiver ligada.
 - **Teto:** o gasto do mês fica em `cerebro_gasto`, no D1. Antes de cada chamada, o pior caso é reservado de forma atômica; depois, a reserva é acertada pelo uso real (sem `usage` ou com timeout, fica a estimativa). Também há uma cota de 10 chamadas por conta por dia.
 - **Toda saída passa pelo validador** (`lerSaidaOpenai` + `hydrate`/`validateItems`). Fora das regras, a saída é descartada e o pedido segue para o Claude. A chamada descartada também conta no gasto.

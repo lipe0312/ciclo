@@ -36,7 +36,7 @@ function provedor(roteiro: (n: number) => { texto?: string; chamada?: { nome: st
   let n = 0;
   globalThis.fetch = (async (url: string | URL | Request) => {
     const u = String(url);
-    if (/\/models(\?|$)/.test(u)) return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: "gpt-5-mini" }] });
+    if (/\/models(\?|$)/.test(u)) return Response.json({ data: [{ id: "gpt-6-luna" }, { id: "gpt-6-sol" }] });
     const p = roteiro(++n), id = `call${n}`;
     return Response.json({ choices: [{ message: { content: p.texto ?? null, ...(p.chamada ? { tool_calls: [{ id, type: "function", function: { name: p.chamada.nome, arguments: JSON.stringify(p.chamada.args) } }] } : {}) } }],
       usage: { prompt_tokens: 900, completion_tokens: 80 } });

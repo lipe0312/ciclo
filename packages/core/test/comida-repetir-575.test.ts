@@ -49,7 +49,7 @@ test("mais frequente: refeição sem texto ou sem refeição não entra", () => 
 test("repetições iguais contam hoje e os 13 dias anteriores; sugestão de salvar vem na 3ª e some se já está salva", () => {
   const regs = [r(HOJE, "almoco", "arroz e frango"), r("2026-12-18", "almoco", "Arroz e frango"), r("2026-12-11", "almoco", "arroz e frango"), r("2026-12-01", "almoco", "arroz e frango")];
   assert.equal(repeticoesIguais(regs, HOJE, "almoco"), 3);
-  assert.deepEqual(sugerirSalvar(regs, HOJE, "almoco", []), { texto: "arroz e frango", vezes: 3 });
+  assert.deepEqual(sugerirSalvar(regs, HOJE, "almoco", []), { texto: "arroz e frango", vezes: 3, kcal: 400, prot: 30 }, "leva os números de hoje para a refeição salva");
   assert.equal(sugerirSalvar(regs, HOJE, "almoco", ["ARROZ e frango"]), null, "já salva (mesmo texto, outra caixa)");
   assert.equal(sugerirSalvar(regs.slice(0, 2), HOJE, "almoco", []), null, "só 2 vezes");
   assert.equal(sugerirSalvar(regs.slice(1), HOJE, "almoco", []), null, "sem registro de hoje não pergunta");

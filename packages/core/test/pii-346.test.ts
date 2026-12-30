@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { filtrarPii, filtrarPiiIa, reduzirLaudo, suspeitaPii } from "../src/pii.ts";
+import { melhorCpu, razaoCpu } from "./tempo.ts";
 
 const f = (s: string) => filtrarPii(s).texto;
 /** Pego = cortado pelo filtro OU, se algo sobrou, marcado como suspeito (o Worker recusa com 422). */
@@ -132,24 +133,23 @@ test("revisão 9: palavra comum depois de Sr./Sra. na resposta da IA fica", () =
 // roda o filtro 2 vezes). Nome que engloba nome da conta é linear (mapa por início, sem varrer a lista).
 // A CI só confere tetos frouxos (carga de fundo); os tempos reais saem no console.
 const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
-const melhor = (fn: () => unknown, vezes = 5) => { for (let i = 0; i < 2; i++) fn(); let m = Infinity; for (let i = 0; i < vezes; i++) { const a = performance.now(); fn(); m = Math.min(m, performance.now() - a); } return m; };
 test("item 7: tempos com as regras novas (tetos frouxos; meta realista no comentário)", () => {
   const base = "Paciente: Maria Silva\tSexo: F\nGlicose 92 mg/dL 70 a 99\nSILVA, MARIA\tHemoglobina 13,5 g/dL\nSra. zuleica\u2003Dr. Odete Pereira\n"
     + "Supino, máquina 3x10 com 20 kg\nColesterol Total 180 mg/dL\n";
   const s60 = encher(base, 60_000), s256 = encher(base, 256 * 1024);
-  const filtro60 = melhor(() => filtrarPii(s60)), laudo60 = melhor(() => reduzirLaudo(s60)), laudo256 = melhor(() => reduzirLaudo(s256), 3);
-  const ia60 = melhor(() => filtrarPiiIa(s60));
+  const filtro60 = melhorCpu(() => filtrarPii(s60)), laudo60 = melhorCpu(() => reduzirLaudo(s60)), laudo256 = melhorCpu(() => reduzirLaudo(s256), 3);
+  const ia60 = melhorCpu(() => filtrarPiiIa(s60));
   console.log(`pii-346: filtrarPii 60 mil ${filtro60.toFixed(1)} ms · reduzirLaudo 60 mil ${laudo60.toFixed(1)} ms · 256 KB ${laudo256.toFixed(1)} ms · filtrarPiiIa 60 mil ${ia60.toFixed(1)} ms`);
   assert.ok(filtro60 < 200 && laudo60 < 300 && ia60 < 400, `60 mil: ${filtro60.toFixed(1)}/${laudo60.toFixed(1)}/${ia60.toFixed(1)} ms`);
   assert.ok(laudo256 < 1500, `256 KB: ${laudo256.toFixed(1)} ms`);
   for (const p of ["Sra. a ", "SILVA, ", "Silva, Maria, ", "\u2003", "senhora ", "[nome removido] Silva ", "Silva, Maria ", "Ana Maria\n", "\u200b"]) {
     const conta = { nome: "Maria" };
-    const ms = melhor(() => { const t = encher(p, 60_000); filtrarPii(t, { conta }); suspeitaPii(t); filtrarPiiIa(t, { conta }); }, 2);
+    const ms = melhorCpu(() => { const t = encher(p, 60_000); filtrarPii(t, { conta }); suspeitaPii(t); filtrarPiiIa(t, { conta }); }, 2);
     assert.ok(ms < 600, `"${p}": ${ms.toFixed(1)} ms`);
   }
   // revisão: nome solto que engloba o nome da conta não pode varrer a lista de trechos (quadrático: razão ~16)
   const conta = { nome: "Maria" }, a64 = encher("Ana Maria\n", 64 * 1024), a256 = encher("Ana Maria\n", 256 * 1024);
   let razao = Infinity;
-  for (let r = 0; r < 3 && razao >= 8; r++) razao = Math.min(razao, melhor(() => filtrarPii(a256, { conta }), 3) / melhor(() => filtrarPii(a64, { conta }), 3));
+  for (let r = 0; r < 3 && razao >= 8; r++) razao = Math.min(razao, razaoCpu(() => filtrarPii(a64, { conta }), () => filtrarPii(a256, { conta }), 3));
   assert.ok(razao < 8, `nome da conta englobado: razão ${razao.toFixed(1)} (linear ~4)`);
 });

@@ -1,0 +1,11 @@
+{
+  "molde": "rosca",
+  "implemento": {"halteres": null, "polia": {"acessorio": "alca", "topo": [1.05, 0, 1.62]}},
+  "pegada": {"polegar": "fechado"},
+  "angulos": {"ombro_abducao": [90, 90, 90], "ombro_plano": [6, 6, 6], "ombro_rotacao": -90, "cotovelo": [10, 110, 136], "punho": 0, "pronacao": 0},
+  "camera": {"azimute": 28, "elevacao": 18},
+  "adaptacao": "A fonte pede a polia pouco acima do ombro, sem medida; as colunas ficam a 105 cm do meio do corpo.",
+  "fontes": [
+    {"titulo": "Target Training: High Cable Curls (Muscle Insider)", "url": "https://muscleinsider.com/magazine_feature/target-training-high-cable-curls/", "leitura": "página inteira, por resumo automático", "usado_para": "polias pouco acima dos ombros, braços abertos, palma para cima, cotovelo parado apontado para fora, mãos em direção à cabeça, aperto em cima"}
+  ]
+}

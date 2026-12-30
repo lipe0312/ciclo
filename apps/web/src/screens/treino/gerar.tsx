@@ -67,7 +67,7 @@ function Gerar() {
   const ids = todos.map((q) => q.id);
   const kicker = `Gerar outro treino · ${r.date === today ? "hoje" : diaCurto(r.date)}`;
   const sugerido = plan ? C.sugerirAdiantar(s, plan, S.profile.priorities) : null;
-  const doDia = plan ? C.MUSCLE_IDS.filter((m) => (plan.perMuscle[m] ?? 0) > 0 || m === sugerido) : [];
+  const doDia = plan ? C.MUSCULOS_DO_PLANO.filter((m) => (plan.perMuscle[m] ?? 0) > 0 || m === sugerido) : [];
   const up = (p: Partial<Rasc>) => { Object.assign(r, p); commit(); };
   const toggle = (id: string) => up({ livres: r.livres.includes(id) ? r.livres.filter((x) => x !== id) : [...r.livres, id] });
   const ocup = ids.length - ids.filter((q) => r.livres.includes(q)).length;

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GRATIS, LINHAS_POR_ESCRITA, diaUtc } from "@ciclo/core";
 import { SITEVERIFY } from "../src/limites.ts";
-import { call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, relogioParado } from "./fakes.ts";
 import { cadastro, convite, dono, envConta, ip, treino } from "./conta-helpers.ts";
 /** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
 const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -21,7 +21,8 @@ async function loginErrado(env: unknown, headers = H) {
 }
 const passaUmMinuto = (env: any) => env.DB.raw.prepare("DELETE FROM auth_rate_limit WHERE key LIKE 't:%'").run();
 
-test("login: o 6º errado em 1 min dá 429 com Retry-After; outro IP segue", async () => {
+test("login: o 6º errado em 1 min dá 429 com Retry-After; outro IP segue", async (t) => {
+  relogioParado(t);
   const env = envConta();
   for (let i = 1; i <= 5; i++) assert.equal((await loginErrado(env)).status, 401, `tentativa ${i}`);
   const sexto = await loginErrado(env);
@@ -45,7 +46,8 @@ test("login: 10 falhas seguidas bloqueiam o IP por 15 min (até o desafio); depo
   assert.equal((await call(env, "POST", "/auth/login/options", { body: {}, headers: H })).status, 200);
 });
 
-test("limite global (força bruta distribuída): só falhas contam; no teto, sem Turnstile ligado, recuperação e setup esperam", async () => {
+test("limite global (força bruta distribuída): só falhas contam; no teto, sem Turnstile ligado, recuperação e setup esperam", async (t) => {
+  relogioParado(t);
   const env = envConta();
   for (let i = 0; i < 20; i++) assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: "lixo" }, headers: ip() })).status, 400);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_rate_limit WHERE key = 'g:recover'").get().n, 0, "requisição inválida não consome o global");
@@ -61,6 +63,7 @@ test("limite global (força bruta distribuída): só falhas contam; no teto, sem
 });
 
 test("B1: atacante esgota o global de /auth/recover → o dono com código válido e Turnstile ok ainda recupera a conta", async (t) => {
+  relogioParado(t);
   const orig = globalThis.fetch;
   globalThis.fetch = (async (u: RequestInfo | URL, init?: RequestInit) => {
     if (String(u) !== SITEVERIFY) return orig(u, init);

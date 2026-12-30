@@ -1,0 +1,11 @@
+{
+  "molde": "rosca_scott",
+  "implemento": {"maquina": {"assento": "reto", "braco": {"em": "mao", "lado": 1, "eixo": [0.55, -0.34, 0.88]}}},
+  "pegada": {"meia_largura": 0.21},
+  "angulos": {"ombro_abducao": [66, 66], "cotovelo": [14, 145], "tronco": 2, "toracica": 0},
+  "encosta": [["ombro", "scott", 5], ["mao", "maquina", 0], ["quadril", "maquina", 5]],
+  "adaptacao": "A fonte não dá o grau da almofada; o braço fica a 66° do tronco, mais alto que na rosca Scott, para mostrar a máquina comum de rosca. As pegadas ficam na largura dos ombros e a subida vai até elas chegarem perto deles, como pede o catálogo, e passa do antebraço quase em pé da fonte.",
+  "fontes": [
+    {"titulo": "Bicep Curl Machine (Gravitus)", "url": "https://gravitus.com/guides/exercises/bicep-curl-machine/", "leitura": "página inteira, por resumo automático", "usado_para": "cotovelo alinhado ao eixo, parte de trás do braço na almofada, palma para cima, 2 a 3 s na descida, erros"}
+  ]
+}

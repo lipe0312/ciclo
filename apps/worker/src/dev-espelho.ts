@@ -11,7 +11,7 @@
 // é conferida no export que gera o arquivo (#216): o arquivo sanitizado não carrega identidade da origem para conferir aqui. O servidor não confia no script: roda de novo a allowlist do core
 // (sanitizarEspelho) e valida campo a campo com os helpers de http.ts. Todo SQL com bind e o user_id da SESSÃO.
 // Resposta e log: só contagens, nunca conteúdo.
-import { ALIMENTO_BY_KEY, ESPELHO_MAX_BYTES, ESPELHO_TABELAS, MEALS, PAIN_REGIONS, sanitizarEspelho } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, ESPELHO_MAX_BYTES, ESPELHO_ORIGENS_PRESENCA, ESPELHO_TABELAS, MEALS, PAIN_REGIONS, sanitizarEspelho } from "@ciclo/core";
 import type { Espelho, TabelaEspelho } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, int, json, num, oneOf, readJson, str } from "./http.ts";
@@ -51,7 +51,7 @@ const COLS: Record<Exclude<TabelaEspelho, "profile">, { cols: string[]; linha: (
   exercise_skip: { cols: ["session_id", "exercise_id", "reason", "created_at"],
     linha: (r) => [idDe(r.session_id, "exercise_skip.session_id", 36), idDe(r.exercise_id, "exercise_skip.exercise_id", 80), oneOf(r.reason, "exercise_skip.reason", ["ocupado", "dor", "sem_tempo", "nao_quis", "outro"] as const), ms(r.created_at, "exercise_skip.created_at")] },
   attendance: { cols: ["date", "status", "source", "updated_at"],
-    linha: (r) => [date(r.date, "attendance.date"), oneOf(r.status, "attendance.status", ["fui", "nao_fui", "folga"] as const), oneOf(r.source, "attendance.source", ["app", "claude", "resumo", "fim", "auto"] as const), ms(r.updated_at, "attendance.updated_at")] },
+    linha: (r) => [date(r.date, "attendance.date"), oneOf(r.status, "attendance.status", ["fui", "nao_fui", "folga"] as const), oneOf(r.source, "attendance.source", ESPELHO_ORIGENS_PRESENCA), ms(r.updated_at, "attendance.updated_at")] },
   checkin: { cols: ["date", "sleep_h", "energy", "soreness", "stress", "food", "weight_kg", "updated_at"],
     linha: (r) => [date(r.date, "checkin.date"), int(r.sleep_h, "checkin.sleep_h", 5, 9), int(r.energy, "checkin.energy", 1, 3), int(r.soreness, "checkin.soreness", 0, 2), int(r.stress, "checkin.stress", 1, 3), int(r.food, "checkin.food", -1, 1), num(r.weight_kg, "checkin.weight_kg", 30, 250, false), ms(r.updated_at, "checkin.updated_at")] },
   week_plan: { cols: ["week_start", "version", "plan_json", "source", "created_at"],

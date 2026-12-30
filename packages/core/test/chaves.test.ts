@@ -100,12 +100,12 @@ test("listar modelos: a chave vai só em cabeçalho (nunca na URL) e cada proved
   assert.deepEqual(lerListaModelos("anthropic", "lixo"), []);
 });
 
-test("allowlist de modelos: Haiku/Sonnet/Opus ≥ 4.5, GPT e o-series de texto, Gemini 2.5/3; o resto fica de fora", () => {
+test("allowlist de modelos: Haiku/Sonnet/Opus ≥ 4.5, GPT de texto em vigor, Gemini 2.5/3; o resto fica de fora", () => {
   const ant = filtrarModelos("anthropic", ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001", "claude-3-5-sonnet-20241022", "claude-sonnet-4-20250514", "claude-opus-5-5", "x"]);
   assert.deepEqual(ant.map((m) => m.id), ["claude-haiku-4-5-20251001", "claude-sonnet-5-5", "claude-opus-5-5"], "ordem Haiku → Sonnet → Opus, sem repetir");
   assert.deepEqual(ant.map((m) => m.familia), ["Haiku", "Sonnet", "Opus"]);
-  const oa = filtrarModelos("openai", ["gpt-4.1-mini", "gpt-5", "o4-mini", "gpt-4o-audio-preview", "dall-e-3", "text-embedding-3-small", "gpt-5-mini-2025-08-07", "gpt-4o-realtime-preview"]);
-  assert.deepEqual(oa.map((m) => m.id).sort(), ["gpt-4.1-mini", "gpt-5", "gpt-5-mini-2025-08-07", "o4-mini"]);
+  const oa = filtrarModelos("openai", ["gpt-6-luna", "gpt-4.1-mini", "gpt-5", "o4-mini", "gpt-4o-audio-preview", "dall-e-3", "text-embedding-3-small", "gpt-5.4-mini-2026-03-17", "gpt-6.2-sol", "gpt-5.4-nano"], "2027-04-01");
+  assert.deepEqual(oa.map((m) => m.id).sort(), ["gpt-5.4-mini-2026-03-17", "gpt-6-luna"], "os que saem não entram na lista");
   const ge = filtrarModelos("gemini", ["gemini-2.5-flash", "gemini-3-pro-preview", "gemini-1.5-pro", "embedding-001", "gemini-2.5-flash-lite"]);
   assert.deepEqual(ge.map((m) => m.id).sort(), ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-pro-preview"]);
   assert.equal(classificarModelo("openai", "gpt-5;rm"), null);
@@ -123,10 +123,11 @@ test("esforço → raciocínio por provedor (Claude adaptive/effort/budget, Open
   const h = parametrosModelo("anthropic", "claude-haiku-4-5", "alto", 800) as { max_tokens: number; thinking: { budget_tokens: number } };
   assert.equal(h.thinking.budget_tokens, 16000); assert.ok(h.max_tokens > h.thinking.budget_tokens);
   assert.equal((parametrosModelo("anthropic", "claude-haiku-4-5", "baixo", 800) as { thinking: { budget_tokens: number } }).thinking.budget_tokens, 1024);
-  // OpenAI: o-series/gpt-5 com reasoning_effort (tokens de raciocínio contam na saída); gpt-4.x sem esforço e com temperatura
-  assert.deepEqual(parametrosModelo("openai", "gpt-5-mini", "baixo", 800), { model: "gpt-5-mini", max_completion_tokens: 1824, reasoning_effort: "low" });
-  assert.equal((parametrosModelo("openai", "o4-mini", "alto", 800) as { reasoning_effort: string }).reasoning_effort, "high");
-  assert.deepEqual(parametrosModelo("openai", "gpt-4.1-mini", "alto", 800), { model: "gpt-4.1-mini", max_completion_tokens: 800, temperature: 0.3 });
+  // OpenAI: reasoning_effort sem temperatura (tokens de raciocínio contam na saída)
+  assert.deepEqual(parametrosModelo("openai", "gpt-6-luna", "baixo", 800), { model: "gpt-6-luna", max_completion_tokens: 1824, reasoning_effort: "low" });
+  assert.equal((parametrosModelo("openai", "gpt-5.2", "alto", 800, true) as { reasoning_effort: string }).reasoning_effort, "high");
+  // com ferramentas, do GPT-5.4 em diante o Chat Completions só aceita "none" (#580)
+  assert.deepEqual(parametrosModelo("openai", "gpt-6-luna", "alto", 800, true), { model: "gpt-6-luna", max_completion_tokens: 800, reasoning_effort: "none" });
   // Gemini 2.5: thinkingBudget; Gemini 3: thinkingLevel (Pro só low/high)
   assert.deepEqual(parametrosModelo("gemini", "gemini-2.5-flash", "medio", 800), { generationConfig: { maxOutputTokens: 4896, thinkingConfig: { thinkingBudget: 4096 } } });
   assert.deepEqual((parametrosModelo("gemini", "gemini-3-flash-preview", "medio", 800) as any).generationConfig.thinkingConfig, { thinkingLevel: "medium" });
@@ -138,10 +139,10 @@ test("esforço → raciocínio por provedor (Claude adaptive/effort/budget, Open
 test("preço: tabela por família; modelo desconhecido cai no preço alto (erra para o lado seguro)", () => {
   assert.equal(custoIaUsd("anthropic", "claude-haiku-4-5-20251001", 1_000_000, 0), 1);
   assert.equal(custoIaUsd("anthropic", "claude-opus-5-5", 0, 1_000_000), 20);
-  assert.equal(custoIaUsd("openai", "gpt-4.1-mini", 1_000_000, 1_000_000), 2);
+  assert.equal(custoIaUsd("openai", "gpt-6-luna", 1_000_000, 1_000_000), 0.6);
   assert.equal(custoIaUsd("gemini", "gemini-2.5-flash", 1_000_000, 0), 0.3);
   assert.ok(custoIaUsd("openai", "gpt-9-ultra", 1_000_000, 0) >= 15);
-  assert.equal(custoIaUsd("openai", "gpt-4.1-mini", -5, Number.NaN), 0);
+  assert.equal(custoIaUsd("openai", "gpt-6-luna", -5, Number.NaN), 0);
 });
 
 test("tetos: US$ por dia e por mês (centavos), 0,01 ≤ dia ≤ mês ≤ 100", () => {

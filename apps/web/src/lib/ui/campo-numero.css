@@ -1,0 +1,17 @@
+/* #652 Campo − valor +: botões redondos de 44 px e o número no meio, com o contorno de campo (é tocável). Variante `largo`:
+   pílula na largura toda. A tela só posiciona. */
+.campo-n-wrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;gap:var(--sp-1);max-width:100%;min-width:0}
+.campo-n{display:inline-flex;align-items:center}
+.campo-n-meio{display:inline-grid;min-width:56px}
+.campo-n-meio>*{grid-area:1/1;box-sizing:border-box;padding:0 var(--sp-0);border:1px solid var(--borda-ctrl);font:inherit;font-size:16px;font-weight:700;text-align:center;white-space:nowrap}
+.campo-n-molde{visibility:hidden;height:0;overflow:hidden}
+.campo-n-v,.campo-n-in{width:0;min-width:100%;height:var(--alvo);border-radius:var(--r-btn);background:transparent;color:inherit;cursor:text}
+.campo-n-in{background:var(--sup)}
+.campo-n-in[aria-invalid]{border-color:var(--bad);box-shadow:inset 0 -3px 0 var(--bad)}
+.campo-n-erro{color:var(--bad)}
+.campo-n-wrap.largo{display:flex;width:100%;align-items:stretch}
+.largo .campo-n{display:flex;gap:var(--sp-1);padding:var(--sp-1);border-radius:999px;background:var(--sup)}
+.largo .campo-n-meio{flex:1;min-width:0}
+.largo .campo-n-v,.largo .campo-n-in{height:var(--alvo-pri,48px);border-radius:999px;font-size:22px}
+.largo .campo-n .botao-icone{width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
+.largo .campo-n-erro{text-align:center}

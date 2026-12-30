@@ -1,0 +1,10 @@
+{
+  "molde": "rosca_barra",
+  "implemento": {"barra": {"meia": 0.6, "anilhas": [[0.09, 0.03], [0.07, 0.02]]}},
+  "pegada": {"meia_largura": 0.21, "eixo": [-1, 0, 0]},
+  "angulos": {"cotovelo": [12, 130]},
+  "adaptacao": "A fonte não dá ângulos; a mão fica um pouco além da linha do ombro e o cotovelo vai até 130°.",
+  "fontes": [
+    {"titulo": "Barbell Curl (Your PT)", "url": "https://your-pt.com/exercises/barbell-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "pegada com a palma para cima na largura dos ombros, braço parado, barra perto da frente dos ombros em cima, erros"}
+  ]
+}

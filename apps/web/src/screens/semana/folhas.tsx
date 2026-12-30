@@ -44,6 +44,6 @@ const noToque = (abrir: (m: typeof import("./folhas-corpo.tsx")) => void) => { c
 export const abrirTrocar = (d: Dia, de?: Element) => noToque((m) => m.abrirTrocar(d, de));
 export const abrirMover = (d: Dia, de?: Element) => noToque((m) => m.abrirMover(d, de));
 export const abrirTrocarDia = (de?: Element) => noToque((m) => m.abrirTrocarDia(de));
-export const abrirFalta = (d: Dia, de?: Element, aviso = false) => noToque((m) => m.abrirFalta(d, de, aviso));
+export const abrirFalta = (d: Dia, de?: Element) => noToque((m) => m.abrirFalta(d, de));
 export const abrirRegenerar = (de?: Element) => noToque((m) => m.abrirRegenerar(de));
 export const abrirEmpurrar = (de?: Element) => noToque((m) => m.abrirEmpurrar(de));

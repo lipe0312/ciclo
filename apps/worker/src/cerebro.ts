@@ -6,7 +6,7 @@
 // fora das regras, é descartada e o pedido segue para o Claude. Todo SQL com bind e por user_id; nada de dado em log.
 import {
   OPENAI_COTA_DIA, OPENAI_MAX_SAIDA, ORCAMENTO_RACIOCINIO, configOpenai, custoIaUsd, custoUsd, escolherCerebro, estimarTokens, estimativaPiorUsd, fonteOpenai,
-  intencaoRegra, lerSaidaOpenai, mensagensOpenai, mesUtc, parametrosModelo, parsePlanoSalvo, planDay, respostaTreinoHoje,
+  intencaoRegra, lerSaidaOpenai, mensagensOpenai, mesUtc, parametrosModelo, parametrosOpenaiServidor, recusouModelo, parsePlanoSalvo, planDay, respostaTreinoHoje,
 } from "@ciclo/core";
 import type { Action, ProvedorId } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -16,7 +16,7 @@ import { sha256Hex } from "./auth.ts";
 import { contarJanela } from "./limites.ts";
 import { saveCompact } from "./mcp.ts";
 import { lerTreinoDoDia } from "./semana.ts";
-import { chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
+import { RECUSOU, chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
 import { limpador } from "./texto-livre.ts";
 import { EnvioNegado, buscarTerceiro, podeEnviar } from "./terceiros.ts";
 
@@ -86,7 +86,7 @@ export const openaiApi: Cerebro = {
       const r = await comChaveDoUsuario(env, uid, "openai", (modelo) => custoIaUsd("openai", modelo, tokensIn, OPENAI_MAX_SAIDA + ORCAMENTO_RACIOCINIO.alto), async (k) => {
         const corpo = { ...parametrosModelo("openai", k.modelo, k.esforco, OPENAI_MAX_SAIDA), messages, response_format: { type: "json_object" } };
         const res = await chamarProvedor(env, uid, OPENAI_URL, { method: "POST", headers: { Authorization: `Bearer ${k.chave}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-        if (!res.ok) return null;
+        if (!res.ok) return recusouModelo("openai", res.status) ? RECUSOU : null;
         const j = res.json as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
         const u = j?.usage;
         return { valor: j?.choices?.[0]?.message?.content ?? null, usdReal: u ? custoIaUsd("openai", k.modelo, u.prompt_tokens ?? 0, u.completion_tokens ?? 0) : null, tokensIn: u?.prompt_tokens, tokensOut: u?.completion_tokens };
@@ -108,7 +108,7 @@ export const openaiApi: Cerebro = {
         const r = await buscarTerceiro(env, uid, destino, OPENAI_URL, {
           method: "POST", signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
           headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: cfg.modelo, messages, response_format: { type: "json_object" }, max_completion_tokens: OPENAI_MAX_SAIDA, temperature: 0.3 }),
+          body: JSON.stringify({ ...parametrosOpenaiServidor(cfg.modelo, OPENAI_MAX_SAIDA), messages, response_format: { type: "json_object" } }),
         });
         const j = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
         // acerta a reserva pelo uso real; sem `usage` (ou com erro/timeout) fica cobrada a estimativa de pior caso

@@ -2,7 +2,7 @@
 // cardio, comida, cintura). O doc (docs/metodo/) explica e cita a fonte; aqui o core decide. Nada de número de método
 // fora desta tabela: trocar o objetivo do perfil troca os parâmetros. TS puro, sem dependências.
 
-import { MUSCLE_IDS, MUSCLES } from "./catalog.ts";
+import { MUSCLE_IDS, MUSCLES, doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import type { Intensity } from "./catalog.ts";
 import { DEFAULT_PROFILE, GOAL_IDS } from "./perfil.ts";
@@ -162,7 +162,7 @@ export function parametrosDoPerfil(profile: Record<string, any>, hoje?: string):
   const prios: MuscleId[] = Array.isArray(p.priorities) ? p.priorities : [];
   const f = hoje ? fatorRampa(profile ?? {}, hoje) : 1;
   const vol = (n: number) => (f === 1 ? n : Math.max(4, Math.round(n * f)));
-  const volume = Object.fromEntries(MUSCLE_IDS.map((mu) => [mu, (prios.includes(mu) ? m.volume.prioridade : [m.volume.manter, m.volume.manter]).map(vol)])) as Record<MuscleId, [number, number]>;
+  const volume = Object.fromEntries(MUSCLE_IDS.map((mu) => [mu, doPlano(mu) ? (prios.includes(mu) ? m.volume.prioridade : [m.volume.manter, m.volume.manter]).map(vol) : [0, 0]])) as Record<MuscleId, [number, number]>;
   const kg = typeof p.weightKg === "number" && Number.isFinite(p.weightKg) ? p.weightKg : DEFAULT_PROFILE.weightKg;
   return {
     objetivo, volume, frequenciaMin: m.frequenciaMin, reps: [...m.reps], rir: [...m.rir], semanasDeCarga: m.semanasDeCarga,

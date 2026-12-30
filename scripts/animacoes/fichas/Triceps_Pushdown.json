@@ -1,0 +1,9 @@
+{
+  "molde": "extensao",
+  "adaptacao": "A câmera fica atrás e de lado porque o tríceps só aparece por trás.",
+  "fontes": [
+    {"titulo": "Triceps Pushdown: Complete Form and Technique Guide (Triceps Atlas)", "url": "https://triceps.info/exercises/triceps-pushdown-form-technique/", "leitura": "texto completo", "usado_para": "90° no início, extensão completa, braço parado, volta em 2 a 3 s, erros"},
+    {"titulo": "Cable Tricep Pushdown: How to Do It & Muscles Worked (Pumpd)", "url": "https://pumpd.fit/exercises/cable-tricep-pushdown", "leitura": "texto completo", "usado_para": "pouco mais de 90° no início, leve inclinação, joelhos destravados, largura da pegada"},
+    {"titulo": "Cable Tricep Pushdown (Fitbod)", "url": "https://fitbod.me/exercises/cable-tricep-pushdown", "leitura": "trecho no resultado de busca", "usado_para": "confirma 90° e extensão completa"}
+  ]
+}

@@ -40,6 +40,7 @@ before(async () => {
       export { Revisao } from "./src/screens/entrar/revisao.tsx";
       export { default as Entrar } from "./src/screens/entrar/index.tsx";
       export { Perfil } from "./src/screens/conta/perfil.tsx";
+      export { S, rascunhoPP } from "./src/lib/store/index.ts";
       export { Pessoas } from "./src/screens/conta/pessoas.tsx";
       export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: pacote, write: true, logLevel: "silent",
@@ -170,9 +171,32 @@ test("Conta → Perfil: a pergunta recebe o foco, fala sozinha e o Salvar fica p
   assert.ok(achar("Salvar")!.hasAttribute("disabled"), "Salvar parado com a pergunta aberta");
   await enviar();
   assert.equal(pedidos.filter((x) => x.m === "PATCH").length, 0, "nada enviado sem o Sim");
-  responder = em423;
+  M.S.account = { id: "conta-ana" }; M.rascunhoPP.marcarIdade(true); // #659 a pergunta que ficou aberta nos Primeiros passos
+  semRede(); await tocar("Sim, tenho");
+  assert.equal(nav.mem.has("ciclo:pp-idade"), true, "sem conexão nada foi confirmado");
+  pedidos.length = 0; responder = em423;
   await tocar("Sim, tenho");
   assert.deepEqual(pedidos.filter((x) => x.m === "PATCH").map((x) => x.body), [{ nascimento: "2012-03-07", confirmado: true }]);
+  assert.equal(nav.mem.has("ciclo:pp-idade"), false, "confirmada aqui, a pergunta dos Primeiros passos está respondida");
+});
+
+test("#659 Conta → Perfil: data de 18 ou mais salva responde a pergunta dos Primeiros passos; outro campo ou data apagada, não", async () => {
+  M.S.account = { id: "conta-ana" };
+  const abrir = async (nascimento: string | null, novo: Record<string, string>) => {
+    M.rascunhoPP.prenderIdade(true); M.rascunhoPP.marcarIdade(true);
+    responder = (x) => x.p === "/api/account/perfil" ? Response.json({ ok: true, perfil: { nome: "Ana", sobrenome: "Teste", sexo: "feminino", nascimento, alturaCm: 170, pesoKg: null, ...x.body } }) : null;
+    montar(M.h(M.Perfil, { acc: { id: "conta-ana", name: "Ana", sobrenome: "Teste", email: null, role: "user", via: null, sexo: "feminino", nascimento, alturaCm: null, pesoKg: null }, onSalvo() {} }));
+    await new Promise((r) => setTimeout(r, 80));
+    for (const [id, v] of Object.entries(novo)) { const e = raiz!.todos().find((x) => x.attrs.id === id) as No & { validity?: { badInput: boolean } }; e.validity = { badInput: false }; e.value = v; e.dispatch("input"); await tick(); }
+    raiz!.todos().find((e) => e.localName === "form")!.dispatch("Submit"); await ate(() => pedidos.some((x) => x.m === "PATCH")); await tick(); await tick();
+    pedidos.length = 0;
+  };
+  await abrir(null, { "pf-alt": "170" });
+  assert.equal(M.rascunhoPP.idadePresa(), true, "a altura não fala da idade");
+  await abrir(null, { "pf-nasc": "1996-03-07" });
+  assert.equal(M.rascunhoPP.idadePresa(), false);
+  assert.equal(nav.mem.has("ciclo:pp-idade"), false);
+  M.S.account = null;
 });
 
 test("Pessoas: faixa com o prazo, aviso junto do selo, confirmação antes de liberar, apagar só depois do prazo e o foco volta à linha", async () => {

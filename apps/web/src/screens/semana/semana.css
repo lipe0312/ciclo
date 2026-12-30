@@ -43,7 +43,7 @@
 /* #435: faixa e cartão de hoje são pontos de vidro; dias, gráfico e listas ficam sólidos. */
 .sem-tela,.sem-secao,.sem-form{display:grid;gap:12px;min-width:0}
 .sem-tela{overflow-wrap:anywhere}
-.sem-tela header>p:last-child,.sem-nota>p,.sem-tela .cartao>h2+p{margin-top:4px}
+.sem-tela header>p:last-child,.sem-tela header>p:nth-child(2),.sem-tela header>.dica,.sem-nota>p,.sem-tela .cartao>h2+p{margin-top:4px}
 .sem-tela .fx{margin-bottom:0}
 .sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 .sem-grade:empty{display:none}
@@ -70,7 +70,7 @@
 .sem-volume .gr-tab{table-layout:auto}
 .sem-volume .gr-tab th,.sem-volume .gr-tab td{padding-inline:3px}
 .sem-exs{display:grid;gap:8px;margin-top:8px}
-.sem-ex{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
+.sem-ex{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
 .sem-ex>svg{color:var(--sub)}
 .sem-exercicios{grid-column:1/-1}
 
@@ -133,3 +133,6 @@ body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
 /* compensatório: é a única seção que pede decisão, então vem com destaque e resumo em atenção */
 .sem-recolhe.sem-oferta{border-left:4px solid var(--warn)}
 .sem-recolhe.sem-oferta .sem-rec-t small{color:var(--warn);font-weight:650}
+
+/* #668 na grade da Semana o respiro do aviso já é o gap */
+.sem-grade .fav-c{padding-bottom:0}

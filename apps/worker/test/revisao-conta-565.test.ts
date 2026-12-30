@@ -104,7 +104,7 @@ test("MCP: idade de menor pela IA marca a conta; depois /mcp e /mcp/media respon
   assert.match(r.data.result.content[0].text, /revisão/);
   assert.equal(env.DB.raw.prepare("SELECT em_revisao AS m FROM user WHERE email = 'ana@dev.localhost'").get().m, 1);
   const depois = await mcp(env, t, "ciclo_contexto", {});
-  assert.equal(depois.status, 423); assert.equal(depois.data.code, "conta_revisao");
+  assert.equal(depois.status, 423); assert.equal(depois.data.error.data.code, "conta_revisao");
   assert.equal((await call(env, "POST", "/mcp/media", { bearer: t, raw: new Uint8Array([1]), ct: "image/png" })).status, 423);
 });
 
@@ -364,7 +364,7 @@ test("rotina do Chat: marcada entre uma rodada e outra do mesmo pedido, nada mai
   const real = globalThis.fetch;
   let chats = 0, marcaNaRodada = 0;
   globalThis.fetch = (async (u: string) => {
-    if (/\/models(\?|$)/.test(String(u))) return Response.json({ data: [{ id: "gpt-5-mini" }] });
+    if (/\/models(\?|$)/.test(String(u))) return Response.json({ data: [{ id: "gpt-6-sol" }] });
     if (++chats === marcaNaRodada) env.DB.raw.prepare("UPDATE user SET em_revisao = 1").run(); // a marca chega enquanto a IA responde
     return Response.json({ choices: [{ message: chats === 1 ? { content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "ciclo_memoria_listar", arguments: "{}" } }] } : { content: "Resposta fictícia." } }], usage: { prompt_tokens: 900, completion_tokens: 80 } });
   }) as typeof fetch;

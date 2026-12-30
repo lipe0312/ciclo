@@ -13,6 +13,7 @@ export * from "./progress.ts";
 export * from "./cardio.ts";
 export * from "./semana.ts";
 export * from "./semana-volume.ts";
+export * from "./meta-semana.ts"; // #667 meta mostrada (cabe na rotina) × alvo recomendado
 export * from "./pump.ts";
 export * from "./prioridades.ts";
 export * from "./perfil.ts";
@@ -23,7 +24,9 @@ export * from "./alimentos.ts";
 export * from "./diario.ts";
 export * from "./alcool.ts";
 export * from "./diario-recap.ts";
+export * from "./rascunho-tela.ts"; // #739 rascunho de tela: validade e reconciliação com o salvo
 export * from "./motivo-falta.ts";
+export * from "./aviso-falta.ts"; // #668 aviso leve do dia sem resposta
 export * from "./registros-dia.ts";
 export * from "./lugares.ts";
 export * from "./midia.ts";
@@ -45,6 +48,7 @@ export * from "./limites.ts";
 export * from "./conexao.ts";
 export * from "./oauth.ts";
 export * from "./cerebro.ts";
+export * from "./modelos-openai.ts";
 export * from "./pdf-texto.ts";
 export * from "./navegacao.ts";
 export * from "./treino-atual.ts";
@@ -91,10 +95,12 @@ export * from "./molas.ts";
 export * from "./dicas.ts";
 export * from "./botao-motion.ts"; // #517 segurar para confirmar e botão que vira progresso (só fração real)
 export * from "./comida-proporcao.ts";
+export * from "./comida-macros.ts"; // #573 carboidrato e gordura: só leitura a mais e meta personalizada opcional (kcal não muda)
 export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comida: claro entra com Desfazer, vago vira prévia, "não comi", sugestões
 export * from "./faixa-aneis.ts";
 export * from "./treino-folhas.ts";
 export * from "./caminho-pp.ts"; // #480 caminho adaptativo dos Primeiros passos (regra pura; a tela só segue a lista)
+export * from "./campo-numero.ts"; // #652 campo − valor +: tabela de tipos e regras
 export * from "./selecao.ts"; // #516/#519 motion de seleção: aba que desliza, bolinha do Liga, menu que nasce do botão
 export * from "./corpo-saude.ts";
 export * from "./titular.ts"; // #615 direitos do titular: estados, prazos e categorias do pedido que apaga

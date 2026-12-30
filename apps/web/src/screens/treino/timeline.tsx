@@ -7,7 +7,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, saveLocal } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
+import { movimento } from "../../lib/dicas/nivel.ts";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { Clipe, MiniClipe } from "../../lib/clipe/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
@@ -31,19 +33,20 @@ const kgReps = (kg: number, reps: number) => `${fmt(kg, kg % 1 ? 1 : 0)} kg × $
 
 
 /** #421 (D-02 §2.7) O anel de 170 px no palco: esvazia por `stroke-dashoffset` a cada 250 ms; tocar pausa e continua. Só o traço e o texto mudam.
- *  Só enquanto corre: zerou, o anel sai e fica a linha "Descanso acabou" (`DescansoCompacto`). */
-function AnelDescanso({ plan }: { plan: number }) {
+ *  Na volta ("vai") enche de novo no destaque e diz "Vai!" com a série que vem (#640). */
+function AnelDescanso({ prox, vai, plan }: { prox: string; vai: boolean; plan: number }) {
   const [, set] = useState(0);
-  useEffect(() => { const t = setInterval(() => set((x) => x + 1), 250); return () => clearInterval(t); }, []);
+  useEffect(() => { // #743 no Econômico o anel anda só com o relógio de 1 s do modo treino
+    const t = setInterval(() => { if (!document.hidden && movimento().nivel !== "eco") set((x) => x + 1); }, 250); return () => clearInterval(t); }, []);
   if (!S.session.rest) return null;
   if (S.session.rest.total == null) S.session.rest = C.fixarTotal(S.session.rest, Date.now(), plan);
   const r = S.session.rest;
-  const left = C.restLeftMs(r, Date.now()), pausado = r.pausa != null, off = Math.round(100 * (1 - C.restFraction(left, C.restTotalMs(r, Date.now(), plan))) * 10) / 10;
+  const left = C.restLeftMs(r, Date.now()), pausado = r.pausa != null, off = vai ? 0 : Math.round(100 * (1 - C.restFraction(left, C.restTotalMs(r, Date.now(), plan))) * 10) / 10;
   const hora = C.fmtClock(Math.ceil(left / 1000) * 1000);
-  return <button type="button" class={`desc${pausado ? " pausa" : ""}`} aria-pressed={pausado}
-    aria-label={`Descanso: ${hora}${pausado ? ", pausado" : ""}. Toque para ${pausado ? "continuar" : "pausar"}`} onClick={pausarRest}>
+  return <button type="button" class={`desc${vai ? " vai" : ""}${pausado ? " pausa" : ""}`} aria-pressed={pausado} disabled={vai}
+    aria-label={vai ? `Vai! ${prox}` : `Descanso: ${hora}${pausado ? ", pausado" : ""}. Toque para ${pausado ? "continuar" : "pausar"}`} onClick={pausarRest}>
     <svg class="anel-d" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="ad-t" cx="50" cy="50" r="44" /><circle class="ad-v" cx="50" cy="50" r="44" pathLength="100" style={`stroke-dashoffset:${off}`} /></svg>
-    <span class="ad-n" role="timer" aria-live="off"><b class="num">{hora}</b><span>{pausado ? "pausado" : "descanso"}</span></span></button>;
+    <span class="ad-n" role={vai ? "status" : "timer"} aria-live={vai ? "assertive" : "off"}><b class="num">{vai ? "Vai!" : hora}</b><span>{vai ? prox : pausado ? "pausado" : "descanso"}</span></span></button>;
 }
 
 /** #106 alvo do item: "3 × 30–60 s" nos de tempo; "3 × 8–12" nos de reps. */
@@ -208,6 +211,7 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   // #522 a série escolhida (inclusive uma já feita aberta para corrigir) fica na sessão: a volta pela mini-barra e o recarregar caem nela
   const [sel, setSelL] = useState<number | null>(() => (S.session.sel?.ex === it.exerciseId && S.session.sel.k < logs.length ? S.session.sel.k : null));
   const setSel = (v: number | null) => { setSelL(v); S.session.sel = v == null ? null : { ex: it.exerciseId, k: v }; commit(); };
+  const [vai, setVai] = useState(false), [volta, setVolta] = useState(false);
   const selOk = sel != null && sel < logs.length ? sel : null; // #429 a série escolhida pode ter saído (removida pelo chip pendente)
   const cur = logs.findIndex((l) => !l.done), k = Math.min(selOk ?? (cur < 0 ? logs.length - 1 : cur), logs.length - 1), editando = selOk != null && !!logs[k]?.done; // sem série escolhida não há edição ("Pronto" sai dela)
   const todos = items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado }));
@@ -216,8 +220,9 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   const linha = skipped ? <>Não feito</> : editando ? <b>Editando a série {k + 1}</b> : <><b>Série {k + 1} de {logs.length}</b> · {it.reps[0]}–{it.reps[1]}</>; // #636 cabe numa linha em 390
   // #421/#429 descanso só no anel do palco, também depois da última série (a faixa antiga saiu)
   const rest = S.session.rest, doItem = C.restDe(rest, it.exerciseId) && !skipped && !editando;
-  const acabou = doItem && C.descansoAcabou(rest, Date.now()), descanso = doItem && !acabou; // #636 zerou: anel sai, fica a linha
-  const nSerie = cur + 1;
+  const descanso = doItem && !rest!.visto; // #640 zerou: o anel fica até o "Vai!" passar; depois, a linha
+  const acabou = descanso && C.descansoAcabou(rest, Date.now());
+  const nSerie = cur + 1, prox = cur >= 0 ? `série ${nSerie}` : pend >= 0 ? "próximo exercício" : "terminar";
   // #422 e1RM ao vivo, recorde oculto (D-02 §2.5): recalcula a cada −, +, arraste ou fantasma; o selo só existe quando bate
   const calcSelo = () => { const v = valoresSerie(it, k); return !tempo && !skipped && !descanso ? C.seloRecorde({ kg: v.kg, reps: v.reps }, recordeAntes(it.exerciseId), feitasMenos(it.exerciseId, k)) : null; };
   const selo = calcSelo();
@@ -233,27 +238,38 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
     if (prox < 0) { if (aviso) toast(aviso); return; }
     avancou = { para: prox, em: Date.now() }; avisoAoAbrir = aviso; goEx(prox); focarFeito();
   };
-  useEffect(() => { if (acabou) focarFeito(); }, [acabou]); // o foco volta à ação da série que vem
+  useEffect(() => { // #640 "Vai!" no anel; depois o anel sai, a onda volta e o foco vai à ação da série que vem
+    if (!acabou) return;
+    setVai(true);
+    const reduz = matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const t = setTimeout(() => {
+      if (S.session.rest) S.session.rest.visto = true;
+      commit(); setVai(false);
+      if (!reduz) { setVolta(true); setTimeout(() => setVolta(false), 850); }
+      focarFeito();
+    }, reduz ? 400 : 700);
+    return () => { clearTimeout(t); setVai(false); };
+  }, [acabou]);
   let acoes;
   if (skipped) acoes = null;
-  else if (descanso) acoes = <div class="b-acoes tres"><Botao cls="mini" onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</Botao>
+  else if (descanso) acoes = <div class="b-acoes tres"><Botao cls="mini" disabled={acabou} onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</Botao>
     {cur >= 0 ? <Botao v="pri" grande cheio onClick={() => { skipRest(); focarFeito(); }}>Começar série {nSerie}</Botao>
       : pend >= 0 ? <Botao v="pri" grande cheio data-feito onClick={(e) => { skipRest(); abrir(pend, e.currentTarget); }}>Próximo exercício<Ic n="avancar" /></Botao>
       : <Botao v="pri" grande cheio data-feito onClick={() => { skipRest(); openFinish(); }}>Terminar treino</Botao>}
-    <Botao cls="mini" onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao></div>;
+    <Botao cls="mini" disabled={acabou} onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao></div>;
   else if (editando) acoes = <div class="b-acoes dois"><Botao v="perigo" grande cheio onClick={() => { toggleSet(idx, k); setSel(null); }}><Ic n="repetir" /><span>Desfazer</span></Botao>
     <Botao v="pri" grande cheio onClick={() => setSel(cur < 0 ? null : cur)}>{cur < 0 ? "Pronto" : `Ir à série ${cur + 1}`}</Botao></div>;
   else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="avancar" /></Botao></div>;
   else if (cur < 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao></div>;
   else acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito data-uso="registrar_serie" onClick={concluir}><Ic n="check" /><span>Feito</span></Botao></div>;
-  return <article class={`b-aberto vidro${desk ? " no-lado" : ""}`} role="dialog" aria-label={it.nm}>
+  return <article class={`b-aberto vidro${desk ? " no-lado" : ""}${volta ? " volta" : ""}`} role="dialog" aria-label={it.nm}>
     <header class="b-cab">{!desk && <BotaoIcone rotulo="Voltar à lista do treino" onClick={() => fechar(idx)}><Ic n="voltar" /></BotaoIcone>}
       <div class="b-tit"><h2>{it.nm}</h2><p class="num">{linha}</p></div>
       {!it.trocado && (skipped || cur >= 0) && <BotaoIcone rotulo="Trocar exercício" onClick={() => openSwap(idx)}><Ic n="trocar" /></BotaoIcone>}
       <BotaoIcone aria-pressed={apoiado} rotulo="Celular apoiado: fonte grande e tela acesa" onClick={alternarApoiado}><Ic n="apoiado" /></BotaoIcone>
       <BotaoIcone rotulo={`Mais opções de ${it.nm}`} icone="more" onClick={() => maisDoExercicio(idx)} /></header>
     {skipped ? <div class="b-naofiz"><Dica estado="atencao" texto role="status">Não fiz · {REASON_TXT[skipped] ?? skipped}</Dica><Botao onClick={() => desfazerNaoFiz(it.exerciseId)}><Ic n="repetir" />Desfazer</Botao></div> : <>
-      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <SemFoto size={96} />}{!descanso && <button type="button" class="ex-palco-bt" aria-label={`Como fazer ${it.nm}`} onClick={() => openComoFazer(it.exerciseId)} />}{descanso && <div class="ex-desc"><AnelDescanso plan={it.rest} /></div>}
+      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <Clipe key={it.exerciseId} id={it.exerciseId} tardio reserva={<SemFoto size={96} />} />}{!descanso && <button type="button" class="ex-palco-bt" aria-label={`Como fazer ${it.nm}`} onClick={() => openComoFazer(it.exerciseId)} />}{descanso && <div class="ex-desc"><AnelDescanso prox={prox} vai={vai} plan={it.rest} /></div>}
         {selo?.bate && Selo && <Selo chave={`${it.exerciseId}:${k}`} e1rm={selo.e1rm} antes={selo.antes} />}<figcaption class="ex-leg"><span class="mus"><i aria-hidden="true" />{mName(it.muscle)}</span>{it.trocado && <span class="mus aj">trocado</span>}{it.manual && <span class="mus aj">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</figcaption></figure>
       {C.temSeletorMedida(it.exerciseId) && <Seg cls="tl-medida" label="Registrar por" opts={[["tempo", "Tempo"], ["reps", "Reps"]] as [C.ModoSerie, string][]} value={modoDe(it.exerciseId)} onPick={(v) => setModo(idx, v)} />}
       {tempo && <RefsTempo exId={it.exerciseId} />}
@@ -273,13 +289,13 @@ function alternarApoiado() {
 }
 
 // ---------- lista da sessão ----------
-/** `vez` (#636): o exercício atual, o próximo a fazer ("vai"). */
-function Cartao({ it, idx, vez, parceiro }: { it: ItemSessao; idx: number; vez: number; parceiro?: string }) {
+/** `vez` (#636): o exercício atual, o próximo a fazer ("vai"). `coberto`: há um exercício aberto por cima da lista. */
+function Cartao({ it, idx, vez, parceiro, coberto }: { it: ItemSessao; idx: number; vez: number; parceiro?: string; coberto: boolean }) {
   const { d, n, skipped } = stat(it), feito = d >= n && n > 0, logs = ensureLogs(it), k = Math.min(Math.max(logs.findIndex((l) => !l.done), 0), logs.length - 1), v = valoresSerie(it, k);
   const selos = C.selosDoItem(it, parceiro);
   const est = feito ? <Dica estado="feito" as="span">feito</Dica> : skipped ? <Dica estado="atencao" as="span">não fiz</Dica> : idx === vez ? <SeloVai /> : null;
   return <li><CartaoBase cls={`b-card${idx === vez ? " atual" : ""}${feito ? " feito" : ""}${skipped ? " skipped" : ""}`} data-i={idx} onClick={(e) => abrir(idx, e.currentTarget as HTMLElement)} aria-label={`${it.nm}: ${d} de ${n} séries. Abrir`}>
-    <span class="b-mini"><SemFoto size={40} /></span>
+    <MiniClipe key={it.exerciseId} cls="b-mini" id={it.exerciseId} size={40} anima coberto={coberto} />
     <span class="b-txt"><b>{it.nm}</b><span class="sub small num">{d} de {n} séries{!skipped && v.kg ? ` · ${kgReps(v.kg, v.reps)}` : ""}</span>
       {(est || selos.length > 0) && <span class="b-selos">{est}{selos.map((s) => <Dica key={s.id} estado={s.estado} as="span">{s.texto}</Dica>)}</span>}</span></CartaoBase></li>;
 }
@@ -326,7 +342,7 @@ export function Timeline({ idx }: { idx: number | null }) {
     {S.ui.avisoSessao && <div class="tl-dica"><Dica estado="atencao" texto role="status">{S.ui.avisoSessao}</Dica><Botao v="texto" onClick={() => { S.ui.avisoSessao = null; commit(); }}>Entendi</Botao></div>}</>;
   const parceiroDe = (it: ItemSessao) => (it.par ? items.find((x) => x !== it && x.par?.[0] === it.par![0])?.nm : undefined);
   const vez = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado })), s.logs, s.skipped, cur);
-  const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} />)}</ol>;
+  const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} coberto={aberto != null && !desk} />)}</ol>;
   // #429 (decisão do dono): sem o botão fixo "Abrir <exercício>"; o cartão "agora" é o alvo. Com série em andamento, só um "Continuar ·
   // série N" curto; tudo feito, o Terminar.
   const logsCur = items[cur] ? ensureLogs(items[cur]) : [], feitasCur = logsCur.filter((l) => l.done).length, nCur = logsCur.findIndex((l) => !l.done) + 1;

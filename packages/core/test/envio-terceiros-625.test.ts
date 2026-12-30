@@ -89,7 +89,7 @@ test("o aviso diz o que vai (com dados de saúde quando é o caso), para quem, p
     if (["ia_app", "ia_propria", "voz"].includes(d.recurso)) assert.match(a.vai, /dados de saúde/, i);
   }
   const ia = avisoDoEnvio({ recurso: "ia_app", operador: "openai" }, CATALOGO);
-  assert.match(ia.vai, /objetivo e histórico/);
+  assert.match(ia.vai, /objetivo e metas \(como peso e medidas\), histórico de treino e, se você respondeu, o que atrapalha[^]*academias e os aparelhos/);
   assert.match(avisoDoEnvio({ recurso: "mapa", operador: "openstreetmap" }, CATALOGO).vai, /ponto exato/);
   assert.match(avisoDoEnvio({ recurso: "voz", operador: "navegador" }, CATALOGO).quem[0].nome, /Google.*Apple.*Microsoft/);
   assert.equal(hostDoOperador("openstreetmap"), "nominatim.openstreetmap.org");
@@ -106,7 +106,9 @@ test("trava de publicação: IA ou ditado sem a base e o texto publicado não en
     for (const s of [/saude_dados/, /transferencia_internacional/, /publicad/]) assert.match(sem, s, i);
     assert.equal(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), "", `${i}: com tudo, pode`);
   }
-  for (const i of ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
+  for (const i of ["transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
+  // #572 o leitor de código de barras pede o aceite do Open Food Facts na hora: o item deixa de travar por falta de tela
+  assert.doesNotMatch(soDo(pendenciasDePublicacao(ligar(["transferencia_off", ...BASE]), publicado), "transferencia_off"), /sem tela/);
 });
 
 test("#625 dados de saúde que vão à IA: uma fonte só, no pedido, nos dois avisos, na Política e no registro", () => {

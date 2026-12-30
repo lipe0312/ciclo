@@ -80,6 +80,15 @@ Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) con
 - **Só toque.** Apertar, arrastar e soltar com mola. Nada depende de hover; no computador, o máximo é o foco de teclado.
 - `prefers-reduced-motion: reduce` desliga mola, cascata, Onda e lente (a troca fica seca), inclusive o esqueleto.
 
+### Cenas (#654)
+Animações curtas de reação à resposta (`lib/cenas`, só nos Primeiros passos): o app responde e só então vem a próxima pergunta.
+
+- Palco de altura fixa; uma ideia por cena; o cartão que reage é o único vidro. Um toque na cena ou em "Pular" leva ao quadro final; `onFim` dispara uma vez.
+- Até 3,6 s (Econômico 1,95 s, sem quique; os tempos ficam em `lib/ritmo-pp.ts`); conta como vista quando termina ou é pulada, e já vista abre no quadro final sem `onFim` (`cenaVista(id)`); "reduzir movimento" mostra o quadro final, sem botão nem rodapé.
+- Sem resposta da pessoa, o título diz que é exemplo. A cena só diz que adaptou quando algo mudou.
+- O CSS desenha o quadro final e a animação parte do começo até ele, só com `transform` e `opacity` e as molas de `molas.css`.
+- A cena é uma imagem com uma frase (`role="img"`); o miolo fica fora do leitor de tela. Só mostra o que o app já faz; dor e corpo não têm cena.
+
 ### Níveis gráficos
 | | **Alto** (padrão no iPhone) | **Econômico** (padrão no Android ou em aparelho fraco) |
 |---|---|---|
@@ -109,7 +118,7 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | Evolução: lista + "Ver no mapa" | Lista por músculo; tocar abre página de detalhe | `design/decisao-componentes.md` §5 |
 | Profundidade e fluidez | Vidro só na camada de controle; duas alturas de sombra | `design/decisao-componentes.md` §2.9, §11 |
 | e1RM ao vivo, recorde oculto | Só aparece ao passar o recorde; 1 kg × 1 rep não conta | `design/decisao-componentes.md` §2.5 |
-| Descanso: anel | Esvazia no palco; no fim sai e fica "Descanso acabou" (linha leve com ponto pulsando, na área do descanso e no topo da lista, até o toque ou a próxima série; sem pulso com reduzir movimento, sem repetir no Econômico); sem vibrar na web (#636) | `design/decisao-componentes.md` §2.7 |
+| Descanso: anel | Esvazia no palco; no fim enche e diz "Vai!" com a série que vem, com onda de volta, salto do chip e do Feito e foco no Feito (até 300 ms no Econômico; nada anima com reduzir movimento); depois sai e fica "Descanso acabou" (linha leve com ponto pulsando, na área do descanso e no topo da lista, até o toque ou a próxima série; sem pulso com reduzir movimento, sem repetir no Econômico); sem vibrar na web (#636, #640) | `design/decisao-componentes.md` §2.7 |
 | Ícones: Lucide 1,8 | Solto ou dentro de botão; proibida caixinha colorida | `design/decisao-componentes.md` §2.8 |
 | Menu do computador retrátil | Recolhe para ícones; aberto a partir de 1100 px | `design/decisao-componentes.md` §12.2 |
 | Sem espaço vazio | Grade pela largura do contêiner; 390 a 1920 px | `design/decisao-componentes.md` §12.1 |
@@ -119,7 +128,7 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | Meta por refeição: sem meta | A meta é do dia; a coluna mostra a parte dela | `design/decisao-comida.md` §2.4 |
 | Sugestões: até 3 chips | Pelo contexto: refeição da hora, o que falta, "Não X" | `design/decisao-comida.md` §2.5 |
 | Registrar: só nas dúvidas + Desfazer | Claro entra com Desfazer por 5 s; vago vem como prévia | `design/decisao-comida.md` §2.6 |
-| Carboidrato e gordura | Fora por enquanto; depende do core | `design/decisao-comida.md` §4 |
+| Carboidrato e gordura: aparecem, sem meta | Linha discreta abaixo da proteína (cartão e resumo), "—" sem o dado; meta personalizada opcional, desligada por padrão; o kcal não muda (#573) | `design/decisao-comida.md` (padrões) e §4 |
 
 **10 dicas de UI/UX** (regra, valores e como testar em `design/decisao-componentes.md` §13):
 1. Pulse to confirm: ação que grava pulsa o elemento tocado (500 ms).
@@ -154,13 +163,15 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | **Botão de ícone** `BotaoIcone` | `lib/ui/botao.tsx` | ×, ⋯, voltar, tema, enviar: **sempre redondo**, 44 px; `rotulo` vira o `aria-label`; `icone="x"` ou um filho; `pri` (enviar); `aria-pressed` = ligado. Ex.: `<BotaoIcone icone="x" rotulo="Fechar" onClick={f} />` |
 | **Chip** `Chip` / `.chip` | `lib/ui` | 44 px, raio 999; `aria-pressed` quando liga/desliga |
 | **Segmento** `Seg` | `lib/ui` | opções curtas (2–5) |
+| **Campo − valor +** `CampoNumero` | `lib/ui/campo-numero.tsx` | o único campo com − e +: tocar no número digita (vírgula ok; Enter, sair e sumir da tela confirmam, Esc cancela, inválido mostra "De X a Y" até corrigir, "—" sem resposta; o contorno no número diz que é tocável). Antes de salvar ou avançar, `conferirCampos()` grava o que está aberto e segura se for inválido. O `tipo` traz unidade, passo, limites e casas de `packages/core/src/campo-numero.ts`; o passo vale só para − e +. `largo` = pílula na largura toda. Ex.: `<CampoNumero tipo="duracao" rotulo="Duração do treino" valor={min} onMuda={f} />` |
 | **Cartão** `Cartao` | `lib/ui/cartao.tsx` | raio 22 (`--raio-cartao`), borda 1 px, padding 16, sombra `--sombra-1`; `vidro` só na camada de controle (D-02 §11); `marcado` = o escolhido ou o de agora; `href` ou `onClick` = cartão de toque (link ou botão, com a mola); `tag` para section/article/nav/li. Ex.: `<Cartao tag="section" marcado>…</Cartao>` |
 | **Linha** `Linha` | `lib/ui/linha.tsx` | linha de lista dentro de `<Cartao tag="nav" cls="linhas">`: `icone`, `titulo`, `sub`, `valor`, chevron quando tem `href`/`onClick`; `alta` para texto de várias linhas; `atual` = página aberta. Ex.: `<Linha icone="key" titulo="Conta" sub="Senha e sessões" href="#conta" />` |
+| **Clipe** `Clipe`, `MiniClipe` | `lib/clipe` | o movimento do exercício, na cor de fundo do vídeo; só toca visível. `MiniClipe` é a miniatura na lista, antes de abrir: sem botão nem texto (o toque é da linha), com `anima` só em lista curta (treino, semana, trocar); lista longa, Econômico e "reduzir movimento" ficam na capa; sem clipe, o ícone. Ex.: `<MiniClipe id={it.exerciseId} size={48} anima />` |
 | **Painel** `Painel` | `lib/ui/painel.tsx` | o cartão com cabeçalho (`kicker`, `titulo`, `resumo` ou `fechar={["Desmarcar", f]}`), conteúdo e `acoes` no pé. Um só para Hoje, Comida e Corpo. Ex.: `<Painel titulo="Peso" acoes={<Botao href="#corpo">Ver</Botao>}>…</Painel>` |
 | **Barra** `Barra` | `lib/ui/barra.tsx` | progresso 0–100 (`role=progressbar`), trilho com 3:1 e vão de 3 px (`--barra-sep`); `fina` = 5 px; o número vai escrito ao lado. Ex.: `<Barra pct={62} rotulo="Proteína" />` |
 | **Conexão** `Conexao` | `lib/faixa/conexao.tsx` (casca) | a pílula de status e a faixa "Sem conexão" viraram uma peça: mora no cabeçalho, ao lado do tema, e só aparece com algo a dizer ("Sem conexão · salvando no aparelho", "De volta online" por 3 s, "Demonstração"; no celular em duas linhas curtas; a fila só no leitor de tela; "Não sincronizou · tentar de novo" quando o servidor não respondeu com a rede de pé, e o toque busca de novo); sem vidro, brilho nem emoji |
 | **Botão de tema** `BotaoTema` | `lib/aparencia/botao-tema.tsx` (casca) | céu (arco de horizonte) com o sol no claro e a lua no escuro, 22 px, traço 1,8, dentro do `BotaoIcone`; na troca o astro desce por um lado do arco e o outro sobe, junto da transição de sempre; parado com "reduzir movimento" |
-| **Catálogo** | `?demo#catalogo` (e em localhost) | cada peça e variante; troca os 5 temas e claro/escuro na hora. Copie daqui |
+| **Catálogo** | `#catalogo`, só em localhost | cada peça e variante; troca os 5 temas e claro/escuro na hora. Copie daqui |
 | **Sheet** `openSheet` + `SheetHead` | `lib/folha` | **cresce do próprio elemento tocado** e volta para ele ao fechar (View Transition, `--mola-abre`; sem suporte, sobe direto). Fecha no `×`, no scrim, no Esc e **arrastando para baixo** (para cima resiste com rubber band). O fundo recua (escala 0,94) |
 | **Dica de estado** `Dica` | `lib/ui` | **Ícone + texto**, sem caixa nem contorno. Cor de `--st-feito/atencao/falta` do tema (regra de alinhamento em Regras) |
 | **Box de métrica** | Hoje | vidro, lente de vidro sob o dedo, preenchimento com mola; toca e expande até o detalhe |
@@ -169,6 +180,7 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | **Voltar** `Voltar` | `lib/voltar` | no topo, rótulo = nome do destino |
 | **Avatar** | Home (#62) | círculo 44 px, iniciais em `--sup-2` |
 | **Faixa de dias** | Hoje, Treino | **um anel por dia** (padrão Atividade): cheio com check = feito, aberto = hoje, tracejado = pendente, traço = descanso; `aria-label` por dia; alvo ≥ 44 px |
+| **Aviso leve de registro** `AvisoRegistro` (#668) | `lib/aviso/aviso-registro.tsx` | o que a pessoa talvez só não anotou (dia planejado sem registro, lembretes do Diário): `Cartao`, ícone solto em `--sub`, título curto, uma linha de apoio e respostas em texto **alinhadas à coluna do texto** (da 3ª em diante em `--sub`); `dispensar` mostra o × e só cala o aviso no aparelho, sem gravar nada. Sem tom de alerta e sem `.pri`. Resposta que grava (devolve Promise) trava todas e mostra "Gravando…" no lugar do apoio; erro reabilita, e logo depois de gravar o toque repetido é ignorado (o cartão troca de dia com o botão no mesmo lugar). Aviso que importa (dor, IA expirada, sem rede) não usa. Ex.: `<AvisoRegistro icone="cal" titulo="Ontem era Superior. Não deu?" apoio="Responder reorganiza o resto da semana." respostas={[{ rotulo: "Fui e esqueci de marcar", onClick: fui }, { rotulo: "Não fui · reorganizar", onClick: naoFui }, { rotulo: "Folga planejada", onClick: folga }]} dispensar={{ rotulo: "Dispensar este aviso", fn: calar }} />` |
 | **Faixa** `showFaixa` | `lib/faixa` | aviso da casca (offline, ambiente de teste); uma linha, borda esquerda colorida |
 | **Toast** `toast()` | `lib/ui` | confirmação curta, 2,4 s |
 | **Chat** (#134) | `screens/claude` | balões (pessoa à direita em `--sup-3`, IA à esquerda com borda); composer fixo acima da barra inferior (e do teclado, via `visualViewport`) com `+`, campo de até 5 linhas, microfone e enviar, todos de 44 px; faixa de pedidos da rotina recolhida em 1 linha; "pensando…" com pontos que param em `prefers-reduced-motion`; o nome da IA vem sempre do perfil (#133) |

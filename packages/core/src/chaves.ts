@@ -4,6 +4,7 @@
 // controle de raciocínio de cada provedor, preço, teto de gasto e a prioridade da chave da pessoa sobre a do servidor.
 // Um provedor novo entra adicionando-o em PROVEDORES_IA e nos mapas abaixo (HOST, listar, classificar, parâmetros).
 // NUNCA: devolver, logar ou pôr em mensagem de erro a chave em claro.
+import { OPENAI_MODELO_PADRAO, ferramentaSoSemRaciocinio, maisBaratoOpenai, podeCustarMais, precoCobradoOpenai, precoOpenai, respondeOpenai, saidaOpenai, semEsforcoOpenai } from "./modelos-openai.ts";
 
 // #133 + openrouter (compatível com a OpenAI, tem modelos grátis) e deepseek: host fixo, sem URL digitada (sem SSRF).
 export type ProvedorIa = "anthropic" | "openai" | "gemini" | "openrouter" | "deepseek";
@@ -182,7 +183,6 @@ type Raciocinio = "adaptive" | "effort" | "budget" | "openai" | "nenhum" | "gemi
 export interface ModeloIa { id: string; familia: string; ordem: number; raciocinio: Raciocinio }
 
 const ANT = /^claude-(haiku|sonnet|opus)-(\d)(?:-(\d{1,2}))?(?:-\d{8})?$/;
-const OAI = /^(gpt-5(?:\.\d)?(?:-mini|-nano)?|o3|o3-mini|o4-mini|gpt-4\.1(?:-mini|-nano)?|gpt-4o(?:-mini)?)(?:-\d{4}-\d{2}-\d{2})?$/;
 const GEM = /^gemini-(2\.5|3(?:\.\d)?)-(pro|flash|flash-lite)(?:-preview(?:-[a-z0-9-]{1,30})?)?$/;
 const DSK = /^deepseek-(chat|reasoner)$/;
 /** OpenRouter: "fornecedor/modelo[:free]", só de fornecedores conhecidos (sem roteadores automáticos nem imagem). */
@@ -202,9 +202,10 @@ export function classificarModelo(p: ProvedorIa, id: string): ModeloIa | null {
     return { id, familia, ordem, raciocinio };
   }
   if (p === "openai") {
-    const m = OAI.exec(id); if (!m) return null;
-    const pensa = /^(gpt-5|o\d)/.test(m[1]);
-    return { id, familia: m[1].startsWith("o") ? "o-series" : m[1].startsWith("gpt-5") ? "GPT-5" : "GPT-4", ordem: /nano/.test(id) ? 0 : /mini/.test(id) ? 1 : 2, raciocinio: pensa ? "openai" : "nenhum" };
+    // #580 os que saem ainda são reconhecidos (o que a pessoa salvou continua legível), e valem até a data de saída (modeloEmUso)
+    if (saidaOpenai(id)) return { id, familia: "De saída", ordem: 3, raciocinio: semEsforcoOpenai(id) ? "nenhum" : "openai" };
+    if (!precoOpenai(id)) return null;
+    return { id, familia: id.startsWith("gpt-6") ? "GPT-6" : "GPT-5", ordem: /luna/.test(id) ? 0 : /mini|terra/.test(id) ? 1 : 2, raciocinio: "openai" };
   }
   if (p === "deepseek") {
     const m = DSK.exec(id); if (!m) return null;
@@ -218,24 +219,66 @@ export function classificarModelo(p: ProvedorIa, id: string): ModeloIa | null {
   const m = GEM.exec(id); if (!m) return null;
   return { id, familia: m[2] === "pro" ? "Pro" : m[2] === "flash" ? "Flash" : "Flash-Lite", ordem: m[2] === "flash-lite" ? 0 : m[2] === "flash" ? 1 : 2, raciocinio: m[1] === "2.5" ? "gemini-budget" : "gemini-level" };
 }
-/** Modelos da chave que o app aceita: sem repetir, do mais leve ao mais forte, até 40. */
-export function filtrarModelos(p: ProvedorIa, ids: unknown[]): ModeloIa[] {
+const hojeUtc = () => new Date(Date.now()).toISOString().slice(0, 10);
+/** Modelos da chave que o app aceita (na OpenAI, só os que ainda respondem em `hoje`): sem repetir, do mais leve ao mais forte, até 40. */
+export function filtrarModelos(p: ProvedorIa, ids: unknown[], hoje = hojeUtc()): ModeloIa[] {
   const vistos = new Set<string>(), out: ModeloIa[] = [];
   for (const id of ids) {
     if (typeof id !== "string" || vistos.has(id)) continue;
     const m = classificarModelo(p, id);
-    if (m) { vistos.add(id); out.push(m); }
+    if (m && (p !== "openai" || respondeOpenai(id, hoje))) { vistos.add(id); out.push(m); }
   }
   return out.sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id)).slice(0, 40);
 }
-/** Padrão ao salvar: o do meio (ex.: Sonnet) — nem o mais caro, nem o mais fraco. */
-export function modeloPadrao(p: ProvedorIa, ids: string[]): string | null {
-  const ms = filtrarModelos(p, ids);
+/** Padrão ao salvar: o do meio (ex.: Sonnet) — nem o mais caro, nem o mais fraco. Na OpenAI, o mais barato (#580). */
+export function modeloPadrao(p: ProvedorIa, ids: string[], hoje = hojeUtc()): string | null {
+  if (p === "openai") return maisBaratoOpenai(ids, hoje);
+  const ms = filtrarModelos(p, ids, hoje);
   if (!ms.length) return null;
   if (p === "openrouter") return ms[0].id; // #133 o grátis primeiro (ordem 0): ninguém paga sem escolher
   const meio = ms.find((m) => m.ordem === 1) ?? ms[Math.floor((ms.length - 1) / 2)];
   return meio.id;
 }
+
+/** #580 O modelo salvo não é (ou deixará de ser) o que a chave usa. `em`: data de saída, se houver; `trocou`: a chave já usa
+ *  outro; `confirmado`: o que ela usa está na lista que o provedor deu para a chave; `maisCaro`: o que ela usa pode custar mais que o salvo. */
+export interface ModeloSaiu { id: string; em: string | null; trocou: boolean; confirmado: boolean; maisCaro: boolean }
+/** #580 O modelo que a chave usa de verdade (nada é regravado: vale na leitura e na chamada). Na OpenAI:
+ *  - em vigor e na lista da chave → ele mesmo;
+ *  - com data para sair e a lista ainda sem o substituto → ele mesmo, com aviso, até a data;
+ *  - qualquer outro caso (já saiu, substituto na lista, modelo que o app ou a chave não têm mais) → o mais barato da lista que
+ *    responde; sem nenhum, o padrão do app, mesmo sem confirmação na lista. */
+export function modeloEmUso(p: ProvedorIa, salvo: string | null, lista: string[], hoje = hojeUtc()): { modelo: string | null; saiu: ModeloSaiu | null } {
+  if (p !== "openai") return { modelo: salvo && classificarModelo(p, salvo) ? salvo : modeloPadrao(p, lista, hoje), saiu: null };
+  const reserva = maisBaratoOpenai(lista, hoje) ?? OPENAI_MODELO_PADRAO;
+  if (!salvo) return { modelo: lista.length ? reserva : null, saiu: null };
+  const em = saidaOpenai(salvo), naLista = lista.includes(salvo), temPadrao = lista.includes(OPENAI_MODELO_PADRAO);
+  if (naLista && precoOpenai(salvo)) return { modelo: salvo, saiu: null };
+  if (naLista && em && !temPadrao && respondeOpenai(salvo, hoje)) return { modelo: salvo, saiu: { id: salvo, em, trocou: false, confirmado: true, maisCaro: false } };
+  return { modelo: reserva, saiu: { id: salvo, em, trocou: true, confirmado: lista.includes(reserva), maisCaro: podeCustarMais(salvo, reserva) } };
+}
+/** #580 Modelos que a tela oferece e o PATCH aceita: os da lista em vigor e o que está em uso. Os de saída só entram se não houver outro. */
+export function modelosDaChave(p: ProvedorIa, salvo: string | null, lista: string[], hoje = hojeUtc()): ModeloIa[] {
+  if (p !== "openai") return filtrarModelos(p, lista, hoje);
+  const uso = modeloEmUso(p, salvo, lista, hoje).modelo, emVigor = lista.filter((id) => precoOpenai(id));
+  return filtrarModelos(p, [...(emVigor.length ? emVigor : lista), ...(uso ? [uso] : [])], hoje);
+}
+export function textoModeloSaiu(s: ModeloSaiu, atual: string): string {
+  const data = s.em?.split("-").reverse().join("/");
+  if (!s.trocou) return `A OpenAI desliga o ${s.id} em ${data}. Até lá, esta chave continua com ele. Atualize a lista de modelos: se o ${OPENAI_MODELO_PADRAO} não aparecer, libere esse modelo na chave, no site da OpenAI, ou troque a chave.`;
+  const antes = data ? `Data de saída do ${s.id} na OpenAI: ${data}.` : `O ${s.id} não está mais disponível para esta chave no Ciclo.`;
+  const custo = s.maisCaro ? ", que pode custar mais" : "";
+  return s.confirmado ? `${antes} Esta chave já usa o ${atual}${custo}. Se preferir, escolha outro modelo.`
+    : `${antes} O app vai tentar o ${atual}${custo}, mas ainda não sabe se esta chave tem acesso a ele. Atualize a lista de modelos para conferir.`;
+}
+/** #580 Linha de ajuda do esforço, conforme o modelo em uso; null quando ele vale em tudo. */
+export function textoEsforco(p: ProvedorIa, modelo: string | null): string | null {
+  if (p !== "openai" || !modelo) return null;
+  if (semEsforcoOpenai(modelo)) return `O ${modelo} não tem ajuste de esforço.`;
+  return ferramentaSoSemRaciocinio(modelo) ? `O esforço vale para montar e ajustar treino. No Chat, o ${modelo} responde sem ele.` : null;
+}
+/** #580 O provedor recusou o modelo (ou o acesso da chave a ele), pelo código HTTP: o corpo do erro nunca é lido. */
+export const recusouModelo = (p: ProvedorIa, status: number) => status === 404 || (p === "openai" && status === 403);
 
 const ESF_API: Record<Esforco, "low" | "medium" | "high"> = { baixo: "low", medio: "medium", alto: "high" };
 /** Orçamento de raciocínio (tokens) para quem usa orçamento: Haiku 4.5, Gemini 2.5 e o raciocínio da OpenAI na saída. */
@@ -244,9 +287,9 @@ const ORCAMENTO_GEMINI: Record<Esforco, number> = { baixo: 1024, medio: 4096, al
 
 /** Fragmento do corpo da chamada: modelo, limite de saída e o controle de raciocínio que cada API entende.
  *  Claude ≥ 4.6: thinking adaptive + output_config.effort · Opus 4.5: só effort · Haiku 4.5: thinking.budget_tokens.
- *  OpenAI gpt-5/o-series: reasoning_effort (sem temperatura) · gpt-4.x: sem esforço. Gemini 2.5: thinkingBudget · 3: thinkingLevel
+ *  OpenAI: reasoning_effort (sem temperatura); com ferramentas, do GPT-5.4 em diante só "none"; GPT-4 com temperatura, até sair (#580). Gemini 2.5: thinkingBudget · 3: thinkingLevel
  *  (o Pro aceita só low/high). No Gemini o modelo vai no caminho da URL. Modelo fora da allowlist → lança. */
-export function parametrosModelo(p: ProvedorIa, modelo: string, esforco: Esforco, maxSaida: number): Record<string, unknown> {
+export function parametrosModelo(p: ProvedorIa, modelo: string, esforco: Esforco, maxSaida: number, comFerramentas = false): Record<string, unknown> {
   const m = classificarModelo(p, modelo);
   if (!m) throw new Error("modelo fora da lista permitida");
   const e = ESFORCOS.includes(esforco) ? esforco : "medio";
@@ -256,8 +299,9 @@ export function parametrosModelo(p: ProvedorIa, modelo: string, esforco: Esforco
     return { model: modelo, max_tokens: maxSaida + ORCAMENTO_RACIOCINIO[e], thinking: { type: "enabled", budget_tokens: ORCAMENTO_RACIOCINIO[e] } };
   }
   if (p === "openai") {
-    if (m.raciocinio === "openai") return { model: modelo, max_completion_tokens: maxSaida + ORCAMENTO_RACIOCINIO[e], reasoning_effort: ESF_API[e] };
-    return { model: modelo, max_completion_tokens: maxSaida, temperature: 0.3 };
+    if (m.raciocinio === "nenhum") return { model: modelo, max_completion_tokens: maxSaida, temperature: 0.3 }; // GPT-4 até a data de saída
+    if (comFerramentas && ferramentaSoSemRaciocinio(modelo)) return { model: modelo, max_completion_tokens: maxSaida, reasoning_effort: "none" };
+    return { model: modelo, max_completion_tokens: maxSaida + ORCAMENTO_RACIOCINIO[e], reasoning_effort: ESF_API[e] };
   }
   if (p === "openrouter" || p === "deepseek") {
     if (m.raciocinio === "compat-pensa") return { model: modelo, max_tokens: maxSaida + ORCAMENTO_RACIOCINIO[e] }; // o reasoner pensa sozinho; sem temperatura
@@ -274,9 +318,6 @@ const PRECOS: [ProvedorIa, string, number, number][] = [
   ["anthropic", "claude-haiku-5", 0.1, 0.5], ["anthropic", "claude-haiku-4-5", 1, 5],
   ["anthropic", "claude-sonnet-5", 2, 10], ["anthropic", "claude-sonnet-4", 3, 15],
   ["anthropic", "claude-opus-5-5", 4, 20], ["anthropic", "claude-opus-5", 5, 25], ["anthropic", "claude-opus-4", 5, 25],
-  ["openai", "gpt-5-nano", 0.05, 0.4], ["openai", "gpt-5-mini", 0.25, 2], ["openai", "gpt-5", 1.25, 10],
-  ["openai", "gpt-4.1-nano", 0.1, 0.4], ["openai", "gpt-4.1-mini", 0.4, 1.6], ["openai", "gpt-4.1", 2, 8],
-  ["openai", "gpt-4o-mini", 0.15, 0.6], ["openai", "gpt-4o", 2.5, 10], ["openai", "o4-mini", 1.1, 4.4], ["openai", "o3-mini", 1.1, 4.4], ["openai", "o3", 2, 8],
   ["gemini", "gemini-2.5-flash-lite", 0.1, 0.4], ["gemini", "gemini-2.5-flash", 0.3, 2.5], ["gemini", "gemini-2.5-pro", 1.25, 10],
   ["gemini", "gemini-3-flash", 0.5, 3], ["gemini", "gemini-3-pro", 2, 12],
 ];
@@ -284,8 +325,9 @@ export const PRECO_IA_DESCONHECIDO = { in: 15, out: 75 };
 export function precoModelo(p: ProvedorIa, modelo: string): { in: number; out: number } {
   if (p === "openrouter") return modelo.endsWith(":free") ? { in: 0, out: 0 } : PRECO_IA_DESCONHECIDO; // pago no OpenRouter: lado seguro
   if (p === "deepseek") return PRECO_IA_DESCONHECIDO; // preço muda por horário e versão: lado seguro (conferir)
+  if (p === "openai") return precoCobradoOpenai(modelo) ?? PRECO_IA_DESCONHECIDO;
   const r = PRECOS.filter(([q, pre]) => q === p && modelo.startsWith(pre)).sort((a, b) => b[1].length - a[1].length)[0];
-  if (!r || (r[1] === "gpt-5" && /^gpt-5\.\d/.test(modelo))) return PRECO_IA_DESCONHECIDO; // gpt-5.x: preço novo → lado seguro
+  if (!r) return PRECO_IA_DESCONHECIDO;
   return { in: r[2], out: r[3] };
 }
 export function custoIaUsd(p: ProvedorIa, modelo: string, tokensIn: number, tokensOut: number): number {

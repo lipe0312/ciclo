@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv, mcp, BOOT, executarPedidos } from "./fakes.ts";
+import { call, makeEnv, mcp, BOOT, executarPedidos, relogioParado } from "./fakes.ts";
 import { RATE_LIMITS } from "../src/db.ts";
 
 test("conta nova: perfil vazio, onboarding pendente, planejar devolve estado vazio", async () => {
@@ -63,7 +63,8 @@ test("exportar e apagar a conta: linhas e objetos R2 somem", async () => {
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM user").get().n, 1);
 });
 
-test("limite de escrita por usuário → 429 (não afeta outra conta)", async () => {
+test("limite de escrita por usuário → 429 (não afeta outra conta)", async (t) => {
+  relogioParado(t);
   const env = makeEnv();
   let last = 0;
   for (let i = 0; i <= RATE_LIMITS.write.max; i++) last = (await call(env, "POST", "/api/inbox", { user: "r", body: { text: "x" } })).status;

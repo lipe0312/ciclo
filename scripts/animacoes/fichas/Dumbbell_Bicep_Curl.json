@@ -1,0 +1,9 @@
+{
+  "molde": "rosca",
+  "adaptacao": "Nenhuma fonte deu o ângulo final em graus; 134° foi escolhido para bater com 'antebraço quase vertical' e fica abaixo do máximo articular.",
+  "fontes": [
+    {"titulo": "Standing Bicep Curl: Proper Dumbbell Curl Form Guide (eBicep)", "url": "https://ebicep.com/exercises/standing-bicep-curl/", "leitura": "texto completo", "usado_para": "cotovelo parado em ~80% do trajeto, antebraço quase vertical em cima, giro da palma, tempo 2-1-2, erros"},
+    {"titulo": "What Muscles Do Bicep Curls Work? Complete Anatomy & Form Guide", "url": "https://theworkoutmag.com/training/bicep-curl-muscles-worked-anatomy-form-guide", "leitura": "trecho no resultado de busca", "usado_para": "0° de flexão como ponto de partida"},
+    {"titulo": "Supinated Dumbbell Curls (REP Fitness)", "url": "https://repfitness.com/blogs/training/supinated-dumbbell-curls", "leitura": "trecho no resultado de busca", "usado_para": "pegada com a palma para cima"}
+  ]
+}

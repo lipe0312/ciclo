@@ -54,6 +54,11 @@
 .cm-ref-tot b{color:var(--txt);font-weight:700}
 .cm-prop{color:var(--txt)}
 .cm-prop b{font-weight:700}
+/* #573 carboidrato e gordura: linha discreta abaixo da proteína (cartão e resumo); cada par não quebra no meio */
+.cm-mac{margin:0;color:var(--sub)}
+.cm-mac b{color:var(--txt);font-weight:600}
+.cm-mac{min-width:0;overflow-wrap:anywhere}
+.cm-mac-b{white-space:nowrap}
 .cm-ed{color:var(--sub);align-self:start}
 /* #529 rótulo da refeição em caixa normal ("Almoço · 12:40"), como no preview */
 .cm-ref .kicker,.cm-ed-t .kicker{margin:0;text-transform:none;letter-spacing:0}
@@ -166,9 +171,10 @@
 .cm-h{margin:0;font-size:16px;font-weight:700;line-height:1.2}
 .cm-pref-seg{flex:none}
 .cm-refs{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.cm-ref{width:100%;min-height:var(--alvo);display:grid;grid-template-columns:20px minmax(52px,76px) minmax(0,1fr) minmax(56px,auto);align-items:center;gap:var(--sp-3);padding:4px var(--sp-1);border:0;border-radius:var(--r-btn);background:none;color:var(--txt);cursor:pointer;text-align:left;touch-action:manipulation;transition:transform var(--t-press) var(--mola-press)}
-.cm-ref:active{transform:scale(.98)}
-.cm-ref:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
+/* #614 escopado: .cm-ref também é o cartão da conversa, que não pode virar esta grade */
+.cm-refs .cm-ref{width:100%;min-height:var(--alvo);display:grid;grid-template-columns:20px minmax(52px,76px) minmax(0,1fr) minmax(56px,auto);align-items:center;gap:var(--sp-3);padding:4px var(--sp-1);border:0;border-radius:var(--r-btn);background:none;color:var(--txt);cursor:pointer;text-align:left;touch-action:manipulation;transition:transform var(--t-press) var(--mola-press)}
+.cm-refs .cm-ref:active{transform:scale(.98)}
+.cm-refs .cm-ref:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
 .cm-ref-i{color:var(--acc)}
 .cm-ref-n{font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap}
 .cm-ref-marca{height:4px;border-radius:2px;background:var(--sup-2);overflow:hidden}

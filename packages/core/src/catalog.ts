@@ -3,17 +3,19 @@
 // "hidrata" (nome, imagem, mídia). Os IDs são os do free-exercise-db e NÃO mudam (o Worker, o MCP e o D1 usam).
 
 
-import { CARDIO_INFO, INFO } from "./catalog-info.ts";
+import { CABECA, CARDIO_INFO, INFO } from "./catalog-info.ts";
 import { EFICIENCIA_POP } from "./catalog-eficiencia.ts";
 import type { Eficiencia, Popularidade } from "./catalog-eficiencia.ts";
 
 export type MuscleId =
-  | "peito" | "costas" | "ombro" | "post" | "biceps" | "triceps"
+  | "peito" | "costas" | "ombro" | "post" | "biceps" | "triceps" | "antebraco"
   | "quad" | "isquio" | "gluteo" | "pant" | "core";
 export type Group = "sup" | "inf";
 export type Kind = "livre" | "maquina" | "cabo" | "corpo";
 export type Joint = "cervical" | "ombro" | "escapula" | "cotovelo" | "punho" | "lombar" | "quadril" | "joelho" | "tornozelo";
 
+/** `base` = séries por semana no nível intermediário. 0 = fora do plano (#692): a pessoa registra e vê, mas o app não monta, não cobra
+ *  meta nem oferece como prioridade. ADR 0024. */
 export interface Muscle { nm: string; group: Group; base: number }
 export const MUSCLES: Record<MuscleId, Muscle> = {
   peito:   { nm: "Peito",         group: "sup", base: 10 },
@@ -22,16 +24,25 @@ export const MUSCLES: Record<MuscleId, Muscle> = {
   post:    { nm: "Ombro post.",   group: "sup", base: 6 },
   biceps:  { nm: "Bíceps",        group: "sup", base: 10 },
   triceps: { nm: "Tríceps",       group: "sup", base: 10 },
+  antebraco: { nm: "Antebraço",   group: "sup", base: 0 },
   quad:    { nm: "Quadríceps",    group: "inf", base: 10 },
   isquio:  { nm: "Posterior",     group: "inf", base: 8 },
   gluteo:  { nm: "Glúteos",       group: "inf", base: 6 },
   pant:    { nm: "Panturrilha",   group: "inf", base: 6 },
   core:    { nm: "Abdômen",       group: "inf", base: 4 },
 };
+/** Tudo o que se registra e se mostra. Para montar, cobrar meta ou oferecer escolha, use MUSCULOS_DO_PLANO. */
 export const MUSCLE_IDS = Object.keys(MUSCLES) as MuscleId[];
+export const doPlano = (m: MuscleId): boolean => (MUSCLES[m]?.base ?? 0) > 0;
+/** #692 Os músculos que o app planeja: montagem, meta, prioridade, foco, frequência e avisos de falta. */
+export const MUSCULOS_DO_PLANO = /* @__PURE__ */ MUSCLE_IDS.filter(doPlano);
+/** #692 Para listas de volume: os do plano e, dos outros, só os que têm série (nada de "0 séries" de quem nunca treinou antebraço). */
+export const musculosComVolume = (feito: Partial<Record<MuscleId, number>> | null | undefined): MuscleId[] =>
+  MUSCLE_IDS.filter((m) => doPlano(m) || (feito?.[m] ?? 0) > 0);
 
 // Subdivisões (o que o mapa de músculos desenha e o Perfil usa para prioridades finas).
-// `muscle` = em qual músculo do orçamento semanal a subdivisão conta.
+// `muscle` = em qual músculo do orçamento semanal a subdivisão conta. O antebraço segue no bíceps: é a prioridade fina que já existe
+// (martelo e rosca inversa); as séries de punho contam no músculo do exercício (`Exercise.m`), que é o próprio antebraço (#692).
 export type Region = "ombro" | "costas" | "bracos" | "peito" | "pernas" | "core";
 export type SubMuscleId =
   | "ombro_ant" | "ombro_lat" | "ombro_post"
@@ -167,7 +178,11 @@ export const EQUIPMENT_BY_ID: Record<string, Equipment> = Object.fromEntries(EQU
 export interface ExerciseInfo {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[];
   aliases?: string[];
+  /** #677 cabeça do músculo (`m`) que o exercício enfatiza; só onde faz sentido. Não entra no volume nem nas prioridades.
+   *  docs/09-base-cientifica.md#ênfase-por-cabeça */
+  cabeca?: Cabeca;
 }
+export type Cabeca = "longa" | "curta" | "lateral" | "medial";
 /** Metadado legado (#460): as imagens não são mais servidas; fonte nova CC BY-SA em docs/pesquisa/animacao-exercicio.md §8. */
 export type ImageIdx = 0 | 1;
 
@@ -178,6 +193,8 @@ export interface Exercise extends ExerciseInfo {
   fam?: string; ratio?: number; inc: number; prehab?: Joint[];
   /** Fora da montagem automática (acessório/isolado demais); continua na biblioteca e na edição manual. */
   planOff?: boolean;
+  /** #664 variação sem carga: no Trocar, só depois das opções com aparelho. */
+  reserva?: true;
   /** #74 nota por subparte (3 principal · 2 pega bem · 1 pega pouco). docs/09-base-cientifica.md#eficiência-por-subparte */
   eficiencia?: Eficiencia;
   /** #74 1..5, de logs de apps de treino; só ordena listas e desempata. docs/09-base-cientifica.md#exercícios-mais-comuns */
@@ -203,7 +220,7 @@ const RAW: Exercise[] = [
   X("Cable_Crossover", "Crossover na polia alta", "peito", ["polia"], "cabo", [12, 15], 75, 1, { ombro: 1 }, { stretch: true }),
   X("Dumbbell_Bench_Press", "Supino reto com halteres", "peito", ["halteres", "banco"], "livre", [8, 12], 120, 2, { ombro: 2 }, { fam: "press_h", ratio: 0.4, inc: 2 }),
   X("Barbell_Bench_Press_-_Medium_Grip", "Supino reto com barra", "peito", ["barra", "banco", "rack"], "livre", [6, 10], 150, 3, { ombro: 3, punho: 1 }, { fam: "press_h", ratio: 1 }),
-  X("Pushups", "Flexão de braço", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1 }),
+  X("Pushups", "Flexão de braço", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1, cotovelo: 1 }),
 
   X("Wide-Grip_Lat_Pulldown", "Puxada frontal aberta", "costas", ["puxador"], "cabo", [8, 12], 120, 2, { ombro: 1, cotovelo: 1 }, { stretch: true, fam: "pull_v", ratio: 1, inc: 5 }),
   X("Seated_Cable_Rows", "Remada baixa com triângulo", "costas", ["remada"], "cabo", [8, 12], 120, 2, { lombar: 1 }, { fam: "row", ratio: 1, inc: 5 }),
@@ -341,11 +358,47 @@ const RAW: Exercise[] = [
   // `r` em segundos no de tempo; no polichinelo, a faixa de reps quando registrado em reps.
   X("Side_Bridge", "Prancha lateral", "core", [], "corpo", [20, 45], 45, 1, { ombro: 1 }, { inc: 0, planOff: true, medida: "tempo" }),
   X("Star_Jump", "Polichinelo", "pant", [], "corpo", [20, 40], 45, 1, { joelho: 1, tornozelo: 1 }, { inc: 0, planOff: true, medida: "ambos", medidaPadrao: "tempo" }),
+  // ---- #664 só peso do corpo, chão e parede (nada de barra, cadeira, mesa, toalha ou porta). No fim e sem `stretch`, para não
+  // passar na frente dos aparelhos de quem treina em academia. Bíceps fica sem: não há como puxar sem onde segurar.
+  // Ordem dentro do músculo = preferência; a variação mais fácil vem depois. docs/09-base-cientifica.md#peso-do-corpo
+  X("Knee_Push-Up", "Flexão de joelhos", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1, cotovelo: 1, joelho: 1 }, { inc: 0, reserva: true }),
+  X("Wall_Push-Up", "Flexão na parede", "peito", [], "corpo", [10, 25], 60, 1, { punho: 1, ombro: 1, cotovelo: 1 }, { inc: 0, reserva: true }),
+  X("Push-Ups_-_Close_Triceps_Position", "Flexão fechada", "triceps", [], "corpo", [6, 15], 90, 2, { punho: 2, cotovelo: 2, ombro: 1 }, { inc: 0, reserva: true }),
+  X("Knee_Close_Push-Up", "Flexão fechada de joelhos", "triceps", [], "corpo", [8, 20], 75, 1, { punho: 1, cotovelo: 1, ombro: 1, joelho: 1 }, { inc: 0, reserva: true }),
+  X("Pike_Push-Up", "Flexão em V (pike)", "ombro", [], "corpo", [6, 12], 90, 2, { ombro: 3, punho: 2, cotovelo: 1, cervical: 2 }, { fam: "press_v", inc: 0, reserva: true }),
+  X("Prone_W_Raise", "Elevação em W de bruços", "costas", [], "corpo", [12, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Prone_Y_Raise", "Elevação em Y de bruços", "costas", [], "corpo", [10, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Prone_T_Raise", "Abertura em T de bruços", "post", [], "corpo", [12, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Bodyweight_Squat", "Agachamento sem peso", "quad", [], "corpo", [12, 25], 60, 1, { joelho: 2 }, { fam: "squat", inc: 0, reserva: true }),
+  X("Bodyweight_Split_Squat", "Afundo no lugar sem peso", "quad", [], "corpo", [8, 15], 90, 2, { joelho: 2 }, { inc: 0, reserva: true }),
+  X("Long_Lever_Glute_Bridge", "Ponte com os pés afastados", "isquio", [], "corpo", [8, 15], 75, 1, { joelho: 1 }, { inc: 0, reserva: true }),
+  X("Single_Leg_Bodyweight_Deadlift", "Stiff em uma perna sem peso", "isquio", [], "corpo", [8, 15], 75, 2, { lombar: 1, quadril: 1, tornozelo: 1 }, { fam: "hinge", inc: 0, reserva: true }),
+  X("Bodyweight_Reverse_Lunge", "Afundo para trás sem peso", "gluteo", [], "corpo", [8, 15], 90, 2, { joelho: 2 }, { inc: 0, reserva: true }),
+  X("Single_Leg_Glute_Bridge", "Ponte de glúteo em uma perna", "gluteo", [], "corpo", [8, 15], 60, 1, { lombar: 1 }, { inc: 0, prehab: ["quadril", "lombar"], reserva: true }),
+  X("Side_Lying_Hip_Abduction", "Abdução de quadril deitado de lado", "gluteo", [], "corpo", [12, 20], 60, 1, { quadril: 1 }, { inc: 0, prehab: ["quadril"], reserva: true }),
+  X("Single_Leg_Bodyweight_Calf_Raise", "Panturrilha em pé em uma perna", "pant", [], "corpo", [10, 20], 60, 1, { tornozelo: 2 }, { inc: 0, reserva: true }),
+  X("Bodyweight_Calf_Raise", "Panturrilha em pé sem peso", "pant", [], "corpo", [15, 30], 45, 1, { tornozelo: 1 }, { inc: 0, reserva: true }),
+  // ---- #677 abdômen e oblíquos (no fim: não mudam a preferência acima). docs/09-base-cientifica.md#abdômen-e-antebraço
+  X("Air_Bike", "Abdominal bicicleta", "core", [], "corpo", [12, 20], 45, 1, { lombar: 1, cervical: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Flat_Bench_Lying_Leg_Raise", "Elevação de pernas deitado", "core", [], "corpo", [10, 15], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Knee_Hip_Raise_On_Parallel_Bars", "Elevação de joelhos nas paralelas", "core", ["paralela"], "corpo", [8, 15], 60, 1, { ombro: 1, lombar: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Sit-Up", "Abdominal completo", "core", [], "corpo", [10, 20], 45, 1, { lombar: 2, cervical: 1, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Jackknife_Sit-Up", "Abdominal canivete", "core", [], "corpo", [8, 15], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Cross-Body_Crunch", "Abdominal cruzado", "core", [], "corpo", [10, 20], 45, 1, { lombar: 1, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Oblique_Crunches_-_On_The_Floor", "Abdominal oblíquo no chão", "core", [], "corpo", [10, 20], 45, 1, { lombar: 1, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Decline_Crunch", "Abdominal declinado", "core", ["bancodecl"], "corpo", [10, 20], 45, 1, { lombar: 2, cervical: 1 }, { inc: 0, planOff: true }),
+  X("Russian_Twist", "Giro russo", "core", [], "corpo", [12, 24], 45, 1, { lombar: 2, quadril: 1 }, { inc: 0, planOff: true }),
+  X("Pallof_Press", "Pallof press (antirrotação)", "core", ["polia"], "cabo", [10, 15], 60, 1, { lombar: 1 }, { planOff: true }),
+  // ---------- #692 antebraço: músculo próprio, sem volume planejado; só busca e escolha da pessoa ----------
+  X("Palms-Up_Barbell_Wrist_Curl_Over_A_Bench", "Rosca de punho com barra", "antebraco", ["barra", "banco"], "livre", [12, 20], 60, 1, { punho: 2 }, { planOff: true }),
+  X("Palms-Down_Wrist_Curl_Over_A_Bench", "Rosca de punho invertida com barra", "antebraco", ["barra", "banco"], "livre", [12, 20], 60, 1, { punho: 2, cotovelo: 1 }, { planOff: true }),
+  X("Seated_Dumbbell_Palms-Up_Wrist_Curl", "Rosca de punho com halteres", "antebraco", ["halteres", "banco"], "livre", [12, 20], 60, 1, { punho: 2 }, { inc: 1, planOff: true }),
+  X("Farmers_Walk", "Caminhada do fazendeiro", "antebraco", ["halteres"], "livre", [20, 45], 75, 2, { punho: 1, ombro: 1, lombar: 1 }, { inc: 2, planOff: true, medida: "tempo" }),
 ];
 /** Catálogo completo: dados do exercício + texto didático e músculos (catalog-info.ts). Imagens 0 (início) e 1 (fim). */
 export const EXERCISES: Exercise[] = RAW.map((e) => {
   const ep = EFICIENCIA_POP[e.id];
-  return { ...e, ...INFO[e.id], ...(ep ? { eficiencia: ep[0], popularidade: ep[1] } : {}) };
+  return { ...e, ...INFO[e.id], ...(CABECA[e.id] ? { cabeca: CABECA[e.id] } : {}), ...(ep ? { eficiencia: ep[0], popularidade: ep[1] } : {}) };
 });
 export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
 
@@ -445,9 +498,11 @@ export interface PainRegion {
   sinonimos: string[];
   /** Músculo do catálogo que a dor tira do treino (painBlocks, intensidade 2 em diante); null nas articulações e onde não há. */
   musculo: MuscleId | null;
+  /** #443 Parte do `musculo` que a porção é: em qualquer intensidade sai o exercício que mira nela (nota 3). null = é o músculo todo ou não há parte. */
+  parte: SubMuscleId | null;
 }
 const ARTICULACAO = (id: string, nm: string, joint: Joint, view: VistaDor, nome: string, grupo: GrupoDor, sinonimos: string[], lado: "e" | "d" | null = null): PainRegion =>
-  ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos, musculo: null });
+  ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos, musculo: null, parte: null });
 const ARTICULACOES: PainRegion[] = [
   ARTICULACAO("cervical", "Pescoço / cervical", "cervical", "costas", "Pescoço / cervical", "Pescoço e coluna", ["pescoço", "nuca", "cervical"]),
   ARTICULACAO("ombro_e", "Ombro · lado esquerdo", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "e"),
@@ -466,32 +521,32 @@ const ARTICULACOES: PainRegion[] = [
   ARTICULACAO("tornozelo_e", "Tornozelo · lado esquerdo", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "e"),
   ARTICULACAO("tornozelo_d", "Tornozelo · lado direito", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "d"),
 ];
-// [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo] (§4.2, 26 linhas)
+// [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo, parte do músculo] (§4.2, 26 linhas)
 // `musculo`: a dor a partir da intensidade 2 tira do treino os exercícios desse músculo (painBlocks), pois o `joint` não pega o músculo em si
-// (posterior de coxa → isquio, tira o stiff). null = o catálogo não tem músculo próprio (pescoço, antebraço, canela...): vale só o `joint`.
+// (posterior de coxa → isquio, tira o stiff). #443 Leve (1) não tira o músculo: só o exercício que usa a região (`joint` e `parte`). null = o catálogo não tem músculo próprio (pescoço, canela...): vale só o `joint`.
 // lateral-coxa: trato iliotibial atrita no joelho, então `joint` joelho (agachar e avançar saem); flexor do quadril e lombar (músculo): `joint` só.
-const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId | null][] = [
+const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId | null, SubMuscleId?][] = [
   ["pescoco", "Pescoço", "Pescoço e coluna", ["frente"], "cervical", ["esternocleidomastoideo", "ECOM", "escalenos", "torcicolo"], null],
-  ["trapezio", "Trapézio", "Pescoço e coluna", ["costas"], "escapula", ["trapézio superior", "médio", "cangote"], "costas"],
+  ["trapezio", "Trapézio", "Pescoço e coluna", ["costas"], "escapula", ["trapézio superior", "médio", "cangote"], "costas", "trapezio"],
   ["lombar", "Lombar (músculos)", "Pescoço e coluna", ["costas"], "lombar", ["eretores da espinha", "paravertebrais", "parte baixa das costas"], null],
-  ["deltoide-anterior", "Deltoide anterior", "Ombros e escápulas", ["frente"], "ombro", ["frente do ombro"], "ombro"],
-  ["deltoide-lateral", "Deltoide lateral", "Ombros e escápulas", ["frente", "costas"], "ombro", ["deltoide médio", "lado do ombro"], "ombro"],
+  ["deltoide-anterior", "Deltoide anterior", "Ombros e escápulas", ["frente"], "ombro", ["frente do ombro"], "ombro", "ombro_ant"],
+  ["deltoide-lateral", "Deltoide lateral", "Ombros e escápulas", ["frente", "costas"], "ombro", ["deltoide médio", "lado do ombro"], "ombro", "ombro_lat"],
   ["deltoide-posterior", "Deltoide posterior", "Ombros e escápulas", ["costas"], "ombro", ["parte de trás do ombro"], "post"],
   ["manguito", "Manguito rotador", "Ombros e escápulas", ["costas"], "ombro", ["infraespinhal", "supraespinhal", "redondo menor", "subescapular"], "ombro"],
-  ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"], "costas"],
+  ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"], "costas", "costas_meio"],
   ["biceps", "Bíceps", "Braços", ["frente"], "cotovelo", ["bíceps braquial", "braquial", "muque"], "biceps"],
   ["triceps", "Tríceps", "Braços", ["costas"], "cotovelo", ["tríceps braquial", "parte de trás do braço"], "triceps"],
-  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], null],
-  ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"], "peito"],
+  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], "antebraco"],
+  ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"], "peito", "peito_sup"],
   ["peito-inferior", "Peito inferior", "Tronco", ["frente"], "ombro", ["peitoral maior esternal"], "peito"],
   ["serratil", "Serrátil", "Tronco", ["frente"], "escapula", ["serrátil anterior", "costelas"], "peito"],
   ["abdomen", "Abdômen", "Tronco", ["frente"], "lombar", ["reto abdominal", "barriga"], "core"],
-  ["obliquo", "Oblíquo", "Tronco", ["frente"], "lombar", ["lado da barriga", "cintura"], "core"],
-  ["dorsal", "Dorsal", "Tronco", ["costas"], "ombro", ["latíssimo do dorso", "grande dorsal"], "costas"],
+  ["obliquo", "Oblíquo", "Tronco", ["frente"], "lombar", ["lado da barriga", "cintura"], "core", "obliquos"],
+  ["dorsal", "Dorsal", "Tronco", ["costas"], "ombro", ["latíssimo do dorso", "grande dorsal"], "costas", "dorsal"],
   ["gluteo", "Glúteo", "Quadril e coxas", ["costas"], "quadril", ["glúteo máximo", "bumbum"], "gluteo"],
   ["gluteo-medio", "Glúteo médio", "Quadril e coxas", ["costas"], "quadril", ["glúteo mínimo", "lado do quadril", "abdutores"], "gluteo"],
   ["flexor-quadril", "Flexor do quadril", "Quadril e coxas", ["frente"], "quadril", ["iliopsoas", "psoas", "ilíaco"], null],
-  ["adutores", "Adutores", "Quadril e coxas", ["frente"], "quadril", ["parte de dentro da coxa", "virilha"], "quad"],
+  ["adutores", "Adutores", "Quadril e coxas", ["frente"], "quadril", ["parte de dentro da coxa", "virilha"], "quad", "adutores"],
   ["quadriceps", "Quadríceps", "Quadril e coxas", ["frente"], "joelho", ["reto femoral", "vasto lateral e medial"], "quad"],
   ["lateral-coxa", "Lateral da coxa", "Quadril e coxas", ["frente"], "joelho", ["trato iliotibial", "banda iliotibial", "TFL"], null],
   ["posterior", "Posterior de coxa", "Quadril e coxas", ["costas"], "joelho", ["isquiotibiais", "isquiossurais", "bíceps femoral"], "isquio"],
@@ -500,8 +555,8 @@ const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId 
 ];
 const LADO_NM = { e: "lado esquerdo", d: "lado direito" } as const;
 // A porção "lombar" (músculo) mantém o id `lombar-e/-d`, mas a `base` é outra: `lombar` já é o id da articulação.
-const PORCOES_LADO: PainRegion[] = PORCOES.flatMap(([base, nome, grupo, vistas, joint, sinonimos, musculo], i) =>
-  (["e", "d"] as const).map((lado): PainRegion => ({ id: `${base}-${lado}`, nm: `${nome} · ${LADO_NM[lado]}`, joint, view: vistas[0], tipo: "porcao", nome, base: base === "lombar" ? "lombar-musculo" : base, musculo, lado, grupo, vistas, sinonimos })));
+const PORCOES_LADO: PainRegion[] = PORCOES.flatMap(([base, nome, grupo, vistas, joint, sinonimos, musculo, parte], i) =>
+  (["e", "d"] as const).map((lado): PainRegion => ({ id: `${base}-${lado}`, nm: `${nome} · ${LADO_NM[lado]}`, joint, view: vistas[0], tipo: "porcao", nome, base: base === "lombar" ? "lombar-musculo" : base, musculo, parte: parte ?? null, lado, grupo, vistas, sinonimos })));
 export const PAIN_REGIONS: PainRegion[] = [...ARTICULACOES, ...PORCOES_LADO];
 export const PAIN_ARTICULACOES: PainRegion[] = ARTICULACOES;
 export const PAIN_PORCOES: PainRegion[] = PORCOES_LADO;

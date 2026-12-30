@@ -31,7 +31,7 @@ const ABA_NM = Object.fromEntries(ABAS) as Record<AbaTela, string>;
 const PADRAO: PeriodoEvo = "3m";
 /** #610 O que cada aba mostra, numa frase (Treino é a constância; Músculos é tudo por músculo). */
 const SUB: Record<AbaTela, string> = {
-  musculo: "Séries de cada músculo no período, contra a meta do plano.",
+  musculo: "Séries de cada músculo no período. A meta aparece na Semana.",
   treino: "Constância: dias treinados, músculos treinados 2× na semana, força por exercício e cardio.",
   comida: "Calorias, proteína e bebida: a média por dia contra o período anterior.",
   saude: "Água, sono e álcool, só dos dias registrados.",

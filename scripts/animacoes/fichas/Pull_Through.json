@@ -1,0 +1,13 @@
+{
+  "molde": "terra",
+  "implemento": {"barra": null, "polia": {"acessorio": "corda", "batente": "polegar", "ponta": 0.22, "topo": [0, 1.05, 0.13], "coluna": 1.06}},
+  "pegada": {"pronacao": 90, "meia_largura": 0.038, "eixo": [0, 1, 0], "polegar": "fechado"},
+  "montagem": {"pes_meia_largura": 0.26, "pes_giro": 14},
+  "angulos": {"ombro_abducao": [15, 19, 23, 27, 30, 31], "cotovelo": 8, "escapula_elevacao": -6, "joelho": [8, 11, 14, 17, 19, 20], "tornozelo": [3, 1, -1, -2.5, -3.5, -4], "quadril_recuo": null, "tronco": [0, 13, 25, 36, 45, 50], "pescoco": [0, -3, -6, -9, -11, -12], "polo": [[0.6, -0.4, 0], [0.6, -0.4, 0], [0.6, -0.4, 0], [0.6, -0.4, 0], [0.6, -0.4, 0], [0.6, -0.4, 0]]},
+  "encosta": [],
+  "camera": {"azimute": 118, "elevacao": 12},
+  "adaptacao": "Os graus e a distância da polia são estimativa: tronco até 50°, joelho de 8 a 20°, pés afastados para a corda passar entre as pernas.",
+  "fontes": [
+    {"titulo": "Cable Pull-Through (Your PT)", "url": "https://your-pt.com/exercises/cable-pull-through/", "leitura": "página inteira, por resumo automático", "usado_para": "de costas para a polia baixa, corda entre as pernas, braços esticados, quadril para trás, canela quase vertical, coluna reta, fim em pé sem inclinar para trás"}
+  ]
+}

@@ -42,7 +42,7 @@ test("rota da API que falha: 500 com ref, log com rota + nome + o mesmo ref, sem
   assert.match(r.data.ref, REF_RE);
   const linha = l.find((x) => x.startsWith("api "));
   assert.ok(linha, `log do erro: ${l.join(" | ")}`);
-  assert.match(linha!, /^api \/api\/exames Error ref=[A-Z2-9]{6}$/);
+  assert.match(linha!, /^api \/api\/exames Error amb=local ref=[A-Z2-9]{6}$/);
   assert.ok(linha!.endsWith(`ref=${r.data.ref}`), "o id do log é o da resposta");
   const tudo = l.join("\n") + r.text;
   for (const proibido of [EMAIL, NOME, MARCADOR, "Hemoglobina", "D1_ERROR"]) assert.ok(!tudo.includes(proibido), `vazou ${proibido}: ${tudo}`);
@@ -57,7 +57,7 @@ test("auth que falha: 500 com ref e log sem e-mail", async () => {
   void prep;
   assert.equal(r.status, 500);
   assert.match(r.data.ref, REF_RE);
-  assert.ok(l.some((x) => x === `auth /auth/logout Error ref=${r.data.ref}`), l.join(" | "));
+  assert.ok(l.some((x) => x === `auth /auth/logout Error amb=local ref=${r.data.ref}`), l.join(" | "));
   assert.ok(!(l.join("\n") + r.text).includes(EMAIL));
 });
 
@@ -77,14 +77,14 @@ test("falha de autenticação: o log leva rota fixa, nunca o pathname bruto (e-m
   const l = await espiar(async () => { r = await call(env, "GET", `/api/ana@exemplo.test/${"9".repeat(12)}?x=${EMAIL}`, { user: "ana" }); });
   assert.equal(r.status, 500);
   assert.match(r.data.ref, REF_RE);
-  assert.ok(l.some((x) => x === `api /api/(sessão) Error ref=${r.data.ref}`), l.join(" | "));
+  assert.ok(l.some((x) => x === `api /api/(sessão) Error amb=local ref=${r.data.ref}`), l.join(" | "));
   const tudo = l.join("\n") + r.text;
   for (const p of ["ana@exemplo", EMAIL, "999999", MARCADOR]) assert.ok(!tudo.includes(p), `vazou ${p}: ${tudo}`);
 });
 
 test("logarErro: segmento com @, dígito ou longo vira :x", async () => {
   const l = await espiar(async () => { logarErro("auth", "/auth/convite/ana@exemplo.test/abc123", new Error("x")); });
-  assert.match(l[0], /^auth \/auth\/convite\/:x\/:x Error ref=/);
+  assert.match(l[0], /^auth \/auth\/convite\/:x\/:x Error amb=local ref=/);
 });
 
 test("HttpError 5xx leva ref e não leva msg_humana; 4xx leva msg_humana", async () => {

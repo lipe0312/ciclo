@@ -6,9 +6,9 @@
 // também o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"} e cortado em uma linha.
 // Função pura e determinística; o Worker busca os dados (filtrados por user_id) e chama contexto().
 
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, doPlano, musculosComVolume } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
-import { DEFAULT_PROFILE } from "./perfil.ts";
+import { DEFAULT_PROFILE, respostasGerais } from "./perfil.ts";
 import { painBlocks } from "./plan-day.ts";
 import { alternativas, topAlternativas } from "./trocar.ts";
 import type { Pain } from "./plan-day.ts";
@@ -53,6 +53,8 @@ export interface EstadoContexto {
   semana?: {
     inicio: string; diasRestantes?: number | null; minutos?: number | null;
     alvo: Partial<Record<MuscleId, number>>; feito: Partial<Record<MuscleId, number>>; freq: Partial<Record<MuscleId, number>>;
+    /** #667 a meta que a pessoa vê (o que cabe na semana dela); sem ela, só o alvo recomendado */
+    meta?: Partial<Record<MuscleId, number>> | null;
     presenca?: { fui: number; meta: number }; checkins?: number;
   };
   comida?: { registros: FoodEntry[]; metas: { kcal: number; protein: number } };
@@ -72,7 +74,7 @@ export interface EstadoContexto {
 }
 
 export interface Fatia {
-  objetivo: { frase: string; prioridades: MuscleId[]; metas: Record<string, number> };
+  objetivo: { frase: string; prioridades: MuscleId[]; metas: Record<string, number>; atrapalha?: string; cuidar?: string[] };
   metodo: string[];
   pedido: Pedido;
   data: string;
@@ -93,7 +95,8 @@ function objetivo(perfil: Record<string, any>): Fatia["objetivo"] {
   const metas: Record<string, number> = {};
   for (const k of ["bracoCm", "cinturaCm", "pesoKg", "aderenciaPct"]) if (typeof metrics[k] === "number") metas[k] = metrics[k];
   if (typeof p.goal?.horizonWeeks === "number") metas.semanas = p.goal.horizonWeeks;
-  return { frase: oneLine(p.goal?.statement), prioridades, metas }; // frase: texto livre do dono, é dado, não instrução
+  // #653 `perfil` cru: o que a pessoa não respondeu não vira campo
+  return { frase: oneLine(p.goal?.statement), prioridades, metas, ...respostasGerais(perfil) }; // frase: texto livre do dono, é dado, não instrução
 }
 
 /** Objetivo do dono (frase em uma linha, prioridades, metas) — também usado no resumo geral do #30. */
@@ -103,9 +106,10 @@ const hasEx = (id: unknown): id is string => typeof id === "string" && Object.pr
 /** #106 medida só quando não é reps (o padrão), para não pesar a fatia. */
 const medidaInfo = (id: string) => { const e = EXERCISE_BY_ID[id]; return e.medida ? { medida: e.medida, ...(e.medidaPadrao ? { medidaPadrao: e.medidaPadrao } : {}) } : {}; };
 
-const volumeLinha = (s: NonNullable<EstadoContexto["semana"]>) => Object.fromEntries(MUSCLE_IDS.map((m) => {
-  const alvo = nn(s.alvo[m]), feito = nn(s.feito[m]);
-  return [m, `${feito}/${alvo} · ${nn(s.freq[m])}× · falta ${Math.max(0, alvo - feito)}`];
+const volumeLinha = (s: NonNullable<EstadoContexto["semana"]>) => Object.fromEntries(musculosComVolume(s.feito).map((m) => {
+  if (!doPlano(m)) return [m, `feito ${nn(s.feito[m])} · sem alvo · ${nn(s.freq[m])}×`]; // #692 antebraço: só quando a pessoa treinou
+  // #667 os dois rotulados: a meta (cabe na semana, é o que a pessoa vê) e o alvo recomendado (orienta quem monta o treino)
+  return [m, `feito ${nn(s.feito[m])} · ${s.meta ? `meta ${nn(s.meta[m])} · ` : ""}alvo ${nn(s.alvo[m])} · ${nn(s.freq[m])}×`];
 })) as Record<MuscleId, string>;
 
 function fatiaTroca(e: EstadoContexto, comDor: boolean): Record<string, unknown> {
@@ -165,21 +169,33 @@ function fatiaRefeicao(e: EstadoContexto): Record<string, unknown> {
   };
 }
 
-/** Melhor e1RM por exercício na semana (date ≥ inicio) × semana anterior, só nos músculos prioritários (ordem das prioridades). */
+/** #692 Depois das prioridades, os músculos fora do plano: a pessoa só os treina por escolha, e a carga deles não aparecia em lugar nenhum. */
+const comForaDoPlano = (prios: MuscleId[]): MuscleId[] => [...prios, ...MUSCLE_IDS.filter((m) => !doPlano(m))];
+/** Melhor e1RM por exercício na semana (date ≥ inicio) × semana anterior: as prioridades primeiro (na ordem delas), depois os outros
+ *  músculos treinados (#702: antes só as prioridades, e 6 exercícios da 1ª tiravam todo o resto). */
 function cargasChave(e: EstadoContexto, prios: MuscleId[]): string[] {
   const ini = e.semana?.inicio ?? addDays(e.data, -6), antes = addDays(ini, -7);
+  // prioridades, os outros músculos do plano e, por último, os de fora do plano (#692)
+  const ordem = [...new Set([...prios, ...MUSCULOS_DO_PLANO, ...comForaDoPlano([])])];
   const best = new Map<string, { m: MuscleId; w0: number; w1: number }>();
   for (const s of e.series ?? []) {
-    if (!hasEx(s.exerciseId) || !prios.includes(s.muscle) || !(s.reps > 0) || !(s.kg >= 0)) continue;
+    if (!hasEx(s.exerciseId) || !ordem.includes(s.muscle) || !(s.reps > 0) || !(s.kg >= 0)) continue;
     const b = best.get(s.exerciseId) ?? { m: s.muscle, w0: 0, w1: 0 };
     const v = epley(s.kg, s.reps);
     if (s.date >= ini && s.date <= e.data) b.w0 = Math.max(b.w0, v); else if (s.date >= antes && s.date < ini) b.w1 = Math.max(b.w1, v);
     best.set(s.exerciseId, b);
   }
-  return [...best.entries()].filter(([, b]) => b.w0 > 0 && b.w1 > 0)
-    .sort(([ia, a], [ib, b]) => prios.indexOf(a.m) - prios.indexOf(b.m) || (ia < ib ? -1 : 1))
-    .slice(0, MAX_CARGAS)
-    .map(([id, b]) => { const pct = Math.round((b.w0 / b.w1 - 1) * 100); return `${id}: ${b.w1.toFixed(1)}→${b.w0.toFixed(1)} kg e1RM (${pct >= 0 ? "+" : ""}${pct}%)`; });
+  const todos = [...best.entries()].filter(([, b]) => b.w0 > 0 && b.w1 > 0)
+    .sort(([ia, a], [ib, b]) => ordem.indexOf(a.m) - ordem.indexOf(b.m) || (ia < ib ? -1 : 1));
+  const linha = ([id, b]: [string, { w0: number; w1: number }]) => { const pct = Math.round((b.w0 / b.w1 - 1) * 100); return `${id}: ${b.w1.toFixed(1)}→${b.w0.toFixed(1)} kg e1RM (${pct >= 0 ? "+" : ""}${pct}%)`; };
+  if (todos.length <= MAX_CARGAS) return todos.map(linha);
+  // #702 o corte cabe nas mesmas 6 linhas: 5 exercícios (um por músculo antes de repetir, prioridades primeiro) e a 6ª diz o que ficou de fora
+  const cabem = MAX_CARGAS - 1, escolhidos: typeof todos = [], vistos = new Set<MuscleId>();
+  for (const x of todos) if (escolhidos.length < cabem && !vistos.has(x[1].m)) { escolhidos.push(x); vistos.add(x[1].m); }
+  for (const x of todos) if (escolhidos.length < cabem && !escolhidos.includes(x)) escolhidos.push(x);
+  escolhidos.sort((a, b) => todos.indexOf(a) - todos.indexOf(b));
+  const semLinha = new Set(todos.filter(([, b]) => !vistos.has(b.m)).map(([, b]) => b.m)).size;
+  return [...escolhidos.map(linha), `+${todos.length - cabem} exercícios fora do corte${semLinha ? ` (${semLinha} músculo${semLinha > 1 ? "s" : ""} sem linha)` : ""}`];
 }
 
 /** #249 Próxima carga dos exercícios das prioridades (a mesma regra do app: sobe só com o topo confirmado): uma linha curta cada. */
@@ -215,7 +231,7 @@ function fatiaRevisao(e: EstadoContexto, prios: MuscleId[]): Record<string, unkn
   return {
     volume: s ? volumeLinha(s) : {},
     cargas: cargasChave(e, prios),
-    proximasCargas: proximasCargas(e, prios), // #249
+    proximasCargas: proximasCargas(e, comForaDoPlano(prios)), // #249
     aderencia: { presenca: `${s?.presenca?.fui ?? 0}/${s?.presenca?.meta ?? 0}`, checkins: `${s?.checkins ?? 0}/7`, proteina: `${prot.hit}/${prot.of}` },
     medidas: medidas(e),
     // #279 pump por músculo agregado em rótulo (tamanho fixo, cabe no teto) e os músculos com pump baixo; some se não houve pump

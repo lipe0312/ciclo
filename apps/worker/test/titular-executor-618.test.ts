@@ -21,7 +21,7 @@ const doR2 = (env: any, uid: string) => [...env.MEDIA.m.keys()].filter((k: strin
 const arquivos = (env: any, uid: string) => doR2(env, uid).filter((k) => !(k as string).startsWith("orfaos/"));
 const diario = (env: any) => [...env.MEDIA.m.keys()].map((k) => lerChaveDoDiario(k as string)).filter(Boolean);
 /** Retrato de uma conta: cada tabela dela e os objetos do R2 (para provar que a outra não mudou). */
-const retrato = (env: any, uid: string) => JSON.stringify([...USER_TABLES.filter((t) => t !== "rate_limit" && t !== "sessions").map((t) => todos(env, `SELECT * FROM ${t} WHERE user_id = ? ORDER BY rowid`, uid)), arquivos(env, uid)]);
+const retrato = (env: any, uid: string) => JSON.stringify([...USER_TABLES.filter((t) => t !== "rate_limit" && t !== "sessions").map((t) => todos(env, `SELECT * FROM ${t} WHERE user_id = ?`, uid).map((l: any) => JSON.stringify(l)).sort()), arquivos(env, uid)]);
 /** Onde o texto ainda aparece, em qualquer coluna de qualquer tabela. */
 const ondeAparece = (env: any, texto: string) => todos(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'busca_%' AND name NOT LIKE 'sqlite%'")
   .filter((t: any) => JSON.stringify(todos(env, `SELECT * FROM ${t.name}`)).includes(texto)).map((t: any) => t.name);

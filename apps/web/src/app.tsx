@@ -1,5 +1,5 @@
 // Casca do app: navegação, faixa de avisos, mini-barra, folha e toast. Cada tela vive em screens/<tela>/.
-import type { FunctionComponent } from "preact";
+import type { ComponentChild, FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
@@ -11,7 +11,7 @@ import { Faixa, Toast, hideFaixa, setFaixaRerender, showFaixa } from "./lib/avis
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { Botao } from "./lib/ui/botao.tsx";
 import { BotaoTema } from "./lib/aparencia/botao-tema.tsx";
-import { Conexao } from "./lib/faixa/conexao.tsx";
+import { Conexao, Orfaos } from "./lib/faixa/conexao.tsx";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -26,6 +26,8 @@ import { folhasSemana } from "./screens/semana/folhas.tsx";
 import { menu as menuAvatar } from "./screens/conta/avatar.tsx";
 import { Marca } from "./lib/marca/index.tsx";
 import { marcarInicial } from "./lib/lateral/inicial.ts";
+import { LimiteTela } from "./lib/erro-app/limite.tsx";
+import { marcarTela } from "./lib/erro-app/captura.ts";
 import "./lib/lateral/lateral.css";
 marcarInicial(); // #418 lateral aberta/recolhida antes do primeiro desenho (o botão baixa à parte)
 
@@ -47,13 +49,13 @@ const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
 const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
-const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504 só na demonstração e em localhost (fora do preload)
+const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504/#662 ferramenta de desenvolvimento: só em localhost, nunca em endereço publicado, nem com ?demo
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
   perfil: Perfil, conta: Conta, vida: Vida, semana: Semana, "primeiros-passos": PrimeirosPassos, mais: Mais, evolucao: Evolucao,
-  ...(!SERVER || ehLocalhost(location.hostname) ? { catalogo: Catalogo } : {}),
+  ...(ehLocalhost(location.hostname) ? { catalogo: Catalogo } : {}),
 };
 /** Telas da pílula (e o Chat, que agora fica em Mais): na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
@@ -108,7 +110,7 @@ export function App() {
   const semSessao = Texto || /^(convite|entrar|pedido)$/.test(route.screen); // #620 `pedido` = consulta pública da exclusão
   const presa = souContaEmRevisao() && !semSessao;
   useEffect(() => { if (presa) paraEntrar("revisao"); }, [route.screen]);
-  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
+  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar, { preload: () => import("./lib/erro-app/relato.ts") }]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
   useEffect(() => { if (route.screen === "semana") folhasSemana.preload().catch(() => {}); }, [route.screen]);
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
@@ -136,10 +138,13 @@ export function App() {
   const medida = telaCheia ? null : screen, partes = route2Of(route, screen).parts;
   useEffect(() => { void import("./lib/uso.ts").then((m) => m.tela(medida, partes), () => {}); }, [medida, partes.join("/")]);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
+  marcarTela(presa ? null : telaCheia ? route.screen : screen); // #744 o relato de erro diz a tela desenhada, não o endereço
   if (presa) return null; // #565 sem um quadro sequer do treino salvo antes do aviso
+  // #744 toda tela dentro do limite de erro: a que quebrar mostra o erro no lugar dela, sem derrubar o app
+  const protegida = (tela: ComponentChild) => <LimiteTela key={route.screen} chave={route.parts.join("/")}>{tela}</LimiteTela>;
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
-  if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
-  if (semSessao) return <div class="app focus entrar-app"><main class="main"><div class="wrap">{Texto ? <Texto route={route} /> : <><Faixa /><Entrar route={route} /></>}</div></main><Toast /></div>;
+  if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa />{protegida(<Personalizar route={route} />)}</div></main><Toast /></div>;
+  if (semSessao) return <div class="app focus entrar-app"><main class="main"><div class="wrap">{Texto ? protegida(<Texto route={route} />) : <><Faixa />{protegida(<Entrar route={route} />)}</>}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
   void S;
@@ -155,9 +160,10 @@ export function App() {
           {comVoltar ? <Voltar route={route2} /> : <Marca />}
           <div class="row top-acoes"><Conexao /><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
+        <Orfaos />
         <Faixa />
         {/* #524 o lembrete do Diário não se repete em toda tela: aparece só na Hoje, no slot de avisos (#431) */}
-        <section key={screen} class="view on" data-dir={troca.dir} data-par={troca.par} aria-label={screen}><Tela route={route2} /></section>
+        <section key={screen} class="view on" data-dir={troca.dir} data-par={troca.par} aria-label={screen}><LimiteTela chave={route2.parts.join("/")}><Tela route={route2} /></LimiteTela></section>
       </div>
     </main>
     {!adm && <MiniBarra screen={screen} />}

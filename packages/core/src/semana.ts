@@ -4,7 +4,7 @@
 // compensatório só aparece quando a regra diz (e só vira treino a pedido). Funções puras e determinísticas.
 
 import { equipamentoDoDia } from "./equipamentos.ts";
-import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, INTENSITIES, MUSCLES, MUSCLE_IDS, SUB_MUSCLES } from "./catalog.ts";
+import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, INTENSITIES, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, SUB_MUSCLES, doPlano } from "./catalog.ts";
 import type { Group, MuscleId, SubMuscleId } from "./catalog.ts";
 import { creditoSubpartes, volumeSubpartes } from "./semana-volume.ts";
 import type { SubSets } from "./semana-volume.ts";
@@ -20,10 +20,12 @@ import { weekDates } from "./checkin.ts";
 import { FREQ_PADRAO, TIPO_GRUPOS, enfaseDoDia, letraDe, musculosDoTipo, rotuloDia, tiposCurtos, tiposLongos } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 // #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
-import { DOWS, isClosed, sum, treinou } from "./semana-base.ts";
+import { DOWS, creditoDoDia, isClosed, maiorPorChave, marcouTreineiComSeries, soForaDoPlano, sum, trainingDows, treinou, treinouPlano } from "./semana-base.ts";
 import type { Dow } from "./semana-base.ts";
+import { metaDaSemana, metaGuardada } from "./meta-semana.ts";
+import type { MetaSemana } from "./meta-semana.ts";
 
-export { DOWS, isClosed, treinou };
+export { DOWS, isClosed, soForaDoPlano, trainingDows, treinou };
 export type { Dow };
 export type Split = "sup" | "inf" | "full";
 export type Format = "tradicional" | "superserie" | "circuito";
@@ -69,6 +71,9 @@ export interface WeekCtx {
   attendance: Record<string, Attendance>;
   /** #123 dias com sessão aberta (começou e não terminou): as séries dela ainda não deixam o dia "feito" */
   abertas?: readonly string[];
+  /** #701 dias em que a pessoa marcou "Treinei" (presença "fui" que não veio do Terminar): com séries parciais, o crédito do dia é o
+   *  maior entre o planejado e o registrado (creditoDoDia). Sem a lista, vale o registrado, como antes. */
+  marcouTreinei?: readonly string[];
 }
 export interface WeekInput extends WeekCtx {
   profile: WeekProfile;
@@ -96,6 +101,8 @@ export interface WeekPlan {
   weekStart: string; targets: Record<MuscleId, number>; days: WeekDay[];
   /** #105 avisos do gerador da semana (músculo fora e por quê, ponto de partida por sexo, encaminhamento de saúde) */
   avisos?: string[];
+  /** #667 a meta mostrada (≤ targets, o alvo): nasce com a semana e segue nas versões (comMeta). Semana guardada antes disso não tem */
+  meta?: MetaSemana;
 }
 
 export interface CompOffer {
@@ -106,8 +113,11 @@ export interface CompOffer {
   outWithout: number; outWith: number; outExpress: number; why: string;
 }
 export interface WeekView extends WeekPlan {
+  meta: MetaSemana;
   days: (WeekDay & { status: DayStatus })[];
-  misses: string[]; projected: { done: Sets; freq: Sets }; closePct: number;
+  misses: string[]; projected: { done: Sets; freq: Sets };
+  /** #667 quanto da META a semana fecha (feito + planejado) */
+  closePct: number;
   /** Séries de cada estímulo que entrou na projeção, em ordem de dia. */
   estimulos: Partial<Record<MuscleId, number[]>>;
   offer: CompOffer | null; extraToday: DayPlan | null;
@@ -120,25 +130,9 @@ export const BONUS_MAX = 4;
 const GROUPS: Group[] = ["sup", "inf"];
 const n = (v?: number) => v ?? 0;
 const musclesOf = (s?: Sets | null) => MUSCLE_IDS.filter((m) => n(s?.[m]) > 0);
-const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCLE_IDS.filter((m) => g.has(MUSCLES[m].group)); };
+const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCULOS_DO_PLANO.filter((m) => g.has(MUSCLES[m].group)); };
 const splitGroups = (s: Split): Group[] => (s === "full" ? GROUPS : [s]);
 const nm = (ms: MuscleId[]) => ms.map((m) => MUSCLES[m].nm.toLowerCase()).join(", ");
-
-/** Dias de treino da semana: os habituais; se a meta pedir mais, completa com o dia mais afastado dos escolhidos. */
-export function trainingDows(daysUsual: readonly string[], target: number): Dow[] {
-  const set = new Set(DOWS.filter((d) => daysUsual.includes(d)));
-  const idx = (d: Dow) => DOWS.indexOf(d);
-  while (set.size < Math.min(7, Math.max(0, Math.round(target)))) {
-    let best: Dow | null = null, bestDist = -1;
-    for (const d of DOWS) {
-      if (set.has(d)) continue;
-      const dist = set.size ? Math.min(...[...set].map((x) => { const k = Math.abs(idx(x) - idx(d)); return Math.min(k, 7 - k); })) : 7 - idx(d);
-      if (dist > bestDist) { best = d; bestDist = dist; }
-    }
-    set.add(best!);
-  }
-  return DOWS.filter((d) => set.has(d));
-}
 
 function gymFor(p: WeekProfile, dow: Dow, wanted?: string | null): string | null {
   const has = (id?: string | null) => !!id && p.gyms.some((g) => g.id === id);
@@ -161,31 +155,33 @@ function dayInputFor(inp: WeekInput, d: WeekDay, run: Run): DayInput {
   };
 }
 
-/** Volume real (séries registradas) + o planejado de dias marcados "fui" sem registro ("fui e esqueci de marcar"). */
-function seriesFeitasNoDia(inp: WeekInput, d: WeekDay): Sets | null | undefined {
-  if (sum(inp.sets[d.date]) > 0) return inp.sets[d.date];
-  if (inp.attendance[d.date] === "fui") return d.plan?.perMuscle;
-}
+/** Volume real (séries registradas) + o planejado de dias marcados "fui" sem registro ("fui e esqueci de marcar"); "Treinei" + séries
+ *  parciais: o maior dos dois por músculo (#701, creditoDoDia). */
+const seriesFeitasNoDia = (inp: WeekInput, d: WeekDay): Sets | null | undefined => creditoDoDia(inp, d.date, d.plan?.perMuscle);
 
 function baseline(inp: WeekInput, days: WeekDay[]): Run {
   const done: Sets = {}, freq: Sets = {}, sub: SubSets = {};
   const add = (s?: Sets | null) => { for (const m of musclesOf(s)) { done[m] = n(done[m]) + n(s![m]); freq[m] = n(freq[m]) + 1; } };
   for (const d of days) {
     add(seriesFeitasNoDia(inp, d));
-    if (sum(inp.sets[d.date]) > 0) somarSub(sub, volumeSubpartes(inp.feitos?.[d.date]));
+    if (marcouTreineiComSeries(inp, d.date)) somarSub(sub, maiorPorChave(subDoFeito(inp.feitos?.[d.date]), subDoPlano(d.plan))); // #701
+    else if (sum(inp.sets[d.date]) > 0) somarSub(sub, subDoFeito(inp.feitos?.[d.date]));
     else if (inp.attendance[d.date] === "fui") somarSub(sub, subDoPlano(d.plan));
   }
   return { done, freq, sub };
 }
+/** #692 Só os exercícios dos músculos do plano: punho e caminhada não cobrem a prioridade fina de antebraço (que é do bíceps) nem a de trapézio. */
+const subDoFeito = (feitos: Record<string, number> | undefined): SubSets =>
+  volumeSubpartes(Object.fromEntries(Object.entries(feitos ?? {}).filter(([id]) => { const e = EXERCISE_BY_ID[id]; return !e || doPlano(e.m); })));
 /** #82 Volume por subparte (crédito da #74) de um plano e a soma em um acumulado. */
-const subDoPlano = (p: DayPlan | null | undefined): SubSets => volumeSubpartes(Object.fromEntries((p?.items ?? []).filter((i) => !i.prehab).map((i) => [i.exerciseId, i.sets])));
+const subDoPlano = (p: DayPlan | null | undefined): SubSets => subDoFeito(Object.fromEntries((p?.items ?? []).filter((i) => !i.prehab).map((i) => [i.exerciseId, i.sets])));
 function somarSub(a: SubSets, b: SubSets) { for (const [s, v] of Object.entries(b) as [SubMuscleId, number][]) a[s] = n(a[s]) + v; }
 
 /** Músculos que o dia anterior estimulou (registrado ou planejado). */
 function prevMuscles(inp: WeekInput, days: WeekDay[], i: number): MuscleId[] {
   const d = days[i - 1];
   if (!d) return [];
-  if (sum(inp.sets[d.date]) > 0) return musclesOf(inp.sets[d.date]);
+  if (sum(inp.sets[d.date]) > 0) return musclesOf(seriesFeitasNoDia(inp, d));
   if (isClosed(d.date, inp) && inp.attendance[d.date] !== "fui") return [];
   return d.kind === "folga" ? [] : musclesOf(d.plan?.perMuscle);
 }
@@ -307,14 +303,15 @@ export function planWeek(inp: WeekInput): WeekPlan {
     // #108/#113 treino salvo (Chat/MCP/gerado/à mão) em qualquer dia vira dia de treino com esse plano; antes ficava folga e sumia
     let kind: DayKind = ov?.kind ?? (base.has(dow) || fx ? "treino" : "folga");
     // #113 treinou (série registrada ou "treinei") num dia fora do cadastro: é dia de treino feito, conta presença e volume
-    if (kind === "folga" && treinou(inp, date)) kind = "treino";
+    if (kind === "folga" && treinouPlano(inp, date)) kind = "treino";
     const opts: DayOpts = { ...(ov?.opts ?? {}) };
     return { date, dow, kind, plan: null, gymId: gymFor(inp.profile, dow, opts.gymId), opts, source: fx ? (fx.source === "claude" ? "claude" : "voce") : ov ? "voce" : "auto", warn: [] };
   });
   for (const d of days) if (isClosed(d.date, inp)) d.plan = fixedPlan(inp, d.date) ?? inp.prev?.days.find((x) => x.date === d.date)?.plan ?? null;
-  // #113 "treinei" sem série registrada num dia sem plano: credita o treino extra que o dia teria (só o que faltava, sem dobrar)
+  // #113 "treinei" sem série registrada num dia sem plano: credita o treino extra que o dia teria (só o que faltava, sem dobrar).
+  // #701 com "Treinei" marcado e séries parciais também: o crédito do dia é o maior entre esse extra e o registrado
   days.forEach((d, i) => {
-    if (d.plan || inp.attendance[d.date] !== "fui" || sum(inp.sets[d.date]) > 0) return;
+    if (d.plan || inp.attendance[d.date] !== "fui" || (sum(inp.sets[d.date]) > 0 && !marcouTreineiComSeries(inp, d.date))) return;
     d.plan = extraSession({ ...dayInputFor(inp, d, baseline(inp, days.slice(0, i))), blocked: prevMuscles(inp, days, i) });
   });
 
@@ -342,7 +339,7 @@ export function planWeek(inp: WeekInput): WeekPlan {
       // #90 variação: a letra é a ordem do dia entre os do mesmo tipo; varia dos exercícios dos anteriores (feitos, salvos ou gerados)
       const t = tipo.get(d.date);
       // (dia que passou sem treino não conta: a semana se reorganiza a partir do que foi feito)
-      const antes = t ? days.slice(0, i).filter((x) => x.plan && (open.has(x.date) || treinou(inp, x.date)) && (tipo.get(x.date) ?? tipoDoPlano(x.plan)) === t) : [];
+      const antes = t ? days.slice(0, i).filter((x) => x.plan && (open.has(x.date) || treinouPlano(inp, x.date)) && (tipo.get(x.date) ?? tipoDoPlano(x.plan)) === t) : [];
       const dm = doDiv(d);
       plan = planDay({ ...dayInputFor(inp, d, run), daysLeft: Math.max(1, rest.length), split: split.get(d.date) ?? null, groupDaysLeft, diasMusculo,
         ...(dm ? { musculos: dm } : {}),
@@ -393,7 +390,7 @@ export function trocasDoDia(plan: DayPlan | null | undefined, feitos: Record<str
     if (n(feitos[p.exerciseId]) > 0) continue;
     const pe = EXERCISE_BY_ID[p.exerciseId], parte = pe ? partePrincipal(pe) : null;
     if (!pe || !parte) continue;
-    const g = grupoDoMusculo(p.muscle);
+    const g = grupoDoMusculo(p.muscle); // #692 null no antebraço: punho pulado não vira reposição de outro músculo
     const feito = extras.find((id) => !usados.has(id) && grupoDoExercicio(EXERCISE_BY_ID[id]) === g);
     if (!feito) continue; // pulou sem trocar: o orçamento da semana já cobra
     usados.add(feito);
@@ -533,8 +530,9 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
       }
     }
   }
+  const meta = metaGuardada(plan.meta) ?? metaDaSemana(inp, plan);
   let tgt = 0, proj = 0;
-  for (const m of MUSCLE_IDS) { tgt += n(inp.targets[m]); proj += Math.min(n(inp.targets[m]), n(run.done[m])); }
+  for (const m of MUSCLE_IDS) { tgt += n(meta.series[m]); proj += Math.min(n(meta.series[m]), n(run.done[m])); }
   const ti = days.findIndex((d) => d.date === inp.today);
   let extraToday: DayPlan | null = null;
   if (ti >= 0 && days[ti].status === "livre") {
@@ -542,7 +540,7 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
     extraToday = extraSession({ ...dayInputFor(inp, days[ti], baseline(inp, plan.days)), blocked: [...new Set([...prevMuscles(inp, plan.days, ti), ...next])] });
   }
   return {
-    ...plan, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
+    ...plan, meta, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
     projected: run, estimulos, closePct: tgt ? Math.round((proj / tgt) * 100) : 0,
     offer: compensatoryOffer(inp, plan), extraToday,
     divisao: divisaoInfo(inp.profile),

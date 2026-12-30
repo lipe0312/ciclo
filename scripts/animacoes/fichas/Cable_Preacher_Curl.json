@@ -1,0 +1,10 @@
+{
+  "molde": "rosca_scott",
+  "implemento": {"banco": {"y": [-0.16, 0.32]}, "polia": {"acessorio": "barra", "topo": [0, -0.62, 0.14]}},
+  "angulos": {"cotovelo": [14, 90]},
+  "encosta": [["ombro", "scott", 5], ["quadril", "banco", 5]],
+  "adaptacao": "A fonte não dá o grau da almofada nem a distância da polia; o braço fica como na rosca Scott com barra e a subida para em 90°, com a barra na altura do alto do peito, como pede o catálogo.",
+  "fontes": [
+    {"titulo": "Cable Preacher Curl (RepRaptor)", "url": "https://repraptor.com/exercises/cable-preacher-curl", "leitura": "página inteira, por resumo automático", "usado_para": "banco Scott de frente para a polia baixa, parte de trás do braço apoiada, subida até perto dos ombros, descida sem tranco"}
+  ]
+}

@@ -1,12 +1,15 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { ROTAS_ADMIN_SEM_PASSKEY, ROTAS_ADMIN_POR_CODIGO, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey, CAMPO_DO_PERFIL } from "@ciclo/core";
-import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import { CAMPO_DO_PERFIL, ROTAS_ADMIN_POR_CODIGO, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, MUSCULOS_DO_PLANO, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
+import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
-import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { GYM_ID, HttpError, date, id, int, isDate, json, lerBytesLimitado, num, oneOf, readJson, str, tamanhoDeclarado } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
+import { imprimirArquivo, jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
@@ -18,14 +21,16 @@ import { gerarTreinoDoDia, outroTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
 import { validarPatchGerador } from "./gerador.ts";
 import { registerComida } from "./comida.ts";
-import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
+import { lerPersonalizado, listarPersonalizados, mapaPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerAparencia } from "./aparencia.ts";
+import { registerMidiaCatalogo } from "./midia-catalogo.ts";
+import { servirDoR2 } from "./midia-r2.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, contaSeparada, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves, temChaveAtiva } from "./chaves.ts";
 import { corpo, eliminarConta, registerTitular } from "./titular.ts";
 import { registerTitularDados } from "./titular-dados.ts";
@@ -104,7 +109,8 @@ on("GET", "/api/account", async (_req, env, _p, u) => json({
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
-  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
+  // #311 `separada`: o aviso "entre com a conta de treino" só vale quando ela existe
+  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id), separada: await contaSeparada(env, u.id) } : {}),
 }));
 const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTrocaEmail(env, uid); return t != null && Date.now() - t < TROCA_EMAIL_MS ? t : null; };
 
@@ -306,7 +312,7 @@ on("GET", "/api/diario", async (req, env, _p, u) => {
   return json(await getDiary(env, u.id, date(q.get("from"), "from"), date(q.get("to"), "to")));
 });
 on("PUT", "/api/checkout/:date", async (req, env, p, u) => json(await putCheckout(env, u.id, date(p.date), await readJson(req, 8 * 1024))));
-on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024))));
+on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024), u.envio)));
 // #42: o dia do diário vem do relógio do servidor (vira às 07:00); o corpo ({ today }) é aceito e ignorado
 on("POST", "/api/diario/abrir", async (_req, env, _p, u) => json(await openDiary(env, u.id)));
 on("PUT", "/api/diario/lembrete", async (req, env, _p, u) => json(await setReminder(env, u.id, await readJson(req, 1024))));
@@ -323,7 +329,7 @@ on("POST", "/api/plan-day", async (req, env, _p, u) => {
   const r = await buildDayInput(env, u.id, {
     date: date(b.date), daysLeft: int(b.daysLeft, "daysLeft", 1, 7)!, minutes: int(b.minutes, "minutes", 15, 150, false) ?? undefined,
     mode: b.mode ? oneOf(b.mode, "mode", MODES) as Mode : "normal", gymId: str(b.gymId, "gymId", 40, false) ?? undefined,
-    focus: Array.isArray(b.focus) ? (b.focus.filter((m) => MUSCLE_IDS.includes(m as MuscleId)) as MuscleId[]) : undefined, crowded: !!b.crowded,
+    focus: Array.isArray(b.focus) ? (b.focus.filter((m) => MUSCULOS_DO_PLANO.includes(m as MuscleId)) as MuscleId[]) : undefined, crowded: !!b.crowded,
   });
   if (r.empty) return json({ gymId: null, input: null, plan: null, empty: r.empty, message: EMPTY_MSG[r.empty] });
   return json({ gymId: r.gymId, equipamento: r.equipamento, input: r.input, plan: planDay(r.input) });
@@ -355,6 +361,7 @@ on("POST", "/api/plan-edits", async (req, env, _p, u) => {
   await env.DB.batch([
     env.DB.prepare("UPDATE day_plan SET plan = ?2, source = 'manual' WHERE user_id = ?3 AND date = ?1").bind(d, JSON.stringify(r.plan), u.id),
     env.DB.prepare("INSERT INTO plan_edit (user_id, id, date, edit, issues, created_at) VALUES (?6, ?1, ?2, ?3, ?4, ?5)").bind(id(), d, JSON.stringify(b.edit), JSON.stringify(r.issues), Date.now(), u.id),
+    ...marcarEnvio(env, u.id, u.envio),
   ]);
   return json({ ok: true, plan: r.plan, issues: r.issues });
 });
@@ -382,6 +389,7 @@ function planoSessao(v: unknown): Record<string, unknown> {
   const p = v as Record<string, unknown>, out: Record<string, unknown> = { ...p };
   if (p.name != null) out.name = str(p.name, "plan.name", 120);
   if (p.doDia != null) out.doDia = str(p.doDia, "plan.doDia", 8000);
+  if (p.versao != null) out.versao = str(p.versao, "plan.versao", 40); // #638
   if (p.items == null) return out;
   if (!Array.isArray(p.items) || p.items.length > 40) throw new HttpError(400, "plan.items: lista de até 40");
   out.items = p.items.map((x, i) => {
@@ -423,10 +431,16 @@ on("POST", "/api/sessions", async (req, env, _p, u) => {
 
 // #122 o treino do dia mudou com a sessão aberta: o app aplica na mesma sessão (core) e guarda o plano dela aqui,
 // para outro aparelho retomar igual. Só a sessão aberta da própria conta.
+// #638 só grava sobre a versão em que a edição se baseou (`base`) ou no reenvio da mesma versão (fila): a cópia velha de outro
+// aparelho não sobrescreve a troca feita lá (409, o app volta ao plano do servidor com aviso: `planoQueVence` no core).
 on("PUT", "/api/sessions/:id/plan", async (req, env, p, u) => {
-  const b = await readJson<{ plan?: unknown }>(req, 48 * 1024);
+  const b = await readJson<{ plan?: unknown; base?: unknown }>(req, 48 * 1024);
   if (!b.plan || !Array.isArray((b.plan as { items?: unknown }).items)) throw new HttpError(400, "plan: objeto com items");
-  const r = await env.DB.prepare("UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id, JSON.stringify(planoSessao(b.plan))).run();
+  const plan = planoSessao(b.plan), base = str(b.base, "base", 40, false), versao = (plan.versao as string | undefined) ?? null;
+  const r = await env.DB.prepare(`UPDATE session SET plan = ?3 WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL
+      AND (json_extract(plan, '$.versao') IS ?4 OR json_extract(plan, '$.versao') = ?5)`).bind(u.id, p.id, JSON.stringify(plan), base, versao).run();
+  if (!r.meta.changes && await env.DB.prepare("SELECT 1 AS x FROM session WHERE user_id = ?1 AND id = ?2 AND finished_at IS NULL").bind(u.id, p.id).first())
+    throw new HttpError(409, "O treino foi alterado em outro aparelho.", "plano_mudou");
   return json({ ok: true, saved: r.meta.changes > 0 });
 });
 
@@ -493,12 +507,15 @@ on("GET", "/api/sessions/:id", async (_req, env, p, u) => {
     .first<{ id: string; date: string; gym_id: string | null; plan: string; started_at: number; finished_at: number | null; closed_by: string | null; summary: string | null }>();
   if (!s) throw new HttpError(404, "sessão não encontrada");
   const [sets, skips, rest] = await Promise.all([
-    env.DB.prepare("SELECT exercise_id, set_no, kg, reps, rir, segundos FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(u.id, p.id).all<{ exercise_id: string; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null }>(),
+    env.DB.prepare("SELECT exercise_id, muscle, set_no, kg, reps, rir, segundos, created_at FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(u.id, p.id).all<{ exercise_id: string; muscle: string; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null; created_at: number }>(),
     env.DB.prepare("SELECT exercise_id, reason FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2").bind(u.id, p.id).all<{ exercise_id: string; reason: string }>(),
     env.DB.prepare("SELECT fire_at FROM rest_timer WHERE user_id = ?1 AND session_id = ?2 AND sent_at IS NULL").bind(u.id, p.id).first<{ fire_at: number }>(),
   ]);
+  // #706 sessão sem plano (série pelo Chat num dia sem treino): o app recebe um plano válido com o que foi registrado
+  const series = [...sets.results].sort((a, b) => a.created_at - b.created_at).map((x) => ({ exerciseId: x.exercise_id, setNo: x.set_no, muscle: x.muscle }));
+  const plan = planoDaSessao(parse(s.plan, {}), series, await mapaPersonalizados(env, u.id, series.map((x) => x.exerciseId)));
   return json({
-    id: s.id, date: s.date, gymId: s.gym_id, plan: parse(s.plan, {}), startedAt: s.started_at, finishedAt: s.finished_at, closedBy: s.closed_by, summary: parse(s.summary, null),
+    id: s.id, date: s.date, gymId: s.gym_id, plan, startedAt: s.started_at, finishedAt: s.finished_at, closedBy: s.closed_by, summary: parse(s.summary, null),
     sets: sets.results.map((x) => ({ exerciseId: x.exercise_id, setNo: x.set_no, kg: x.kg, reps: x.reps, rir: x.rir, segundos: x.segundos })),
     skips: skips.results.map((x) => ({ exerciseId: x.exercise_id, reason: x.reason })),
     rest: rest ? { until: rest.fire_at } : null,
@@ -609,8 +626,8 @@ on("POST", "/api/cardio", async (req, env, _p, u) => {
   const bad = checkCardio({ type, minutes, intensity, distanceKm: km });
   if (bad) throw new HttpError(400, bad);
   const cid = id();
-  await env.DB.prepare("INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
-    .bind(u.id, cid, date(b.date), type, minutes, intensity, km, Date.now()).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+    .bind(u.id, cid, date(b.date), type, minutes, intensity, km, Date.now()), ...marcarEnvio(env, u.id, u.envio, cid)]);
   return json({ id: cid, name: CARDIO_BY_ID[type].nm }, 201);
 });
 on("GET", "/api/cardio", async (req, env, _p, u) => {
@@ -629,7 +646,7 @@ on("DELETE", "/api/cardio/:id", async (_req, env, p, u) => {
 
 on("POST", "/api/pains", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
-  return json(await upsertPain(env, u.id, b), 201);
+  return json(await upsertPain(env, u.id, b, u.envio), 201);
 });
 on("POST", "/api/pains/:id/resolve", async (_req, env, p, u) => {
   const r = await env.DB.prepare("UPDATE pain SET resolved_at = ?2 WHERE id = ?1 AND user_id = ?3").bind(p.id, Date.now(), u.id).run();
@@ -644,8 +661,8 @@ on("POST", "/api/inbox", async (req, env, _p, u) => {
   const preset = PROMPTS.find((x) => x.id === b.promptId);
   const tier = (b.tier ? oneOf(b.tier, "tier", TIERS) : preset?.tier ?? auto.tier) as Tier;
   const iid = id();
-  await env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?6, ?1, ?2, ?3, ?4, ?5)")
-    .bind(iid, Date.now(), text, preset?.action ?? auto.action, tier, u.id).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?6, ?1, ?2, ?3, ?4, ?5)")
+    .bind(iid, Date.now(), text, preset?.action ?? auto.action, tier, u.id), ...marcarEnvio(env, u.id, u.envio, iid)]);
   // #66 Cerebro: a regra responde na hora quando dá (ex.: "qual meu treino de hoje"); a API paga, se ligada, só gera/ajusta
   // treino; senão o pedido fica na fila para o Claude (rotina na nuvem ou conector). Sem `date`, vale o dia de São Paulo.
   const hoje = isDate(b.date) ? b.date : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
@@ -668,6 +685,8 @@ registerHome(on);
 registerEvolucao(on);
 // #397 Preferência de aparência por conta (tema, modo, vidro, gráficos): ver aparencia.ts
 registerAparencia(on);
+// #678 Clipes do catálogo, iguais para todas as contas (ADR-0023): ver midia-catalogo.ts
+registerMidiaCatalogo(on);
 // #377 Medição de uso (contagem agregada sem id; detalhado só com opt-in): ver uso.ts
 registerUso(on);
 // Claude no app (#30): status da fila e memória do Claude: ver mcp-chat.ts
@@ -688,14 +707,14 @@ registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do p
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.
 /** F-11 (#252): interruptor da mídia de aparelho. Começa na constante do core; o objeto existe só para os testes religarem. */
 export const midiaAparelho = { ativa: MIDIA_APARELHO_ATIVA };
-export async function uploadMedia(req: Request, env: Env, uid: string): Promise<Response> {
+export async function uploadMedia(req: Request, env: Env, uid: string, envio?: Envio): Promise<Response> {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const url = new URL(req.url);
   const mime = (req.headers.get("Content-Type") ?? "").split(";")[0];
   const kind = MEDIA_MIME[mime];
   if (!kind) throw new HttpError(415, "use jpeg/png/webp/mp4/webm/mov");
-  const len = Number(req.headers.get("Content-Length") ?? "0");
-  if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
+  const len = tamanhoDeclarado(req, MAX_MEDIA);
+  if (!len) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
   const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
   // Stand-by até a F-12 (#253): recusa envio NOVO de mídia de aparelho; o que já foi enviado continua guardado e legível.
@@ -709,10 +728,11 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   // #56: cota do app inteiro (95% do grátis para uploads) antes de ler o corpo (o Content-Length grande já saiu com 413 acima)
   await exigirCotaGlobal(env);
   // Corpo inteiro na memória (≤ 20 MB): tamanho real, tipo real (magic bytes) e cota da conta pelo que chegou de fato.
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (!body.length || body.length > MAX_MEDIA) throw new HttpError(413, "arquivo grande demais");
+  const body = await lerBytesLimitado(req, len); // #740 passou do declarado: 413 sem ler o resto
+  if (!body.length) throw new HttpError(413, "arquivo grande demais");
   if (!tipoConfere(mime, body)) throw new HttpError(415, COTA_MSG.tipo, "tipo_falso");
   const limite = await exigirCotaConta(env, uid, body.length);
+  await imprimirArquivo(envio, body); // #740
   const mid = id(), key = `${mediaPrefix(uid)}media/${new Date().toISOString().slice(0, 7)}/${mid}`;
   const obj = await env.MEDIA.put(key, body, { httpMetadata: { contentType: mime } });
   if (!obj) throw new HttpError(500, "não deu para guardar o arquivo");
@@ -725,6 +745,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
       inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
       ...somarBytesR2(env, uid, mid, now),
       somarEscritaDoUpload(env, uid, mid, now),
+      ...marcarEnvio(env, uid, envio, mid, "media"),
     ]);
     if (!inserida.results.length) {
       const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
@@ -767,7 +788,7 @@ export async function reconciliarOrfaos(env: Env): Promise<number> {
   }
   return apagados;
 }
-on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id));
+on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id, u.envio));
 on("GET", "/api/media", async (req, env, _p, u) => {
   const url = new URL(req.url);
   const ex = str(url.searchParams.get("exerciseId"), "exerciseId", 80, false);
@@ -782,19 +803,7 @@ on("GET", "/api/media/:id", async (req, env, p, u) => {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const row = await env.DB.prepare("SELECT r2_key, mime, bytes FROM media WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL").bind(p.id, u.id).first<{ r2_key: string; mime: string; bytes: number }>();
   if (!row) throw new HttpError(404, "não encontrado");
-  const base = { "Content-Type": row.mime, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes", "Content-Security-Policy": "default-src 'none'; media-src 'self'; img-src 'self'; sandbox" };
-  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") ?? "");
-  if (m && (m[1] || m[2]) && row.bytes > 0) {
-    let start = m[1] ? Number(m[1]) : Math.max(0, row.bytes - Number(m[2])), end = m[1] && m[2] ? Number(m[2]) : row.bytes - 1;
-    end = Math.min(end, row.bytes - 1);
-    if (start > end || start >= row.bytes) return new Response(null, { status: 416, headers: { ...base, "Content-Range": `bytes */${row.bytes}` } });
-    const part = await env.MEDIA.get(row.r2_key, { range: { offset: start, length: end - start + 1 } });
-    if (!part) throw new HttpError(404, "não encontrado");
-    return new Response(part.body, { status: 206, headers: { ...base, "Content-Range": `bytes ${start}-${end}/${row.bytes}`, "Content-Length": String(end - start + 1) } });
-  }
-  const obj = await env.MEDIA.get(row.r2_key);
-  if (!obj) throw new HttpError(404, "não encontrado");
-  return new Response(obj.body, { headers: base });
+  return servirDoR2(req, env.MEDIA, row, { "Cache-Control": "private, max-age=3600" });
 });
 
 /** Assinaturas "MÉTODO /caminho" de todas as rotas (o teste de isolamento confere que cobre todas). */
@@ -804,6 +813,21 @@ const isWrite = (method: string) => method !== "GET" && method !== "HEAD";
 /** #360 Conta que a tela tem aberta: o X-Ciclo-Conta; no export, também o ?conta= do link de download (navegação não manda header). */
 const contaDaTela = (req: Request, u: AuthUser, path: string) =>
   u.contaEsperada ?? (path === "/api/account/export" ? new URL(req.url).searchParams.get("conta") : null);
+
+/** #740 Com a chave do envio: o que já gravou responde de novo sem gravar. No erro, confere outra vez: um pedido igual pode ter gravado no
+ *  meio (o lote deste foi desfeito pela chave repetida) ou este mesmo gravou e falhou depois. */
+async function umaVez(req: Request, env: Env, u: AuthUser, rota: string, rodar: (u: AuthUser) => Promise<Response>): Promise<Response> {
+  const envio = await lerEnvio(req, u.id, rota);
+  if (!envio) return rodar(u);
+  const antes = await jaEnviado(req, env, u.id, envio);
+  if (antes) return antes;
+  try { return await rodar({ ...u, envio }); }
+  catch (e) {
+    const gravado = await jaEnviado(req, env, u.id, envio).catch((x) => { if (x instanceof HttpError) throw x; return null; }); // outra foto com a mesma chave entrou no meio: 422
+    if (gravado) return gravado;
+    throw e;
+  }
+}
 
 export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
@@ -830,7 +854,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
-      const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u, ctx);
+      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => r.h(req, env, (m.groups ?? {}) as Record<string, string>, quem, ctx));
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)

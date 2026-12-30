@@ -5,6 +5,7 @@
 .fav-c{min-height:0;padding-bottom:var(--sp-3)}
 .fav{position:relative;display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--alvo) 0 var(--sp-3);border-radius:var(--r);background:var(--sup);border:1px solid var(--borda);box-shadow:var(--borda-luz),var(--sombra-1);color:var(--txt);
   animation:fav-entra calc(var(--t-abre) * .7) var(--mola-abre) both}
+.avr{animation:fav-entra calc(var(--t-abre) * .7) var(--mola-abre) both} /* #668 o aviso de registro entra e sai igual */
 .fav:not(:has(.fav-x)){padding-right:var(--sp-3)}
 .fav-m{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:var(--sp-2b)}
 .fav-i{flex:none;color:var(--acc)}
@@ -26,10 +27,10 @@
 .fav-w.sai>.fav-c{overflow:hidden}
 @media (prefers-reduced-motion:reduce){
   /* a regra global desliga transition/animation com !important: aqui só o fade, sem mola nem transform (a especificidade maior vence) */
-  .fav{animation:fav-fade 150ms linear both!important}
+  .fav,.avr{animation:fav-fade 150ms linear both!important}
   .fav-w{transition:opacity 150ms linear!important}
   .fav-w.sai{grid-template-rows:1fr}
 }
 @keyframes fav-fade{from{opacity:0}to{opacity:1}}
 /* o fantasma da saída é uma cópia: não entra de novo, só recolhe (vale também com reduzir movimento: aí só o fade) */
-.fav-fantasma .fav{animation:none!important}
+.fav-fantasma .fav,.fav-fantasma .avr{animation:none!important}

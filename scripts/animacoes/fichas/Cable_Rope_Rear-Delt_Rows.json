@@ -1,0 +1,11 @@
+{
+  "molde": "remada",
+  "implemento": {"polia": {"acessorio": "corda", "batente": "polegar", "ponta": 0.28, "topo": [0, -0.3, 0.55], "de": "pe"}},
+  "pegada": {"meia_largura": 0.12, "polegar": "fechado"},
+  "angulos": {"ombro_abducao": [84, 80], "ombro_plano": [96, -12], "ombro_rotacao": 0, "cotovelo": [10, 126], "eixo": [[1, 0, 0], [0.15, -1, 0]], "tronco": 0, "lombar": 0, "toracica": 0, "escapula_retracao": [-10, 14], "polo": [[1, -0.3, 0], [1, -0.3, 0.25]]},
+  "camera": {"azimute": 134, "elevacao": 40},
+  "adaptacao": "Os graus, a altura da polia e o tamanho da corda são estimativa. As mãos param um pouco antes do peito, para os cotovelos ficarem abertos e acima delas.",
+  "fontes": [
+    {"titulo": "Cable Rope Rear-Delt Rows (Pumpying Body)", "url": "https://pumpyingbody.blogspot.com/2013/10/cable-rope-rear-delt-rows.html", "leitura": "página inteira, por resumo automático", "usado_para": "sentado na remada baixa, corda com as palmas para baixo, braços esticados no começo, cotovelos altos e abertos, puxar até o alto do peito"}
+  ]
+}

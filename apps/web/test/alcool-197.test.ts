@@ -107,7 +107,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   await preencher(r, "bebida-texto", "Cerveja fictícia");
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "350");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "5");
-  await clicar(porAtributo(r.porClasse("sheet")[0], "aria-label", "mais"));
+  await clicar(porAtributo(r.porClasse("sheet")[0], "aria-label", "Aumentar multiplicador"));
   await preencher(r, "bebida-teor", "4,5");
   await enviarBebida(r);
   assert.deepEqual(chamadas.find(c => c.method === "POST" && c.path === "/api/food")?.body,

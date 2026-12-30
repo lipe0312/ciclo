@@ -515,9 +515,9 @@ test("revisão e carência: cada caminho sem pedido respeita as duas travas", as
   const mcp = () => call(c.env, "POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { ...ip(), Authorization: `Bearer ${t}` } });
   assert.equal((await mcp()).status, 200);
   marcar(c);
-  assert.equal((await mcp()).data.code, "conta_revisao");
+  assert.equal((await mcp()).data.error.data.code, "conta_revisao");
   await confirmar(c);
-  assert.equal((await mcp()).data.code, "conta_em_carencia");
+  assert.equal((await mcp()).data.error.data.code, "conta_em_carencia");
 });
 
 test("carência: a correção \"era um erro\" é barrada no app e no MCP, e a medição não conta a conta", async () => {

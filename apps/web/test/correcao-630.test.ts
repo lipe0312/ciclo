@@ -33,6 +33,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { default as PrimeirosPassos, idadePendente } from "./src/screens/primeiros-passos/index.tsx";
+        export { default as Perfil } from "./src/screens/perfil/index.tsx";
         export { S, loadLocal, commit, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { salvarPerfil } from "./src/lib/store/regras.ts";
         export { valerNoAparelho, perguntarAoSair } from "./src/lib/era-erro/index.tsx";
@@ -113,6 +114,38 @@ test("#630 sem mudança, ou nos Primeiros passos pendentes, não há pergunta", 
     sair(); await tick(400);
     assert.doesNotMatch(texto(folha), /Era um erro/, onboarding);
   }
+});
+
+const porNome = (rotulo: string) => raiz.todos().find((e) => String(e.getAttribute("aria-label") ?? "").startsWith(rotulo))!;
+const campoAberto = () => raiz.porClasse("campo-n-in")[0];
+async function digitarNoCampo(rotulo: string, v: string) {
+  porNome(`${rotulo}: `).click(); await tick(20);
+  const c = campoAberto(); c.value = v; c.dispatch("input"); await tick(20);
+}
+
+test("#652 Primeiros passos: duração inválida segura o Continuar; a válida digitada vale sem Enter", async () => {
+  await boot({ profile: { daysUsual: ["seg", "qua"], daysTarget: 2, minutes: 60 } });
+  abrir("rotina"); await digitarNoCampo("Duração do treino", "200");
+  botao(raiz, "Continuar").click(); await tick(50);
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "não avançou");
+  assert.match(texto(raiz), /De 20 a 180 min/);
+  assert.equal(M.S.profile.minutes, 60);
+  const c = campoAberto(); c.value = "50"; c.dispatch("input"); await tick();
+  botao(raiz, "Continuar").click(); await tick(50);
+  assert.equal(M.S.profile.minutes, 50);
+  assert.notEqual(nav.loc.hash, "#primeiros-passos/rotina", "avançou");
+});
+
+test("#652 Dados básicos no Perfil: sair com o peso ainda aberto grava e pergunta se o de antes estava errado", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90, heightCm: 170, age: 30 } });
+  nav.loc.hash = "#perfil/voce";
+  raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Perfil, { route: { screen: "perfil", parts: ["voce"], query: {} } }), raiz);
+  await tick(50);
+  await digitarNoCampo("Peso", "72");
+  sair(); await tick(400);
+  assert.equal(M.S.profile.weightKg, 72);
+  assert.match(texto(folha), /Era um erro\?/);
 });
 
 test("#630 Dados básicos: passou pelo valor certo no caminho, ele vai junto para o trecho não parar nele", async () => {

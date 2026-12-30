@@ -464,7 +464,8 @@ test("bloqueio: 423 com texto próprio em toda rota barrada, MCP parado sem revo
     assert.deepEqual([x.status, x.data?.code, x.data?.bloqueadoAte], [423, CODIGO_BLOQUEIO, ate], `${rota}: ${x.text}`);
   }
   assert.match((await as(c.env, s.cookie, "GET", EST)).data.error, /bloqueada a pedido até .* nada é apagado/);
-  recusado(await mcp(c.env, chave, "ciclo_estado"), 423, CODIGO_BLOQUEIO);
+  const pelaIa = await mcp(c.env, chave, "ciclo_estado");
+  assert.deepEqual([pelaIa.status, pelaIa.data?.error?.data?.code], [423, CODIGO_BLOQUEIO], pelaIa.text);
   recusado(await call(c.env, "POST", "/auth/register/options", { body: {}, headers: { ...ip(), Cookie: s.cookie } }), 423, CODIGO_BLOQUEIO);
   const conta = (await as(c.env, s.cookie, "GET", "/api/account")).data;
   assert.deepEqual([conta.bloqueadoAte, conta.carenciaAte], [ate, undefined]);

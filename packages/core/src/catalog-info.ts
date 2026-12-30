@@ -1,7 +1,7 @@
 // Músculos por exercício e apelidos de busca (pt-BR). O texto didático ficou em catalog-texto.ts (carga sob demanda, #96).
 // Chave = ID do catálogo (não muda). Regra: subMuscles[0] precisa contar no músculo principal do exercício.
 
-import type { SubMuscleId as S } from "./catalog.ts";
+import type { Cabeca, SubMuscleId as S } from "./catalog.ts";
 
 export interface Info { subMuscles: S[]; secondary: S[]; aliases?: string[] }
 const m = (subMuscles: S[], secondary: S[], aliases?: string[]): Info => ({ subMuscles, secondary, ...(aliases ? { aliases } : {}) });
@@ -14,6 +14,24 @@ export const INFO: Record<string, Info> = {
   "Dumbbell_Bench_Press": m(["peito_medio"], ["peito_sup","ombro_ant","triceps_lateral"], ["supino halter","supino reto halteres"]),
   "Barbell_Bench_Press_-_Medium_Grip": m(["peito_medio"], ["ombro_ant","triceps_lateral"], ["supino reto barra","supino"]),
   "Pushups": m(["peito_medio"], ["ombro_ant","triceps_lateral","abdomen"], ["flexão","flexão de braço"]),
+  // #664 só peso do corpo
+  "Knee_Push-Up": m(["peito_medio"], ["ombro_ant","triceps_lateral"], ["flexão de joelhos","flexão apoiada nos joelhos"]),
+  "Wall_Push-Up": m(["peito_medio"], ["ombro_ant","triceps_lateral"], ["flexão na parede","flexão em pé"]),
+  "Push-Ups_-_Close_Triceps_Position": m(["triceps_lateral"], ["triceps_longa","peito_medio","ombro_ant"], ["flexão fechada","flexão para tríceps","flexão diamante"]),
+  "Knee_Close_Push-Up": m(["triceps_lateral"], ["triceps_longa","peito_medio"], ["flexão fechada de joelhos"]),
+  "Pike_Push-Up": m(["ombro_ant"], ["ombro_lat","triceps_lateral"], ["pike push up","flexão em v","flexão para ombro"]),
+  "Prone_W_Raise": m(["costas_meio"], ["ombro_post","trapezio"], ["w de bruços","retração das escápulas"]),
+  "Prone_Y_Raise": m(["costas_meio"], ["ombro_post","trapezio"], ["y de bruços"]),
+  "Prone_T_Raise": m(["ombro_post"], ["costas_meio","trapezio"], ["t de bruços","crucifixo inverso no chão"]),
+  "Bodyweight_Squat": m(["quad"], ["gluteo","adutores"], ["agachamento sem carga","agachamento com o peso do corpo"]),
+  "Bodyweight_Split_Squat": m(["quad"], ["gluteo","adutores"], ["afundo parado","agachamento afundo"]),
+  "Long_Lever_Glute_Bridge": m(["isquio"], ["gluteo"], ["ponte para posterior","ponte com as pernas longe"]),
+  "Single_Leg_Bodyweight_Deadlift": m(["isquio"], ["gluteo","lombar"], ["terra em uma perna","stiff unilateral"]),
+  "Bodyweight_Reverse_Lunge": m(["gluteo"], ["quad","isquio"], ["afundo reverso","passada para trás"]),
+  "Single_Leg_Glute_Bridge": m(["gluteo"], ["isquio"], ["ponte unilateral"]),
+  "Side_Lying_Hip_Abduction": m(["gluteo"], [], ["abdução deitado","abdução de lado","glúteo médio"]),
+  "Single_Leg_Bodyweight_Calf_Raise": m(["pant"], [], ["panturrilha unilateral"]),
+  "Bodyweight_Calf_Raise": m(["pant"], [], ["elevação de calcanhares","panturrilha no chão"]),
   "Wide-Grip_Lat_Pulldown": m(["dorsal"], ["biceps","costas_meio"], ["puxada aberta","pulley","puxador","puxada na frente"]),
   "Seated_Cable_Rows": m(["costas_meio"], ["dorsal","biceps","ombro_post"], ["remada baixa","remada sentada"]),
   "Leverage_Iso_Row": m(["costas_meio"], ["dorsal","biceps","ombro_post"], ["remada articulada","remada máquina"]),
@@ -129,6 +147,22 @@ export const INFO: Record<string, Info> = {
   "Ab_Crunch_Machine": m(["abdomen"], [], ["abdominal na máquina"]),
   "Reverse_Crunch": m(["abdomen"], ["obliquos"], ["abdominal infra","abdominal inverso"]),
   "Ab_Roller": m(["abdomen"], ["dorsal","ombro_ant"], ["roda abdominal"]),
+  // #677 abdômen e oblíquos
+  "Air_Bike": m(["abdomen"], ["obliquos"], ["bicicleta no chão","abdominal bike"]),
+  "Flat_Bench_Lying_Leg_Raise": m(["abdomen"], ["obliquos"], ["elevação de pernas no chão","leg raise"]),
+  "Knee_Hip_Raise_On_Parallel_Bars": m(["abdomen"], ["obliquos"], ["elevação de joelhos","cadeira romana abdominal"]),
+  "Sit-Up": m(["abdomen"], ["obliquos"], ["sit up","abdominal remador"]),
+  "Jackknife_Sit-Up": m(["abdomen"], ["obliquos"], ["canivete","v-up"]),
+  "Cross-Body_Crunch": m(["obliquos"], ["abdomen"], ["cotovelo no joelho oposto"]),
+  "Oblique_Crunches_-_On_The_Floor": m(["obliquos"], ["abdomen"], ["oblíquo deitado","abdominal lateral"]),
+  "Decline_Crunch": m(["abdomen"], ["obliquos"], ["abdominal no banco declinado"]),
+  "Russian_Twist": m(["obliquos"], ["abdomen"], ["russian twist","rotação russa"]),
+  "Pallof_Press": m(["obliquos"], ["abdomen"], ["pallof","antirrotação na polia"]),
+  // #692 antebraço
+  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["rosca punho","flexão de punho","wrist curl"]),
+  "Palms-Down_Wrist_Curl_Over_A_Bench": m(["antebraco"], [], ["extensão de punho","rosca punho invertida"]),
+  "Seated_Dumbbell_Palms-Up_Wrist_Curl": m(["antebraco"], [], ["flexão de punho com halter"]),
+  "Farmers_Walk": m(["antebraco"], ["trapezio","abdomen"], ["farmer walk","farmers walk","caminhada com halteres"]),
 };
 
 export const CARDIO_INFO: Record<string, Info> = {
@@ -142,4 +176,20 @@ export const CARDIO_INFO: Record<string, Info> = {
   "Trail_Running_Walking": m(["quad"], ["gluteo","pant","isquio"], ["corrida","caminhada","rua","corrida na rua"]),
   "Rope_Jumping": m(["pant"], ["quad","ombro_ant"], ["pular corda","corda"]),
   "HIIT": m(["quad"], ["ombro_ant","abdomen"], ["HIIT","intervalado","tiros"]),
+};
+
+/** #677 Ênfase por cabeça (bíceps: longa | curta; tríceps: longa | lateral | medial). No tríceps segue a subparte principal
+ *  (subMuscles[0]). Nenhum está como medial: não há fonte segura. O que tem estudo e o que é critério do movimento:
+ *  docs/09-base-cientifica.md#ênfase-por-cabeça */
+export const CABECA: Record<string, Cabeca> = {
+  // bíceps: braço atrás do tronco → longa; braço à frente → curta
+  Incline_Dumbbell_Curl: "longa",
+  Preacher_Curl: "curta", Cable_Preacher_Curl: "curta", Machine_Preacher_Curls: "curta", Spider_Curl: "curta", Concentration_Curls: "curta",
+  // tríceps: braço acima da cabeça ou testa → longa; pulley, supino fechado e mergulhos → lateral
+  Cable_Rope_Overhead_Triceps_Extension: "longa", Standing_Dumbbell_Triceps_Extension: "longa", Standing_Overhead_Barbell_Triceps_Extension: "longa",
+  "EZ-Bar_Skullcrusher": "longa", Lying_Dumbbell_Tricep_Extension: "longa",
+  Triceps_Pushdown: "lateral", "Triceps_Pushdown_-_Rope_Attachment": "lateral", Reverse_Grip_Triceps_Pushdown: "lateral",
+  Cable_One_Arm_Tricep_Extension: "lateral", Machine_Triceps_Extension: "lateral", Tricep_Dumbbell_Kickback: "lateral",
+  "Close-Grip_Barbell_Bench_Press": "lateral", "Dips_-_Triceps_Version": "lateral", Bench_Dips: "lateral",
+  "Push-Ups_-_Close_Triceps_Position": "lateral", "Knee_Close_Push-Up": "lateral",
 };

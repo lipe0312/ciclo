@@ -129,10 +129,6 @@
 .dia-chip{min-height:48px;padding:6px 10px;border-radius:14px;border:1px solid var(--borda-ctrl);background:var(--sup-2);color:var(--txt);font:inherit;font-weight:400;font-size:15px;line-height:1.25;white-space:nowrap;cursor:pointer;text-align:center}
 .dia-chip[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc);color:var(--acc);font-weight:600}
 .dia-chip:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-/* o stepper do preview: botões redondos soltos e o valor no meio (sem a caixa com borda) */
-.dia-co .stepper,.dia-folha-cardio .stepper{border:0;overflow:visible;gap:6px}
-.dia-co .stepper>button:first-child,.dia-co .stepper>button:last-child,.dia-folha-cardio .stepper>button:first-child,.dia-folha-cardio .stepper>button:last-child{width:44px;height:44px;border-radius:50%;border:1px solid var(--borda-ctrl);background:var(--sup-2);font-size:18px}
-.dia-co .stepper .stepper-val,.dia-co .stepper .stepper-in{min-width:64px}
 .dia-folha-cardio{display:grid;gap:12px}.dia-folha-cardio>*{margin:0}
 .dia-cab-saude{align-items:flex-start;gap:8px}
 @media (prefers-reduced-motion:reduce){.cal-dia,.dia-st .dia-ico{transition:none!important}.cal-dia:active{transform:none}}

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CATEGORIAS, ESTADOS_PEDIDO, FICHA_DA_CATEGORIA, FICHA_SO_DA_CONTA, TABELAS_DA_CATEGORIA, codigoEmBlocos, diaHora, filaSemCategoria,
+  rascunhosSemCategoria,
   textoDaFaixa, textoDoPedido, tituloDoPedido, voltarDe, type EstadoPedido, type PedidoNaTela,
 } from "../src/index.ts";
 
@@ -121,4 +122,20 @@ test("fichas: cada categoria diz o que o provedor de IA recebe; chaves, lembrete
   for (const c of ["diario", "exames"] as const) assert.doesNotMatch(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
   const conta = `${FICHA_SO_DA_CONTA.finalidade} ${FICHA_SO_DA_CONTA.operador}`;
   for (const t of [/chaves de IA/, /lembretes/, /espelho/]) assert.match(conta, t);
+});
+
+test("rascunhos do aparelho: sai o que é da categoria; check-in e checkout perdem só o campo; começo desconhecido sai sempre", () => {
+  const em = 1, de = "x", r = (v: unknown) => ({ em, v });
+  const itens = {
+    "ck:2026-12-23": r({ pesoTxt: { de, v: "71" }, energy: { de, v: 2 } }), "co:2026-12-23": r({ cardio: { de, v: {} } }), "cardio:2026-12-23": r({}),
+    "comida:texto": r({ texto: "fictício" }), "beb:diario:2026-12-23": r({}), "acad:novo": r({}), "recap:a-b": r({ txt: "fictício" }),
+  };
+  const ficam = (c: (typeof CATEGORIAS)[number]) => Object.keys(rascunhosSemCategoria(itens, c)).map((k) => k.split(":")[0]).sort();
+  assert.deepEqual(ficam("comida"), ["acad", "cardio", "ck", "co"]);
+  assert.deepEqual(ficam("treinos"), ["acad", "beb", "ck", "comida"], "o checkout que só tinha cardio sai");
+  assert.deepEqual(ficam("diario"), ["acad", "beb", "cardio", "comida"]);
+  assert.deepEqual(ficam("exames"), Object.keys(itens).map((k) => k.split(":")[0]).sort());
+  assert.deepEqual(rascunhosSemCategoria(itens, "medidas")["ck:2026-12-23"], r({ energy: { de, v: 2 } }));
+  assert.ok("pesoTxt" in (itens["ck:2026-12-23"].v as object), "não muda o que recebeu");
+  for (const c of CATEGORIAS) assert.deepEqual(rascunhosSemCategoria({ "novidade:1": r({}) }, c), {}, c);
 });

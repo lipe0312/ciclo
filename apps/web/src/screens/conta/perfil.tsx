@@ -1,12 +1,12 @@
 // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso, todos editáveis (direito de correção, LGPD art. 18).
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { HttpError, api } from "../../lib/api/index.ts";
+import { HttpError, api, ehContaEmRevisao } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 import { ConfirmaIdade } from "../../lib/ui/confirma-idade.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
-import { S } from "../../lib/store/index.ts";
+import { S, rascunhoPP } from "../../lib/store/index.ts";
 import { perguntar } from "../../lib/conflito/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { esvaziarPerfil, perguntarAntesDeSalvar, valerNoAparelho, type Resposta, type Treino } from "../../lib/era-erro/index.tsx";
@@ -65,6 +65,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
       const de = Object.fromEntries(COLUNAS.filter(([k]) => k in envio).map(([k]) => [k, antes[k]])); // #630 o que esta tela tinha: se já mudou em outro lugar, o servidor recusa
       const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino }>(
         "PATCH", "/api/account/perfil", { ...envio, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}), ...(Object.keys(de).length ? { de } : {}) });
+      if (envio.nascimento) rascunhoPP.prenderIdade(false); // #659 o servidor só grava 18 ou mais: responde a pergunta dos Primeiros passos
       onSalvo({ ...base, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
       // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
       const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
@@ -140,7 +141,8 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
       onBlur={(e) => { const bad = e.currentTarget.validity.badInput; setNascIncompleta(bad); setErroNasc(avisoNasc(e.currentTarget.value, bad)); }} />
     {erroNasc && !confirmaMenor && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
     {confirmaMenor && <ConfirmaIdade focar anos={C.idade(f.nascimento, hoje())} onCorrigir={() => { setConfirmaMenor(false); campoNasc.current?.focus?.(); }}
-      enviar={() => api("PATCH", "/api/account/perfil", { nascimento: f.nascimento, confirmado: true })} />}
+      enviar={() => api("PATCH", "/api/account/perfil", { nascimento: f.nascimento, confirmado: true })
+        .catch((e) => { if (ehContaEmRevisao(e)) rascunhoPP.marcarIdade(false); throw e; })} />}
     <div class="conta-duas">
       <div><label class="f" for="pf-alt">Altura (cm, opcional)</label>
         <input id="pf-alt" class="input num" inputMode="numeric" value={f.alturaCm} onInput={set("alturaCm")} maxLength={3} /></div>

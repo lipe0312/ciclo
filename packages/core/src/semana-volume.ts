@@ -3,7 +3,7 @@
 // - deload: fim do bloco (4 semanas de carga) ou antes, com ≥ 3 exercícios estagnados ou 2 semanas de prontidão "segurar".
 // O motivo vira texto curto para a tela da semana ("+1 série de tríceps: pouca dor, progrediu").
 
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, MUSCULOS_DO_PLANO, doPlano } from "./catalog.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
 import { readiness } from "./checkin.ts";
 import type { Checkin } from "./checkin.ts";
@@ -50,6 +50,7 @@ export function adjustVolume(base: Record<MuscleId, number>, offsets: Partial<Re
   const changes: VolumeChange[] = [];
   const targets = {} as Record<MuscleId, number>;
   for (const m of MUSCLE_IDS) {
+    if (!doPlano(m)) { targets[m] = 0; continue; } // #692 fora do plano: o piso não cria alvo
     const prev = offsets[m] ?? 0;
     const cur = clamp(base[m] + prev, VOLUME_MIN, VOLUME_MAX);
     const { delta, reasons } = signals[m] ? volumeDelta(signals[m]!) : { delta: 0, reasons: [] };
@@ -69,7 +70,7 @@ export function deloadCheck(d: DeloadInput): { on: boolean; reason: string | nul
   return { on: false, reason: null };
 }
 export const deloadTargets = (t: Record<MuscleId, number>) =>
-  Object.fromEntries(MUSCLE_IDS.map((m) => [m, Math.max(VOLUME_MIN, Math.round(t[m] * DELOAD_FACTOR))])) as Record<MuscleId, number>;
+  Object.fromEntries(MUSCLE_IDS.map((m) => [m, doPlano(m) ? Math.max(VOLUME_MIN, Math.round(t[m] * DELOAD_FACTOR)) : 0])) as Record<MuscleId, number>;
 
 type Ck = Pick<Checkin, "sleepH" | "energy" | "soreness" | "stress">;
 /** Semanas seguidas (da mais recente) em que metade ou mais dos check-ins deram "segurar" (mín. 2 check-ins). */
@@ -111,9 +112,10 @@ export function perfByMuscle(e1rm: ProgressionInput["e1rm"]): Partial<Record<Mus
   return out;
 }
 
+/** Exercícios parados. #692 Só os de músculo do plano: rosca de punho estagnada não põe a semana inteira em deload. */
 export function stalledCount(e1rm: ProgressionInput["e1rm"]): number {
   const series = new Map<string, number[]>();
-  for (const r of e1rm) (series.get(r.exerciseId) ?? series.set(r.exerciseId, []).get(r.exerciseId)!).push(r.value);
+  for (const r of e1rm) if (doPlano(r.muscle)) (series.get(r.exerciseId) ?? series.set(r.exerciseId, []).get(r.exerciseId)!).push(r.value);
   return [...series.values()].filter((s) => stalled(s, 3)).length;
 }
 
@@ -130,7 +132,7 @@ export function weekProgression(p: ProgressionInput): Progression {
   const soreness = avg((p.checkinsByWeek[0] ?? []).map((c) => c.soreness));
   const perf = perfByMuscle(p.e1rm);
   const signals: Partial<Record<MuscleId, MuscleSignal>> = {};
-  if (useSignals) for (const m of MUSCLE_IDS) signals[m] = { pump: avg(p.pump[m] ?? []), soreness, perf: perf[m] ?? null, freq: p.freq[m] ?? 0 };
+  if (useSignals) for (const m of MUSCULOS_DO_PLANO) signals[m] = { pump: avg(p.pump[m] ?? []), soreness, perf: perf[m] ?? null, freq: p.freq[m] ?? 0 };
   const adj = adjustVolume(p.base, offsets, signals);
   return { ...adj, targets: deload.on ? deloadTargets(adj.targets) : adj.targets, deload, stalled: stalledN };
 }

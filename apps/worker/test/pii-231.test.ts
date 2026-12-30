@@ -40,7 +40,7 @@ afterEach(() => { globalThis.fetch = realFetch; });
 function iaFalsa(texto: string) {
   globalThis.fetch = (async (url: string | URL | Request) => {
     const u = String(url);
-    if (/\/models(\?|$)/.test(u)) return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: "gpt-5-mini" }] });
+    if (/\/models(\?|$)/.test(u)) return Response.json({ data: [{ id: "gpt-6-luna" }, { id: "gpt-6-sol" }] });
     return Response.json({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 10, completion_tokens: 10 } });
   }) as typeof fetch;
 }

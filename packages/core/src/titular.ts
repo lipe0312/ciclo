@@ -152,7 +152,7 @@ export const TABELAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 };
 /** Só saem (inteiras) na eliminação da conta: sem elas a conta não entra. De `profile_history`, por categoria, saem só os campos. */
 export const TABELAS_SO_DA_CONTA: readonly string[] = [
-  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "invites", "admin_log", "rate_limit",
+  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "invites", "admin_log", "rate_limit",
   "auth_challenge", "mcp_token", "oauth_code", "oauth_code_usado", "push_subscription", "user_google", "chave_ia", "chave_ia_uso", "chave_ia_evento",
   "chave_ia_chamada", "espelho_uso", "espelho_token", "espelho_conta",
 ];
@@ -173,6 +173,7 @@ export const CAMPOS_DO_PERFIL: Readonly<Record<string, Categoria | "conta">> = {
   dayGym: "academias", equipamentos: "academias",
   sex: "conta", age: "conta", level: "conta", goal: "conta", priorities: "conta", subPriorities: "conta", calibrate: "conta", daysUsual: "conta",
   daysTarget: "conta", minutes: "conta", weekStart: "conta", flexWeek: "conta", hour: "conta", dynamics: "conta", crowdedStrategy: "conta", places: "conta",
+  barreira: "conta", acompanhar: "conta", // #653 respostas dos Primeiros passos: como o objetivo, valem para o app todo
   autonomy: "conta", tone: "conta", reviewTime: "conta", tiers: "conta", meta: "conta", ia: "conta", iaGuia: "conta", iaPedidos: "conta",
 };
 export const camposSemDecisao = (campos: readonly string[]) => [...new Set(campos)].filter((c) => !Object.hasOwn(CAMPOS_DO_PERFIL, c));
@@ -418,4 +419,23 @@ export function filaSemCategoria<T extends { method: string; path: string; body?
     if (categoria === "dores" && q.path.endsWith("/skip") && body.reason === "dor") return [{ ...q, body: { ...body, reason: "outro" } }];
     return [q];
   });
+}
+
+/** #739 Rascunhos de tela guardados no aparelho, pelo começo do id: a categoria do que há neles. */
+const RASCUNHOS: Readonly<Record<string, readonly Categoria[]>> = {
+  ck: ["diario"], co: ["diario"], cardio: ["treinos"], comida: ["comida"], beb: ["comida"], acad: ["academias"],
+  recap: ["diario", "treinos", "comida", "medidas", "dores"], // texto livre sobre o período inteiro: não dá para separar
+};
+const CAMPOS_NO_RASCUNHO: Partial<Record<Categoria, readonly string[]>> = { ...CAMPOS_NO_DIARIO, medidas: ["weightKg", "pesoTxt"] };
+/** Os rascunhos sem o que recriaria a categoria apagada: o de check-in ou checkout perde só o campo dela; os outros saem. Começo
+ *  desconhecido sai sempre: rascunho novo sem linha acima nunca traz de volta um dado apagado. */
+export function rascunhosSemCategoria<T extends { v: unknown }>(itens: Readonly<Record<string, T>>, categoria: Categoria): Record<string, T> {
+  return Object.fromEntries(Object.entries(itens).flatMap(([id, it]): [string, T][] => {
+    const tipo = id.split(":")[0]!, de = Object.hasOwn(RASCUNHOS, tipo) ? RASCUNHOS[tipo]! : null;
+    if (!de || de.includes(categoria)) return [];
+    const campos = tipo === "ck" || tipo === "co" ? CAMPOS_NO_RASCUNHO[categoria] : undefined;
+    if (!campos || !it.v || typeof it.v !== "object") return [[id, it]];
+    const v = sem(it.v as Record<string, unknown>, campos);
+    return Object.keys(v).length ? [[id, { ...it, v }]] : [];
+  }));
 }

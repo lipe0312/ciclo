@@ -1,0 +1,9 @@
+{
+  "molde": "flexao",
+  "montagem": {"joelhos_no_chao": true},
+  "angulos": {"cotovelo": [8, 116], "tornozelo": null},
+  "encosta": [["mao", "colchonete", 5], ["perna", "colchonete", 10]],
+  "adaptacao": "Os pés ficam com a ponta no chão. Embaixo o peito fica a uns 6 cm do chão. Os graus são estimativa.",
+  "fontes": [{"titulo": "Knee Push-Up (Your PT)", "url": "https://your-pt.com/exercises/knee-push-up/", "leitura": "página inteira, por resumo automático", "usado_para": "mãos um pouco mais abertas que os ombros, corpo reto da cabeça aos joelhos, cotovelos a cerca de 45° do tronco, peito perto do chão, erros"}],
+  "camera": {"azimute": 54, "elevacao": 16}
+}

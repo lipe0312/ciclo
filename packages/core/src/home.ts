@@ -1,7 +1,7 @@
 // Home de evolução (#29): tendência, ritmo das metas, séries semanais dos painéis e "o que você não está registrando".
 // Tudo puro: o Worker manda linhas já agregadas por dia (HomeRaw) e o app (ou a demonstração) recebe números prontos.
 
-import { EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS, MUSCULOS_DO_PLANO } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
 import { diasTreinados } from "./registros-dia.ts";
@@ -127,7 +127,7 @@ export interface HomeSeries {
   braco: Ponto[]; cintura: Ponto[];
   presenca: { semana: number[]; aderencia: number[]; meta: number };
   cardio: number[];
-  /** % de músculos treinados em ≥ 2 dias na semana */
+  /** % dos músculos do plano treinados em ≥ 2 dias na semana */
   freq2: number[];
 }
 export interface HomeOpts { hoje: string; prioridades: readonly string[]; diasMeta: number; semanas?: number; chave?: number }
@@ -167,7 +167,7 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
     if (i < 0 || !finite(r.n) || r.n <= 0 || !(volume2[m] ?? extra2[m])) continue;
     if (r.date > (primeiroDia[i].get(r.muscle) ?? r.date)) (volume2[m] ?? extra2[m])![i] += r.n;
   }
-  const freq2 = diasPorMusculo.map((mp) => Math.round(([...mp.values()].filter((s) => s.size >= 2).length / MUSCLE_IDS.length) * 100));
+  const freq2 = diasPorMusculo.map((mp) => Math.round((MUSCULOS_DO_PLANO.filter((m) => (mp.get(m)?.size ?? 0) >= 2).length / MUSCULOS_DO_PLANO.length) * 100));
 
   // e1RM por semana (máximo); só entra exercício medido em ≥ 2 semanas. Prioritários primeiro, depois quem tem mais semanas.
   const porEx = new Map<string, (number | null)[]>();

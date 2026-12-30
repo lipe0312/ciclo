@@ -30,7 +30,10 @@ const qualAviso = () => !/^ciclo-staging\./.test(location.hostname) ? Promise.re
   fetch("/api/push/aviso", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.tipo === "espelho" ? AVISOS.espelho : null)).catch(() => null),
   new Promise((ok) => setTimeout(() => ok(null), 1500)),
 ]);
+// #743 com o app na frente ele mesmo já avisou: o push que chega atrasado sai em silêncio. `em` diz ao app de qual descanso é.
+const descanso = () => self.clients.matchAll({ type: "window" }).then((cs) => cs.some((c) => c.visibilityState === "visible"), () => false)
+  .then((naFrente) => self.registration.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest", renotify: !naFrente, silent: naFrente, icon: "/icon.svg", data: { url: "/#treino/ativo", em: Date.now() } }));
 self.addEventListener("push", (e) => e.waitUntil(qualAviso().then((a) => a
   ? self.registration.showNotification(a[0], { body: a[1], tag: a[2], icon: "/icon.svg", data: { url: a[3] } })
-  : self.registration.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest", renotify: true, icon: "/icon.svg", data: { url: "/#treino/ativo" } }))));
+  : descanso())));
 self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow((e.notification.data && e.notification.data.url) || "/#treino")))); });

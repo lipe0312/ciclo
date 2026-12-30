@@ -78,7 +78,7 @@ test("escopo ler: ciclo_treino_atual, ciclo_estado e ciclo_contexto funcionam; t
   const t = list.data.result.tools.find((x: any) => x.name === "ciclo_treino_atual");
   assert.equal(t.annotations.readOnlyHint, true);
   const init = await call(env, "POST", "/mcp", { bearer: l.token, body: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} } });
-  assert.match(init.data.result.instructions, /Contrato v1\.8\.0/);
+  assert.match(init.data.result.instructions, /Contrato v1\.11\.0/);
   assert.match(init.data.result.instructions, /leia o treino atual \(ciclo_treino_atual/);
   assert.match(init.data.result.instructions, /pediu outra academia → leia os aparelhos dela/);
 });
@@ -150,4 +150,11 @@ test("orçamento: treino atual cheio (7 × 24) + 6 academias com tudo cabem no c
   assert.equal(e.academias.length, 6);
   const full = await tool(env, a.token, "ciclo_treino_atual");
   assert.equal(full.treinoAtual.divisoes[6].exercicios.length, 24);
+});
+
+test("#677 ciclo_catalogo marca o que é só de escolha manual (fora da montagem)", async () => {
+  const env = makeEnv(), { token } = await conta(env, "ana");
+  const { itens } = await tool(env, token, "ciclo_catalogo", { muscle: "core", limite: 60 });
+  const manual = (id: string) => itens.find((e: any) => e.id === id).manual;
+  assert.deepEqual([manual("Air_Bike"), manual("Crunches")], [true, undefined]);
 });

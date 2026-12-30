@@ -62,7 +62,7 @@ const enviar = async () => { raiz!.todos().find((e) => e.localName === "form")!.
 const posts = () => chamadas.filter((x) => x.m !== "GET").map((x) => [x.p, x.body]);
 
 const CODIGO = "ABCD2345EFGH6789JKLM";
-const EM = Date.UTC(2026, 11, 23, 15, 0), DEPOIS = Date.UTC(2026, 11, 30, 15, 0);
+const EM = Date.UTC(2026, 11, 23, 15, 0), DEPOIS = Date.UTC(2098, 11, 30, 15, 0) /* longe: a tela compara com o relógio */;
 const pedido = (x: Record<string, unknown> = {}) => ({ id: "p1", tipo: "eliminar_conta", categoria: null, estado: "em_carencia", codigo: CODIGO, criadoEm: EM, confirmadoEm: EM, executarEm: DEPOIS, encerradoEm: null, ...x });
 const zeros = Object.fromEntries(["treinos", "comida", "dores", "exames", "medidas", "diario", "midia", "conversas_ia", "academias"].map((c) => [c, { registros: 0, fora: false }]));
 const DADOS = { categorias: { ...zeros, exames: { registros: 3, fora: false } }, recebe: { google: false, chaves: ["openai"], iaConectada: false, avisos: false, espelho: false, iaDoApp: [] } };
@@ -201,8 +201,9 @@ test("fila: 401 guarda o item e para a drenagem, na ordem", async () => {
 test("fila: conta presa ou aceite pendente: o item espera e o próximo da mesma conta não passa na frente", async () => {
   for (const [status, code] of [[423, "conta_em_carencia"], [423, "conta_bloqueada"], [423, "conta_revisao"], [403, "aceite"], [409, "conta_mudou"]] as const) {
     const r = await fila([item("/api/a", "conta-ana"), item("/api/b", "conta-ana"), item("/api/c", "conta-bia")], erro(status, code), null);
-    assert.deepEqual(r.enviados, ["/api/a", "/api/c"], code);
-    assert.deepEqual(r.ficou, ["/api/a", "/api/b"], code);
+    // presa ou sem aceite, a sessão inteira para (#740); com o cookie de outra conta, o que é dela ainda pode sair
+    assert.deepEqual(r.enviados, code === "conta_mudou" ? ["/api/a", "/api/c"] : ["/api/a"], code);
+    assert.deepEqual(r.ficou, code === "conta_mudou" ? ["/api/a", "/api/b"] : ["/api/a", "/api/b", "/api/c"], code);
   }
   M.queue.length = 0;
 });
@@ -288,6 +289,13 @@ test("limpar o aparelho: treino aberto só sai em Treinos; rascunho filtrado só
     nav.mem.set("ciclo:v1:srv:sessao", '{"id":"s1"}'); nav.mem.set("ciclo:v1:srv:2026-12-23", "{}");
     nav.mem.set("ciclo:pp-rascunho", JSON.stringify({ conta, data: { weightKg: 70, diet: { kcal: 2000 } } }));
   };
+  const DELA = { "ck:2026-12-23": { em: Date.now(), v: { pesoTxt: { de: "x", v: "71" }, energy: { de: "x", v: 2 } } }, "comida:texto": { em: Date.now(), v: { texto: "fictício" } } };
+  for (const dona of ["conta-ana", "conta-bia"]) {
+    nav.mem.set("ciclo:v1:rascunhos", JSON.stringify({ conta: dona, itens: DELA })); M.limparCopias("medidas", "conta-ana");
+    const itens = JSON.parse(nav.mem.get("ciclo:v1:rascunhos")!).itens;
+    assert.equal("pesoTxt" in itens["ck:2026-12-23"].v, dona === "conta-bia", "o peso que esperava no rascunho sai; o de outra conta não muda");
+    assert.ok(itens["ck:2026-12-23"].v.energy && itens["comida:texto"], "o resto fica");
+  }
   M.queue.length = 0; M.queue.push({ method: "POST", path: "/api/exames", body: {}, conta: "conta-bia" }, { method: "POST", path: "/api/exames", body: {} });
   semear("conta-ana"); M.limparCopias("medidas", "conta-ana");
   assert.equal(M.S.session.id, "s1"); assert.ok(nav.mem.has("ciclo:v1:srv:sessao"));

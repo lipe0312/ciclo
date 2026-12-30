@@ -5,7 +5,7 @@ import { C } from "../../lib/store/index.ts";
 import type { Gym, GymMedia } from "../../lib/store/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { href } from "../../lib/roteador/index.ts";
-import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { MiniClipe } from "../../lib/clipe/index.tsx";
 import { FotoAparelho } from "../../lib/grade-aparelhos/index.tsx";
 import { enviarMidia, midiaDoAparelho } from "../../lib/lugares/index.ts";
 import "./academias.css";
@@ -64,7 +64,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
         <p class="small sub">Conta como “{C.CARDIO_BY_ID[eq.cardio].nm}” no registro de cardio.</p></Painel>}
       <Painel titulo="Exercícios que usam" acoes={usa.length > 14 ? <Botao cheio href={href("treino", ["exercicios"], { eq: eqId })}>Ver os {usa.length} exercícios</Botao> : undefined}>
         {usa.length ? <nav class="lug-usa" aria-label="Exercícios que usam este aparelho">{usa.slice(0, 14).map((e) => <Linha key={e.id} href={href("treino", ["exercicio", e.id])}
-          icone={<SemFoto />} titulo={e.nm} sub={C.MUSCLES[e.m].nm} />)}</nav>
+          icone={<MiniClipe id={e.id} />} titulo={e.nm} sub={C.MUSCLES[e.m].nm} />)}</nav>
           : <p class="small sub">Nenhum exercício do catálogo usa este aparelho.</p>}</Painel>
     </div></div></>;
 }

@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
+**Versão:** 2026-12-27 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
 
 ## Resumo
 
@@ -27,11 +27,13 @@ O controlador opera o app sozinho e tem **acesso técnico ao banco de dados e ao
 - **Fotos e vídeos:** só os que você mesmo enviar, dos seus exercícios.
 - **Academias e locais de treino:** o nome e a localização que você informar.
 - **Conta e segurança:** suas passkeys (chave pública, nunca sua biometria), códigos de recuperação (guardados só em forma de hash), sessões abertas, aparelhos, e um **hash do IP** (nunca o IP puro) no registro do aceite e nos limites contra abuso. O hash do IP **continua sendo dado pessoal**.
+- **Respostas opcionais dos Primeiros passos:** o que mais atrapalha o seu treino, o que você quer cuidar além dele (comida, sono, água, medidas) e se você usa IA (qual, como, ou se quer testar grátis). Nenhuma é obrigatória: dá para seguir sem responder. As duas primeiras são tratadas como dado de saúde e vão no resumo lido pela IA que responde os seus pedidos, a sua ou a do app (seção 4). Se você usa IA, e qual, **não vai** nesse resumo: serve para mostrar como ligar a sua e para escolher qual delas o Chat usa primeiro. Em "Outra", guardamos o nome que você escrever.
 - **IA conectada (opcional):** a chave que você cadastrar, que o app guarda protegida e **nunca mostra inteira de volta**, e o histórico da conversa com o Chat do app.
 - **Lembretes (opcional):** se você ligar, o endereço de notificação do seu aparelho.
 - **Ditado por voz (só se você tocar no microfone):** o que você fala vira texto. O app não guarda o áudio.
 - **Revisão de idade:** se você informar menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada), guardamos a marca de que a conta está em revisão e, no registro do administrador, a abertura, a liberação, a manutenção e a exclusão, com a data e **sem a idade**.
 - **Uso e administração:** a data do seu último acesso e o registro do que o administrador fez na sua conta (a ação, nunca o conteúdo).
+- **Relato de erro:** quando o app quebra no seu aparelho, ele manda o tipo do erro, o nome da tela (telas de saúde aparecem como "outro"), a versão do app e se é web ou aplicativo. **Nunca** a mensagem do erro, o que você digitou nem o endereço da página. Veja [Medição e cookies](#termos/medicao).
 - **Prova do aceite:** qual documento você aceitou, a versão, o código (hash) do texto, a data e hora e o hash do IP.
 
 Parte disso, inclusive dado de saúde, também fica guardada **no seu próprio aparelho** para o app funcionar: veja [Medição e cookies](#termos/medicao).
@@ -51,11 +53,14 @@ Parte disso, inclusive dado de saúde, também fica guardada **no seu próprio a
 | Convite (nome e e-mail do convidado) | Entregar o convite a você | Legítimo interesse em entregar o convite (art. 7º, IX), com registro |
 | Cadastro (nome, e-mail, sexo, idade) | Criar e manter a conta, confirmar que você tem 18 anos ou mais, ajustar os cálculos do treino | Execução do contrato dos Termos (art. 7º, V) |
 | Saúde e treino, fotos, vídeos e o que você ditar sobre saúde | Montar, ajustar e acompanhar o seu treino e a sua alimentação | Consentimento específico e destacado, **em aceite separado dos Termos** (art. 11, I) |
+| O que atrapalha o treino e o que você quer cuidar (opcionais) | Adaptar as perguntas, a tela Hoje e o resumo que a IA lê | Consentimento específico de saúde, o mesmo da linha acima (art. 11, I) |
+| Se você usa IA e qual (opcional) | Mostrar como ligar a sua IA, escolher qual o Chat usa primeiro, ou não oferecer se você não usa | Execução do contrato (art. 7º, V) |
 | Academias e locais | Sugerir treino com os aparelhos que você tem | Execução do contrato (art. 7º, V) |
 | Passkeys, sessões, aparelhos e hash do IP | Entrar com segurança e conter abuso | Execução do contrato (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX), com registro mantido pelo controlador |
 | Prova do aceite | Mostrar qual texto você aceitou e quando | Obrigação de provar o consentimento (art. 8º, § 2º) |
 | Marca e data da revisão de idade | Travar e revisar uma conta que pode ser de menor | Cumprir a regra de 18 anos dos Termos e proteger menores (art. 7º, V e IX) |
 | Último acesso e registro do administrador | Segurança, contagem de pessoas ativas e prestar contas do que foi feito | Legítimo interesse (art. 7º, IX), com registro |
+| Relato de erro e registros técnicos do app | Achar e corrigir defeito e conter abuso | Legítimo interesse (art. 7º, IX), com registro |
 | Medição padrão (contagens) | Saber quantas pessoas abrem o app e usam cada tela e botão. Durante o dia, um código da conta pseudonimizado (até cerca de 25 h) evita contar a mesma pessoa duas vezes; quando o dia fecha, grupos com menos de 5 pessoas não entram no total; telas e passos de saúde (Comida, Corpo, Diário, dores, como você se vê) não são medidos; nos Primeiros passos, contamos por semana, sem código de pessoa, só a abertura dos passos que não são de saúde | Legítimo interesse (art. 7º, IX), com o registro das operações: veja [Medição e cookies](#termos/medicao) |
 | Medição detalhada (opcional) | Melhorar o app | Consentimento (art. 7º, I), que você pode retirar |
 | IA conectada e lembretes (opcionais) | Funcionar a IA que você ligou e enviar os lembretes que você pediu | Consentimento (art. 7º, I e art. 11, I) |
@@ -70,14 +75,14 @@ Não usamos seus dados para **anúncio**, **venda** nem **perfil comercial**. O 
 
 - **Cloudflare** (sempre): hospedagem do app, do banco de dados e dos arquivos, e a verificação contra robôs (Turnstile) quando o app a pede no login. É por ela que seus dados trafegam e ficam guardados.
 - **Google** (só se você entrar com a sua conta Google): para confirmar quem você é. Recebemos só o necessário para o login (e-mail e identificador).
-- **Provedor de IA, com a sua chave** (só se você cadastrar uma): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. A relação é **direta entre você e ele**: o que você envia passa a ser tratado por ele, com os termos dele. O mesmo vale se você ligar o **seu próprio assistente de IA** ao app. Pela chave ou pelo assistente, essa IA pode receber dados de saúde: dores e lesões, peso, altura e tipo de corpo, medidas, exames, comida e bebida, treinos e cargas, presença, sono, energia, estresse, humor, água, álcool, fumo, cafeína, cardio, avisos de saúde como gestação e as suas notas.
-- **Provedor de IA por conta do controlador** (quando o app responde um pedido de treino ou estima uma porção de comida com a chave dele, ou pela IA da Cloudflare): **Anthropic ou OpenAI**, ou a **IA da própria Cloudflare** na porção. O provedor é **operador do controlador**, que o escolhe e responde por ele perante você. Se passarmos a usar outro, esta Política muda antes.
+- **Provedor de IA, com a sua chave** (só se você cadastrar uma): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. A relação é **direta entre você e ele**: o que você envia passa a ser tratado por ele, com os termos dele. O mesmo vale se você ligar o **seu próprio assistente de IA** ao app. Pela chave ou pelo assistente, essa IA pode receber dados de saúde: dores e lesões, peso, altura e tipo de corpo, medidas, exames, comida e bebida, treinos e cargas, presença, sono, energia, estresse, humor, água, álcool, fumo, cafeína, cardio, avisos de saúde como gestação, o que atrapalha o seu treino, o que você quer cuidar e as suas notas.
+- **Provedor de IA por conta do controlador** (quando o app responde um pedido de treino ou estima uma porção de comida com a chave dele, ou pela IA da Cloudflare): no pedido de treino, a **OpenAI**; na porção, a **Anthropic**, a **OpenAI** ou a **IA da própria Cloudflare**. No pedido de treino vão também as suas academias e os aparelhos delas e, se você respondeu, o que atrapalha o seu treino e o que você quer cuidar. O provedor é **operador do controlador**, que o escolhe e responde por ele perante você. Se passarmos a usar outro, esta Política muda antes.
 - **Open Food Facts** (só quando o app usa IA para estimar uma porção e não acha o alimento na tabela): recebe o **nome do alimento** que você escreveu, enviado pelo servidor, sem a sua conta. Esse texto **não passa pelo filtro**: não escreva dado pessoal ao registrar comida.
 - **OpenStreetMap** (só se você usar a busca de academia ou o mapa): o servidor do app consulta o serviço de busca de endereços deles com o texto que você digitou, e o seu navegador baixa os blocos do mapa dos servidores do OpenStreetMap, que **veem o seu IP e a área mostrada**.
 - **Voz** (só se você usar o microfone): a transcrição é feita pelo seu navegador, que pode mandar o áudio ao fabricante dele (por exemplo, Google ou Apple), ou pela Cloudflare, quando o app tem a transcrição própria ligada.
 - **Serviço de notificação do seu aparelho** (só se você ligar lembretes).
 
-**Chave grátis.** No nível grátis do Gemini e em modelos grátis do OpenRouter, o provedor (ou quem roda o modelo) pode **guardar e usar** o que você envia. O app avisa ao cadastrar.
+**Uso grátis.** No nível grátis do Gemini, em modelos grátis do OpenRouter e no uso grátis de um assistente de IA, o provedor (ou quem roda o modelo) pode **guardar e usar** o que você envia. O app avisa antes: ao cadastrar a chave, ao escolher o teste grátis e no guia para ligar o assistente.
 
 **Autoridades e Justiça.** Entregamos dados quando a lei exigir, por ordem judicial ou pedido de autoridade competente, ou para nos defender num processo, **só o necessário**. Quando for permitido, avisamos você.
 
@@ -101,17 +106,18 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **Marca de revisão de idade:** some quando a conta é liberada ou apagada.
 - **Registro do administrador:** continua como histórico do que foi feito; quando a sua conta é apagada, ele perde a ligação com você.
 - **O que você apaga:** foto, vídeo ou academia fica **30 dias** na lixeira e depois é eliminado.
+- **Controle de reenvio:** para não gravar duas vezes o que o aparelho manda de novo, guardamos por **30 dias** a hora do envio, o código do registro criado, quando há, e códigos calculados a partir do que foi enviado (o registro ou o arquivo), sem o conteúdo. Continua sendo dado pessoal. Se você apagar o registro antes, esse controle fica até o prazo; se apagar a conta, sai com ela.
 - **Convite não usado:** até 30 dias depois de vencer.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 11).
-- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador.
-- **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app ficam na Cloudflare pelo prazo do serviço dela, e a nossa regra é não gravar neles dado pessoal.
+- **No seu aparelho:** até você tocar em Sair, apagar a conta por ele ou limpar os dados do navegador. O rascunho, com o que você escreveu e ainda não salvou e os outros campos do mesmo formulário, mesmo já salvos (pode ter dado de saúde), fica ligado à sua conta, **sem cifra própria**, por até **48 horas desde a última mudança** (o vencido é apagado na abertura seguinte do app) e sai antes quando você salva, descarta ou outra conta entra no aparelho.
+- **Registros técnicos:** a Cloudflare pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. Os registros de funcionamento do app (inclusive o relato de erro) ficam na Cloudflare por até **7 dias**. O app não grava neles seu nome, e-mail, IP, o endereço da página nem o que você digitou, e o registro automático de cada pedido fica desligado. A Cloudflare pode juntar dados técnicos do pedido a cada linha. Para se opor ao relato de erro, escreva para {{CONTATO}}.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, sem grupos com menos de 5 pessoas.
 - **Medição padrão:** o código do dia some quando o dia fecha (até cerca de 25 horas); ficam só os totais (pessoas e vezes), sem nada que ligue o número à sua conta. As cópias de segurança seguem a seção 8.
 - **Registro do pedido de apagar** (sem nome, e-mail ou conteúdo): 90 dias, para provar que cumprimos o pedido. Isso é uma **prática do projeto**, não uma exigência de lei.
 - **Registro de incidentes de segurança:** guardamos o registro de todo incidente por **5 anos**.
 - **Exigência legal:** se uma obrigação legal ou ordem judicial mandar guardar algum dado, guardamos só ele, pelo tempo exigido, mesmo depois de um pedido de exclusão (seção 8).
 
-<!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Prazo do log do Worker: a definir. -->
+<!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Log do Worker: 7 dias é o da documentação da Cloudflare; confirmar no painel. -->
 <!-- [advogado] Prazo de 90 dias do registro do pedido: confirmar. Prazo proposto de 90 dias da linha do histórico do canal sem ligação com a conta: confirmar. Retenção da prova do aceite depois que a conta é apagada: ver README.md ("Perguntas para um advogado no futuro"). -->
 <!-- [advogado] Bases legais do convite (art. 7º, IX) e da marca de revisão de idade (art. 7º, V e IX; ECA Digital). -->
 
@@ -171,6 +177,8 @@ Os cookies são **só necessários**: o de **sessão**, para você continuar log
 
 O Myko Health é **só para maiores de 18 anos** e **só por convite pessoal**. Não é feito para crianças nem adolescentes (ECA Digital, Lei 15.211/2025), não tem rede social nem perfil público, e **não coletamos de propósito** dado de menor.
 
+Se você digitar menos de 18 anos nos Primeiros passos e não confirmar, a idade não é guardada nem enviada, e você não segue sem responder. Fica só **no seu aparelho**, ligada à sua conta, a marca de que falta responder. Ela some quando você informa 18 ou mais ou confirma a idade, toca em Sair, apaga a conta neste aparelho ou limpa os dados do navegador. Junto dela pode estar o rascunho dos Primeiros passos, com outras respostas ainda não enviadas e os valores de peso, altura e idade que já estavam salvos na sua conta.
+
 Se você informar menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada), a conta é **marcada para revisão**, guardando a marca e a data em que a revisão abriu, **sem a idade**, e fica **travada**. Desde que a revisão abre, você vê o prazo e pode **exportar os seus dados ou pedir uma cópia**. A administração **decide em até 7 dias** e só pode **apagar a conta depois desses 7 dias**, confirmando que **não há cópia pedida e não entregue**. Se a decisão atrasar, a conta segue travada, sem uso dos dados. Você pode apagar a conta quando quiser, e **nada é apagado automaticamente**. A marca de revisão some quando a conta é liberada ou apagada.
 
 Se soubermos por outro caminho que uma conta é de menor de 18 anos, **encerramos o acesso**, e a pessoa ou o responsável tem 7 dias para pedir uma cópia, que entregamos antes de apagar os dados. Pais e responsáveis podem escrever para o canal do titular.
@@ -181,6 +189,10 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-27:** o prazo "No seu aparelho" passa a dizer o que vale para o rascunho do que foi escrito e não salvo.
+- **2026-12-27:** entra o relato de erro do app (seções 2 e 3) e o prazo de até 7 dias dos registros técnicos, sem o registro automático de cada pedido (seção 6).
+- **2026-12-26:** entra o controle de reenvio, guardado por 30 dias (seção 6).
+- **2026-12-23:** entram as respostas opcionais dos Primeiros passos (o que atrapalha o treino, o que você quer cuidar e se você usa IA) e quais delas a IA lê (seções 2, 3 e 4); o aviso de uso grátis passa a valer também para assistentes (seção 4); a marca, só no aparelho, de idade sem resposta (seção 12); e qual empresa recebe cada pedido feito com a chave do app (seção 4).
 - **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5), e a seção 4 lista os dados de saúde que a IA que você ligar pode receber. A seção 8 diz quando uma passkey nova pode confirmar a eliminação e o que acontece se uma categoria não for apagada.
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia pseudonimizado (até cerca de 25 horas), com base no legítimo interesse; grupos com menos de 5 pessoas não entram no total do dia e telas e passos de saúde não são medidos.

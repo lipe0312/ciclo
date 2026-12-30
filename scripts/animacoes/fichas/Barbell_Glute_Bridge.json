@@ -1,0 +1,13 @@
+{
+  "molde": "ponte",
+  "implemento": {"barra": {"meia": 0.8, "anilhas": [[0.19, 0.034], [0.15, 0.026]], "protecao": 1}},
+  "pegada": {"meia_largura": 0.36, "polegar": "fechado"},
+  "montagem": {"maos": "barra_quadril"},
+  "angulos": {"punho": 0, "tronco": [-90, -121.4], "joelho": [128, 112], "pescoco": [4, 40], "polo": [[1, -0.15, -0.6], [1, -0.15, -0.6]]},
+  "encosta": [["ombro", "colchonete", 10], ["braco", "colchonete", 26], ["pe", "colchonete", 5], ["tronco", "barra", 0]],
+  "camera": {"azimute": 42, "elevacao": 12},
+  "adaptacao": "Os graus são estimativa. As mãos seguram a barra dos lados do quadril; os braços apoiam no chão embaixo e saem até 25 mm dele no alto; o joelho em 112° deixa a canela perto da vertical em cima.",
+  "fontes": [
+    {"titulo": "Barbell Glute Bridge (Stronger)", "url": "https://www.strongermobileapp.com/exercises/barbell-glute-bridge", "leitura": "página inteira, por resumo automático", "usado_para": "costas no chão, barra com proteção na dobra do quadril e segura pelas mãos, canela em pé no alto, ombro, quadril e joelho em linha, sem arquear a lombar, pausa em cima"}
+  ]
+}

@@ -20,7 +20,7 @@ function mundo(extra: Record<string, unknown> = {}) {
   globalThis.fetch = (async (url: string | URL | Request) => {
     const u = new URL(String(url)); saiu.push(u.hostname);
     const j = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
-    if (u.hostname === "api.openai.com") return u.pathname.endsWith("/models") ? j({ data: [{ id: "gpt-4.1-mini" }] })
+    if (u.hostname === "api.openai.com") return u.pathname.endsWith("/models") ? j({ data: [{ id: "gpt-6-luna" }] })
       : j({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
     if (u.hostname === "nominatim.openstreetmap.org") return j([]);
     if (u.hostname === "world.openfoodfacts.org") return j({ products: [] });
@@ -198,6 +198,7 @@ const FETCH_SEM_PORTA: Record<string, number> = {
   "espelho-semanal.ts": 1, // o staging lê o export do próprio app
   "dev-cenario.ts": 1, // só localhost: fala com o dev:cenario em 127.0.0.1
   "index.ts": 1, // env.ASSETS.fetch: os arquivos do próprio app
+  "erro-app.ts": 1, // #744 env.ASSETS.fetch: lê o hash da entrada nas páginas do próprio app (GET sem cabeçalho nem dado da pessoa)
 };
 const SRC = new URL("../src/", import.meta.url);
 /** O código sem comentários e sem tipos, pelo esbuild (já é do projeto): um "/*" dentro de comentário ou texto não esconde nada. */

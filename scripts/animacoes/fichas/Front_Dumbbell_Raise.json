@@ -1,0 +1,22 @@
+{
+ "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
+ "quadros": [0, 0.25, 0.5, 0.75, 1],
+ "angulos": {"ombro_abducao": [14, 107, 14, 14, 14], "ombro_plano": 90, "pronacao": 180, "escapula_elevacao": [0, 8, 0, 0, 0]},
+ "outro_lado": {"trabalha": 1, "angulos": {"ombro_abducao": [14, 14, 14, 107, 14], "escapula_elevacao": [0, 0, 0, 8, 0]}},
+ "fases": [
+   {"nome": "pausa embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false},
+   {"nome": "subida de um braço", "de": 0, "ate": 0.25, "segundos": 1.1, "esforco": true},
+   {"nome": "pausa em cima", "de": 0.25, "ate": 0.25, "segundos": 0.2, "esforco": true},
+   {"nome": "descida", "de": 0.25, "ate": 0.5, "segundos": 1.35, "esforco": false},
+   {"nome": "subida do outro braço", "de": 0.5, "ate": 0.75, "segundos": 1.1, "esforco": true},
+   {"nome": "pausa em cima", "de": 0.75, "ate": 0.75, "segundos": 0.2, "esforco": true},
+   {"nome": "descida", "de": 0.75, "ate": 1, "segundos": 1.35, "esforco": false},
+   {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 0.2, "esforco": false}
+ ],
+ "camera": {"azimute": 64},
+ "adaptacao": "A fonte para na altura do ombro e admite os dois braços; o clipe segue o catálogo, até a altura dos olhos e um braço de cada vez. O cotovelo ficou em 12° e a palma para baixo.",
+ "fontes": [
+   {"titulo": "Dumbbell front raise technique (Your PT)", "url": "https://your-pt.com/exercises/front-dumbbell-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "saída nas coxas, cotovelo levemente dobrado e parado, tronco quieto, cerca de 2 s na descida, erros"}
+ ]
+}

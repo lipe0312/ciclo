@@ -1,0 +1,10 @@
+{
+ "molde": "elevacao",
+ "pegada": {"polegar": "fechado"},
+ "angulos": {"ombro_abducao": [17, 90], "ombro_plano": [65, 30], "cotovelo": 10, "pronacao": [90, 0]},
+ "camera": {"azimute": 32, "elevacao": 18},
+ "adaptacao": "A fonte não dá o ângulo do cotovelo (ficou em 10°) nem a posição de saída; as mãos saem à frente das coxas, como no catálogo.",
+ "fontes": [
+   {"titulo": "Full Can Raises (Rehab Hero)", "url": "https://www.rehabhero.ca/exercise/full-can-raises", "leitura": "página inteira, por resumo automático", "usado_para": "braço cerca de 30° à frente do plano lateral, polegar para cima, até a altura do ombro, sem embalo"}
+ ]
+}

@@ -140,6 +140,7 @@ Cada constante do código tem um comentário que aponta para a seção abaixo, e
 ### Volume semanal
 
 - **Alvo:** `weeklyTargets` (base do músculo + nível + 4 séries nas prioridades). Fica entre 4 e 20 séries por semana, com teto `VOLUME_TETO` de 20 para homem e 22 para mulher.
+- **Meta mostrada** (`meta-semana.ts`, #667): o que a semana gerada entrega dentro do alvo (dias × minutos × aparelhos). Só mede progresso; o gerador e a progressão usam o alvo e nunca leem a meta. Sai dos treinos que a rotina pede na semana, nunca de uma conta sobre a meta anterior. Falta, folga e treino extra não a mudam; o dia perdido conta uma vez só, e um treino a mais o cobre sem subir a meta. Trocar o conteúdo (outro, gerar, mover, trocar, empurrar, treino salvo pela IA ou editado), regenerar ou mudar a rotina (dias, minutos, aparelhos, prioridades) a refaz: quem cumpre a semana sem faltar chega a 100%, o que já foi feito não sai da conta e a meta nunca passa do alvo. Vale só para a semana atual: gráficos de semanas passadas não a usam.
 - **Base:** há uma relação dose-resposta entre séries semanais e hipertrofia: 10 ou mais séries por músculo por semana renderam mais que menos de 5 ([Schoenfeld, Ogborn & Krieger 2017, J Sports Sci, PubMed 27433992](https://pubmed.ncbi.nlm.nih.gov/27433992/)). A meta-regressão mais recente confirma o ganho com mais volume, mas com retorno decrescente ([Pelland et al., Sports Med, PubMed 41343037](https://pubmed.ncbi.nlm.nih.gov/41343037/)). O teto de cerca de 20 é prudência: acima disso, a evidência é fraca e a recuperação pesa.
 - **Músculo fora da semana:** só sai por falta de aparelho, por dor, por falta de variedade (há um único exercício e só dias seguidos) ou por tempo. Prioridade nunca sai por tempo. Para manter o que já foi ganho basta bem menos volume: cerca de 1/3 manteve a hipertrofia em jovens ([Bickel et al. 2011, Med Sci Sports Exerc, PubMed 21131862](https://pubmed.ncbi.nlm.nih.gov/21131862/)). Por isso, com pouco tempo, quem perde volume são os músculos que não são prioridade.
 - **Faixa aceita pelo validador:** de `min` a `max`, em que `max` é o alvo e `min` é o volume da determinística menos `FOLGA_IA`, nunca abaixo de 2.
@@ -245,7 +246,55 @@ Nada de diagnóstico. Os avisos só levam a um profissional (`saude` no perfil d
 | Prancha (`Plank`) | só tempo | tempo |
 | Prancha lateral (`Side_Bridge`, novo) | só tempo | tempo |
 | Polichinelo (`Star_Jump`, novo; imagem do *star jump* do free-exercise-db) | tempo ou reps | tempo |
+| Caminhada do fazendeiro (`Farmers_Walk`, #692) | só tempo (a carga não é registrada) | tempo |
 
-Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping, farmer walk, burpee, abdominal bicicleta e agachamento sem carga. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
+Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping e burpee. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
 
 Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.webp`, `Star_Jump.webp`, `Star_Jump-1.webp`): free-exercise-db (github.com/yuhonas/free-exercise-db), licença Unlicense (domínio público), mesma origem das outras do catálogo. Foram geradas por `scripts/catalogo-imagens.mjs`.
+
+## Peso do corpo
+
+#664. Os exercícios sem equipamento usam só o corpo, o chão e a parede: nada de barra, cadeira, mesa, toalha ou porta. Como não há carga para subir, a progressão é por repetições perto da falha e pela variação mais difícil. Nenhum deles tem nota 3: numa academia, o aparelho continua na frente (há teste em `packages/core/test/peso-do-corpo-664.test.ts`).
+
+| Exercícios | O que sustenta | Fonte |
+|---|---|---|
+| Flexão no chão, de joelhos e na parede | A flexão com carga equivalente a 40% de 1RM no supino deu ganho de espessura do peitoral e do tríceps parecido em 8 semanas; a progressão de flexões melhorou o 1RM no supino (sem mudança de espessura em 4 semanas). Com os joelhos no chão as mãos recebem menos força que na flexão comum | [Kikuchi & Nakazato 2017, PubMed 29541130](https://pubmed.ncbi.nlm.nih.gov/29541130/); [Kotarsky et al. 2018, PubMed 29466268](https://pubmed.ncbi.nlm.nih.gov/29466268/); [Ebben et al. 2011, PubMed 21873902](https://pubmed.ncbi.nlm.nih.gov/21873902/) |
+| Flexão fechada (no chão e de joelhos) | Mãos juntas ativaram mais tríceps e peitoral que mãos afastadas (EMG, 1 repetição) | [Cogley et al. 2005, PubMed 16095413](https://pubmed.ncbi.nlm.nih.gov/16095413/) |
+| Elevação em Y, W e T de bruços | Levantar o braço deitado de bruços ativou bem o trapézio médio e inferior. O estudo usou carga; sem peso o estímulo é bem menor, e não há estudo de hipertrofia. W e T: critério do movimento | [Ekstrom et al. 2003, PubMed 12774999](https://pubmed.ncbi.nlm.nih.gov/12774999/) |
+| Abdução deitada de lado; stiff em uma perna | A abdução deitada teve a maior ativação do glúteo médio; o terra em uma perna ativou glúteo médio e máximo (EMG). Para o posterior de coxa, critério do movimento | [Distefano et al. 2009, PubMed 19574661](https://pubmed.ncbi.nlm.nih.gov/19574661/) |
+| Ponte com os pés afastados | Nas pontes, a ativação dos posteriores de coxa mudou com o ângulo do joelho; a do glúteo máximo, não (EMG) | [Hirose & Tsuruike 2018, PubMed 30102684](https://pubmed.ncbi.nlm.nih.gov/30102684/) |
+| Flexão em V, agachamento, afundos, ponte em uma perna, panturrilha | Critério do movimento, sem estudo direto. Cargas baixas perto da falha deram hipertrofia parecida com cargas altas (seção "Repetições") | [Schoenfeld et al. 2017, PubMed 28834797](https://pubmed.ncbi.nlm.nih.gov/28834797/) |
+
+**Limites, sem fingir:**
+- **Bíceps:** nenhum exercício. Sem onde segurar para puxar, não há opção verdadeira.
+- **Costas:** só elevações de bruços, leves; não substituem remada nem puxada.
+- **Ombro:** só a flexão em V, que pede o ombro inteiro; com dor no ombro ela sai. O ombro lateral fica quase sem estímulo.
+- **Dor no ombro:** flexões, flexão em V e elevações de bruços carregam o ombro. No treino do dia, dor leve só tira a flexão em V; dor forte tira todas, e o dia de superior em casa fica vazio, com a explicação na tela. No gerador (#604), qualquer dor tira tudo o que carrega o ombro: o dia de superior em casa não sai, a semana cai no `planWeek` e o "Gerar treino" de um dia de superior recusa falando da dor.
+- **Dor no cotovelo:** todas as flexões carregam o cotovelo; no gerador, qualquer dor nele tira todas.
+
+## Abdômen e antebraço
+
+#677. Todos os novos ficam fora da montagem automática e do Trocar (`planOff`): aparecem na busca e podem ser escolhidos à mão. Assim a semana de quem já usa o app não muda (há teste em `packages/core/test/catalogo-abdomen-antebraco-677.test.ts`).
+
+| Exercícios | O que sustenta | Fonte |
+|---|---|---|
+| Elevação de joelhos nas paralelas | Por extrapolação: a elevação de joelhos suspensa em alças esteve entre as de maior EMG de reto abdominal e oblíquos. Não testou as paralelas | [Escamilla et al. 2006, PubMed 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/) (resumo) |
+| Abdominal completo | O abdominal com joelhos dobrados ativou bastante o reto femoral (flexor do quadril), e os autores alertam que pode ser problemático para quem tem dor lombar | o mesmo estudo |
+| Bicicleta, elevação de pernas deitado, canivete, cruzado, oblíquo no chão, declinado, giro russo e Pallof press | Critério do movimento, sem estudo direto lido. Entre os isométricos, crunch, V-up e variações no TRX e na roda deram EMG de reto abdominal e oblíquo externo sem diferença | [Schoffstall et al. 2010, PubMed 21088553](https://pubmed.ncbi.nlm.nih.gov/21088553/) (resumo) |
+| Rosca de punho (barra, invertida e halteres) e caminhada do fazendeiro (#692) | Critério do movimento: não achamos estudo de hipertrofia do antebraço com eles | — |
+
+**Antebraço no volume (ADR-0024):** antebraço é um músculo próprio, com volume-base 0. A série é gravada como `antebraco`: conta como dia treinado e aparece no mapa, na Evolução e na revisão, mas não tem alvo semanal e não tira série de nenhum outro músculo. Rosca martelo e rosca inversa continuam contando no bíceps.
+
+## Ênfase por cabeça
+
+#677. Campo `cabeca` do exercício (`CABECA` em `catalog-info.ts`): só informa. Não entra no volume, nas notas nem nas prioridades; o ID `biceps` continua o mesmo. A evidência é desigual:
+
+| Ênfase | Força da evidência | Fonte |
+|---|---|---|
+| Tríceps longa: extensões acima da cabeça | **Boa** para a versão na polia (ressonância, 12 semanas); halter e barra W por extrapolação | [Maeo et al. 2023, PubMed 35819335](https://pubmed.ncbi.nlm.nih.gov/35819335/) |
+| Tríceps longa: testa | **Moderada**: a extensão deitada com barra cresceu mais a cabeça longa que o supino (halteres por extrapolação) | [Brandão et al. 2020, PubMed 32149887](https://pubmed.ncbi.nlm.nih.gov/32149887/) (resumo) |
+| Tríceps lateral: supino fechado, mergulhos, flexão fechada | **Fraca a moderada**: o supino com barra cresceu mais a cabeça lateral que a extensão deitada; o resto é extrapolação | o mesmo estudo |
+| Tríceps lateral: pulley, corda, máquina, coice, unilateral | **Critério do movimento** | — |
+| Ressalva sobre "lateral" | No Maeo 2023 a extensão acima da cabeça também cresceu mais as cabeças lateral e medial que o pulley (+14,6% × +10,5%). "Pulley = lateral" diz que cabeça o exercício mais usa, não que ele é o melhor para ela | [Maeo et al. 2023, PubMed 35819335](https://pubmed.ncbi.nlm.nih.gov/35819335/) |
+| Tríceps medial | **Nenhum exercício marcado**: a cabeça medial trabalha em toda extensão e o que há é EMG com modelo, que não sustenta escolher um exercício | [Kholinne et al. 2018, PubMed 29503079](https://pubmed.ncbi.nlm.nih.gov/29503079/) (resumo) |
+| Bíceps longa (inclinada) e curta (Scott, spider, concentrada) | **Fraca, critério do movimento** (comprimento pelo ângulo do ombro). Em 12 semanas, a inclinada cresceu um pouco mais o bíceps inteiro e a Scott mais o braquial e o braquiorradial; o resumo não separa as cabeças. O EMG mediu só a cabeça longa | [Kobayashi et al. 2026, PubMed 42829982](https://pubmed.ncbi.nlm.nih.gov/42829982/) e [Oliveira et al. 2009, PubMed 24150552](https://pubmed.ncbi.nlm.nih.gov/24150552/) (resumos) |

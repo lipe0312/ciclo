@@ -1,0 +1,9 @@
+{
+  "molde": "rosca_scott",
+  "implemento": {"maquina": {"assento": "reto", "braco": {"em": "mao", "lado": 1, "eixo": [0.55, -0.33, 0.77]}}},
+  "encosta": [["ombro", "scott", 5], ["mao", "maquina", 0], ["quadril", "maquina", 5]],
+  "adaptacao": "O lugar do eixo foi calculado para ficar na linha do cotovelo; o desenho da máquina é genérico.",
+  "fontes": [
+    {"titulo": "Machine Preacher Curl (Heft)", "url": "https://heft-app.com/exercises/176/machine-preacher-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "axila na borda da almofada, cotovelo alinhado ao eixo, palma para cima, parar antes de travar, 2 a 3 s na volta, erros"}
+  ]
+}

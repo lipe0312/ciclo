@@ -311,8 +311,7 @@ async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge:
   const id = field(cred, "id", 1400);
   const pk = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.alg, p.counter, p.last_used_at FROM passkeys p WHERE p.id = ?1")
     .bind(id).first<{ id: string; user_id: string; public_key: string; alg: "ES256" | "RS256"; counter: number; last_used_at: number | null }>();
-  if (!pk) throw new HttpError(401, "passkey não reconhecida neste app");
-  if (esperado !== undefined && pk.user_id !== esperado) throw new HttpError(401, "use a passkey desta conta");
+  if (!pk || (esperado !== undefined && pk.user_id !== esperado)) throw new HttpError(401, "passkey não reconhecida neste app"); // #741 uma resposta só: não diz se é de outra conta
   const resp = (cred as Record<string, unknown>).response;
   const cdBytes = dec(field(resp, "clientDataJSON")), adBytes = dec(field(resp, "authenticatorData")), sig = dec(field(resp, "signature"));
   const err = checkClientData(new TextDecoder().decode(cdBytes), { type: "webauthn.get", challenge, origin });
@@ -541,6 +540,9 @@ async function perdeuGiroDepois(req: Request, env: Env, b: Record<string, unknow
   throw sessaoGirada();
 }
 
+/** #311 O papel da conta que acabou de entrar: o app sabe que é a administração sem precisar de um 403 numa rota de treino. */
+const papelDe = async (env: Env, uid: string) => (await env.DB.prepare("SELECT role FROM user WHERE id = ?1").bind(uid).first<{ role: string }>())?.role;
+
 async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: string, b: Record<string, unknown>, now: number, turnstileOk = false): Promise<Response> {
   if (path === "/auth/login/options") {
     const c = await newChallenge(env, "login", null, {}, now);
@@ -554,7 +556,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
     if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(s.sid, uid).first())) throw entrarDeNovo();
-    return json({ ok: true }, 200, { "Set-Cookie": s.cookie });
+    return json({ ok: true, papel: await papelDe(env, uid), conta: uid }, 200, { "Set-Cookie": s.cookie }); // #741 `conta`: outra conta não recebe o destino da anterior
   }
   // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
   // continua (criação, via, aparelho, aviso), mas com token e id novos; o cookie antigo deixa de valer.
@@ -600,7 +602,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       if (m && m.uid === uid && m.sid === cur.row.sid) throw sessaoGirada();
       throw entrarDeNovo();
     }
-    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
+    return json({ ok: true, conta: uid }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
   }
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {
@@ -650,7 +652,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(s.sid, r.user_id).first())) throw new HttpError(401, "código inválido ou já usado");
     await zerarAlvo(env, alvo);
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?1 AND used_at IS NULL").bind(r.user_id).first<{ n: number }>();
-    return json({ ok: true, restantes: left?.n ?? 0 }, 200, { "Set-Cookie": s.cookie });
+    return json({ ok: true, papel: await papelDe(env, r.user_id), restantes: left?.n ?? 0 }, 200, { "Set-Cookie": s.cookie });
   }
   return json({ error: "rota não encontrada" }, 404);
 }
@@ -874,7 +876,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
       logStmt(env, uid, "passkey_adicionada", quemAdiciona.porCodigo ? "recuperacao" : null, "EXISTS (SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2)", [pk.id, uid])]);
     if (!(await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1").bind(pk.id).first())) throw new HttpError(409, `máximo de ${MAX_PASSKEYS} passkeys`);
   }
-  return json({ ok: true, conta: uid, ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, // #398 `conta`: o dono da preferência de aparência que o cadastro grava a seguir
+  return json({ ok: true, conta: uid, papel: await papelDe(env, uid), ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, // #398 `conta`: o dono da preferência de aparência que o cadastro grava a seguir
      s ? { "Set-Cookie": s.cookie } : {});
 }
 
@@ -932,6 +934,12 @@ export { naoEhMaisAdmin }; // #621 titular-canal.ts
 
 // ---- rotas autenticadas em /api/account/* ----
 // #234 o roteador (api.ts, rotaPermitida) já barra a conta de treino nas rotas de administração; owner() e o Face ID ficam aqui de novo.
+/** Escritas de hoje (contador global, sem dado de conta) e o percentual da faixa (#206). */
+const usoDoDia = (env: Env, now: number) => env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now));
+const pctDaCota = (linhas: unknown[]) => alertaEscritasDono((linhas as { escritas: number }[])[0]?.escritas ?? 0);
+const separacaoDe = (env: Env, uid: string) => env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(uid);
+/** #311 Esta conta de administração nasceu da separação (há uma conta de treino para entrar)? */
+export const contaSeparada = async (env: Env, uid: string) => (await separacaoDe(env, uid).all()).results.length > 0;
 export const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
@@ -1025,6 +1033,13 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   });
 
   // ---- owner: pessoas e convites (nunca dado de saúde: só nome, papel, criação e último acesso) ----
+  // #311 a releitura automática da faixa: só o percentual (sem pessoas, convites nem registro) e não conta como uso (core)
+  on("GET", "/api/account/cota", async (_req, env, _p, u) => {
+    owner(u);
+    exigirFaceIdAdmin(u);
+    return json({ alertaEscritasPct: pctDaCota((await usoDoDia(env, Date.now()).all()).results) });
+  });
+
   on("GET", "/api/account/people", async (_req, env, _p, u) => {
     owner(u);
     exigirFaceIdAdmin(u); // #234: ver a lista de participantes também é ação de administração
@@ -1033,10 +1048,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare(`SELECT id, name, email, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN bloqueado_ate > ?2 THEN bloqueado_ate END AS bloqueado_ate, bloqueio_renovado,
         (SELECT p.executar_em ${PELO_CANAL}) AS canal_ate, (SELECT p.codigo ${PELO_CANAL}) AS canal_codigo, (SELECT p.recebido_em ${PELO_CANAL}) AS canal_recebido, (SELECT p.prova ${PELO_CANAL} AND p.respondido_em IS NULL) AS canal_sem_resposta, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA, now),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
-      env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
+      usoDoDia(env, now),
       env.DB.prepare("SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
       // #311 `separada` vem do servidor: o log devolve só as 50 mais recentes e a linha conta_admin_criada pode ter saído dele
-      env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
+      separacaoDe(env, u.id),
       env.DB.prepare(SEM_RESPOSTA), // #621 o que o contato abriu e ainda não foi respondido à pessoa
     ]);
     type R = { id: string; name: string | null; email: string; bloqueado_ate: number | null; bloqueio_renovado: number; canal_ate: number | null; canal_codigo: string | null; canal_recebido: number | null; canal_sem_resposta: ProvaCanal | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
@@ -1061,7 +1076,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       pedidosAtrasados: atraso?.n ?? 0, pedidosAtrasadosDias: atraso?.t == null ? 0 : Math.floor((now - atraso.t) / DIA_ATRASO_MS),
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
-      alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
+      alertaEscritasPct: pctDaCota(uso.results),
       people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao,
         ...(r.role === "user" && podeMarcarEspelho(r.email, env.OWNER_EMAIL) ? { podeEspelho: true } : {}), // #620 a tela só oferece para a conta de treino do dono (o e-mail não sai)
         ...(r.canal_ate ? { canalExclusaoEm: r.canal_ate } : {}), ...(r.bloqueado_ate ? { bloqueadoAte: r.bloqueado_ate, bloqueioRenovado: !!r.bloqueio_renovado } : {}), // #621 só o que o contato abriu

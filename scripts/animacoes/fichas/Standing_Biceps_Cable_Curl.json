@@ -1,0 +1,9 @@
+{
+  "molde": "rosca_barra",
+  "implemento": {"barra": null, "polia": {"acessorio": "barra", "topo": [0, -0.32, 0.12]}},
+  "pegada": {"eixo": [-1, 0, 0]},
+  "adaptacao": "A distância da polia é estimativa: um passo curto, com o cabo quase em pé no começo.",
+  "fontes": [
+    {"titulo": "Cable Straight Bar Biceps Curl (PTWill)", "url": "https://ptwill.com/exercises/cable-straight-bar-biceps-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "polia baixa de frente, um passo atrás, palma para cima na largura dos ombros, cotovelo parado, barra até o alto do peito, erros"}
+  ]
+}

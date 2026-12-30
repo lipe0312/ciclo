@@ -12,13 +12,11 @@
 .cm-meta-secao p{overflow-wrap:anywhere}
 .cm-meta-linha{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:48px}
 .cm-meta-linha>div:first-child{min-width:0}
+.cm-meta-linha>.campo-n-wrap{flex:none}
 .cm-meta-campo{display:grid;gap:var(--sp-2)}
 /* #545 o pé da folha: uma linha de status de 44 px reservada (nada se desloca), colada ao fundo da folha enquanto ela rola */
 .cm-status{position:sticky;bottom:calc(var(--sp-4) * -1);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-height:var(--alvo);padding-block:var(--sp-1);background:var(--sup);border-top:1px solid var(--borda);z-index:1}
 .cm-status .dica{margin:0}
-.cm-meta-passo{display:flex;align-items:center;gap:var(--sp-2);flex:none}
-.cm-meta-passo output{width:96px;text-align:center;font-variant-numeric:tabular-nums;font-size:16px;font-weight:700}
-.cm-meta-passo output span{font-size:12px}
 
 .cm-meta-historico summary{display:grid;grid-template-columns:16px minmax(0,1fr) 16px;align-items:center;gap:var(--sp-2);min-height:var(--alvo);cursor:pointer;color:var(--sub);font-size:13px;font-weight:600;list-style:none}
 .cm-meta-historico summary::-webkit-details-marker{display:none}
@@ -38,7 +36,7 @@
   .sheet:has(>.cm-metas-folha){top:20px;right:24px;bottom:20px;left:auto;width:420px;max-height:none;margin:0;border-radius:28px;padding:16px 20px}
 }
 @media (max-width:360px){
-  .cm-meta-linha:has(.cm-meta-passo){flex-wrap:wrap;gap:var(--sp-2)}
-  .cm-meta-passo{margin-inline-start:auto}
+  .cm-meta-linha:has(.campo-n-wrap){flex-wrap:wrap;gap:var(--sp-2)}
+  .cm-meta-linha>.campo-n-wrap{margin-inline-start:auto}
 }
 

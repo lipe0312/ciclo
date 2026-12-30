@@ -10,10 +10,12 @@ import { useEffect, useState, useRef } from "preact/hooks";
 import { C, S, calc, commit, mesclarRascunho, perfilSync, rascunhoPP, today } from "../../lib/store/index.ts";
 import { Pendentes } from "../../lib/conflito/index.tsx";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
-import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, ehContaEmRevisao, queue, send } from "../../lib/api/index.ts";
+import { SEM_REDE, erroHumano } from "../../lib/aviso/texto.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { go, href, replace } from "../../lib/roteador/index.ts";
-import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { setSubPriorities } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { BODY, DIET, GOALS, LEVELS, LIM } from "../../lib/perfil-dados.ts";
@@ -21,7 +23,7 @@ import { DEFAULT_GYMS } from "../../lib/store/index.ts";
 import { ConfirmaIdade } from "../../lib/ui/confirma-idade.tsx";
 import { limparDispensaCheckup } from "../../lib/faixa-checkup/index.tsx";
 import { lsGet, lsSet, setPath } from "../../lib/util.ts";
-import { garantirSemana } from "../semana/estado.ts";
+import { adotarSemana, garantirSemana, lerSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import { TelaIa, TelaIaAcesso } from "./ia.tsx";
@@ -37,20 +39,22 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Escolha, GrupoEscolha } from "../../lib/ui/escolha.tsx";
 import { TopoPassos } from "../../lib/ui/topo-passos.tsx";
 import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
+import { CenaDaVez, Reacao, ReacaoCurta, VARIAS, carregarCenas, chaveDaReacao, cenasDaIda, focarTitulo, manterAVista, mostrarIdade } from "./ritmo.tsx";
+import { RITMO_PECA } from "../../lib/ritmo-pp.ts";
 import "./pp.css";
 
 const KEY = "ciclo:pp";
-/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). */
+/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). `musculos`: o passo já foi aberto. */
 const pp = (() => {
-  const s = lsGet<{ step?: unknown; semDor?: boolean }>(KEY, {});
+  const s = lsGet<{ step?: unknown; semDor?: boolean; musculos?: boolean }>(KEY, {});
   const step = typeof s.step === "number" ? (s.step > 0 ? C.PASSOS_PP[s.step] ?? "" : "") : typeof s.step === "string" ? s.step : "";
-  return { step: step as string, semDor: !!s.semDor };
+  return { step: step as string, semDor: !!s.semDor, musculos: !!s.musculos };
 })();
 const savePP = () => lsSet(KEY, pp);
 
 /** Conta nova = Primeiros passos pendentes (com servidor). É o `contaNova` do caminho: abre com o acolhimento e cria os lugares. */
 const novaConta = () => SERVER && S.onboarding !== "concluido";
-const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor });
+const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor, viuMusculos: pp.musculos });
 
 // ---------- salvar a cada resposta ----------
 let salvo: "" | "salvando" | "salvo" | "aparelho" = "";
@@ -136,11 +140,11 @@ const Salvo = () => perfilSync.abertos?.length ? <Pendentes /> : <p class="small
 type PropsTela = { tentou: boolean; ir: (id: string) => void };
 
 // ---------- abertura ----------
-const ABERTURA: [string, string][] = [["target", "Seu objetivo e os músculos que mais importam"], ["cal", "Onde e em quais dias você treina"], ["body", "Experiência, dores e dados básicos"]];
+const ABERTURA: [string, string][] = [["target", "Seu objetivo, o que atrapalha e há quanto tempo você treina"], ["cal", "Onde e em quais dias você treina"], ["spark", "O que mais quer cuidar e se você usa IA"], ["body", "Músculos, dores e dados básicos"]];
 function Abertura() {
   const total = C.caminhoPP(S.profile, ctxPP()).length;
   return <><ul class="pp-dicas">{ABERTURA.map(([i, t]) => <li key={i}><Icon id={i} /><span>{t}</span></li>)}</ul>
-    <Dica estado="info" cls="pp-dica">Cerca de 2 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
+    <Dica estado="info" cls="pp-dica">Cerca de 3 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
 }
 
 // ---------- objetivo ----------
@@ -156,11 +160,23 @@ function escolherObjetivo(id: string) {
 }
 function Objetivo() {
   const [mais, setMais] = useState(false);
-  const g = S.profile.goal, info = C.GOAL_INFO[g.id as C.GoalId], todos = mais || GOALS.findIndex((o) => o.id === g.id) >= VISIVEIS;
+  const g = S.profile.goal, todos = mais || GOALS.findIndex((o) => o.id === g.id) >= VISIVEIS;
   return <><GrupoEscolha rotulo="Objetivo">{(todos ? GOALS : GOALS.slice(0, VISIVEIS)).map((o) =>
       <Escolha key={o.id} on={g.id === o.id} titulo={o.nm} sub={o.desc} onClick={() => escolherObjetivo(o.id)} />)}</GrupoEscolha>
-    {!todos && GOALS.length > VISIVEIS && <Botao v="texto" cls="pp-mais" onClick={() => setMais(true)}><Lucide nome="chevron-down" tam={20} />Ver mais {GOALS.length - VISIVEIS} objetivos</Botao>}
-    {info && <p class="pp-muda" aria-live="polite"><b>O que muda:</b> {info.muda}</p>}</>;
+    {!todos && GOALS.length > VISIVEIS && <Botao v="texto" cls="pp-mais" onClick={() => setMais(true)}><Lucide nome="chevron-down" tam={20} />Ver mais {GOALS.length - VISIVEIS} objetivos</Botao>}</>;
+}
+
+// ---------- #653 as duas perguntas gerais (opcionais, um toque) ----------
+const Barreira = () => <GrupoEscolha rotulo="O que mais atrapalha">{(Object.entries(C.BARREIRAS) as [C.Barreira, string][]).map(([v, nm]) =>
+  <Escolha key={v} on={S.profile.barreira === v} titulo={nm} onClick={() => { S.profile.barreira = S.profile.barreira === v ? null : v; mudou("barreira"); }} />)}</GrupoEscolha>;
+function Acompanhar() {
+  const v = S.profile.acompanhar;
+  const marcar = (lista: C.Acompanhar[] | null) => { S.profile.acompanhar = lista && (Object.keys(C.ACOMPANHAR) as C.Acompanhar[]).filter((x) => lista.includes(x)); mudou("acompanhar"); };
+  const tirar = (k: C.Acompanhar) => { const resto = v!.filter((x) => x !== k); marcar(resto.length ? resto : null); }; // nada marcado = sem resposta
+  return <GrupoEscolha tipo="checkbox" rotulo="O que você quer cuidar (pode marcar várias)">{(Object.entries(C.ACOMPANHAR) as [C.Acompanhar, string][]).map(([k, nm]) => {
+      const on = !!v?.includes(k);
+      return <Escolha key={k} tipo="checkbox" on={on} titulo={nm} onClick={() => (on ? tirar(k) : marcar([...(v ?? []), k]))} />;
+    })}<Escolha tipo="checkbox" on={!!v && !v.length} titulo="Só o treino por enquanto" onClick={() => marcar(v && !v.length ? null : [])} /></GrupoEscolha>;
 }
 
 // ---------- músculos ----------
@@ -175,10 +191,10 @@ function Sugestao() {
 }
 const Prioridades = () => <><Sugestao /><SeletorGrupos onChange={() => mudou("musculos")} /></>;
 
-// ---------- onde e casa ----------
-const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "halteres, elástico e barra fixa", "home"]];
+// ---------- onde (e casa, que saiu do caminho e abre no próprio link) ----------
+const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "peso do corpo ou o que você tiver", "home"]];
 /** Conta nova: a resposta vira o(s) lugar(es). A academia sai com os aparelhos mais comuns (ajusta depois em Academias); a Casa,
- *  só com o que a pessoa marcou no passo "O que você tem em casa" (nada marcado = peso do corpo). */
+ *  só com o que a pessoa informou de equipamento (sem nada = peso do corpo; depois ela ajusta em Academias). */
 function aplicarLugares(places: readonly string[]) {
   const acad = places.includes("academia"), casa = places.includes("casa");
   const mk = (id: string, name: string, kind: C.PlaceKind, equipment: readonly string[]) => ({ id, name, kind, equipment: [...equipment], busyHours: [] as string[] });
@@ -198,7 +214,6 @@ function Onde() {
   };
   return <><GrupoEscolha tipo="checkbox" rotulo="Onde você treina (pode marcar os dois)">{LUGARES.map(([k, nm, d, ic]) =>
       <Escolha key={k} tipo="checkbox" icone={ic} on={places.includes(k)} titulo={nm} sub={d} onClick={() => toggle(k)} />)}</GrupoEscolha>
-    {places.length > 0 && <p class="pp-muda" aria-live="polite">{places.includes("casa") ? "Marcou Casa: a próxima pergunta é o que você tem lá." : "Sem Casa marcada, a pergunta sobre equipamentos sai do caminho."}</p>}
     {!novaConta() && S.gyms.length > 0 && <p class="small sub pp-muda">Seus lugares ficam como estão ({S.gyms.map((x) => x.name).join(", ")}). Para mexer nos aparelhos, use <a class="link44 tx" href="#academias">Academias</a>.</p>}</>;
 }
 function Casa() {
@@ -212,17 +227,15 @@ function Casa() {
 }
 
 // ---------- rotina e experiência ----------
-const DURACAO = { inicio: 60, passo: 15, min: 30, max: 180 };
 function Rotina({ tentou }: PropsTela) {
   const pr = S.profile;
   const alternar = (d: string) => {
     const a = pr.daysUsual.includes(d) ? pr.daysUsual.filter((x) => x !== d) : [...pr.daysUsual, d];
     pr.daysUsual = C.DOWS.filter((x) => a.includes(x)); pr.daysTarget = pr.daysUsual.length ? Math.min(7, pr.daysUsual.length) : null; mudou("rotina");
   };
-  const passo = (d: number) => { pr.minutes = pr.minutes == null ? DURACAO.inicio : Math.min(DURACAO.max, Math.max(DURACAO.min, pr.minutes + d)); mudou("rotina"); };
   return <><DiasAneis dias={pr.daysUsual} onAlternar={alternar} falta={tentou && !pr.daysUsual.length} />
-    <div class="pp-campo"><span class="pp-rot" id="pp-dur">Duração do treino</span>
-      <div class={`pp-stepper${tentou && pr.minutes == null ? " falta" : ""}`} role="group" aria-labelledby="pp-dur"><Stepper value={pr.minutes} step={DURACAO.passo} unit=" min" onStep={passo} /></div></div></>;
+    <div class="pp-campo"><span class="pp-rot">Duração do treino</span>
+      <div class={`pp-duracao${tentou && pr.minutes == null ? " falta" : ""}`}><CampoNumero tipo="duracao" rotulo="Duração do treino" largo valor={pr.minutes} onMuda={(v) => { pr.minutes = v; mudou("rotina"); }} /></div></div></>;
 }
 const Experiencia = () => <GrupoEscolha rotulo="Há quanto tempo você treina">{LEVELS.map(([v, nm, d]) =>
   <Escolha key={v} on={S.profile.level === v} titulo={nm} sub={d} onClick={() => { S.profile.level = v as 0 | 1 | 2 | 3; mudou("experiencia"); }} />)}</GrupoEscolha>;
@@ -256,7 +269,7 @@ const ladoDe = (ps: Dor[]): "e" | "d" | "ambos" | null => {
 const NOME_LADO = { e: " · lado esquerdo", d: " · lado direito", ambos: " · os dois lados" };
 function Dores() {
   const fim = () => { pararPulso(); commit(); };
-  const travado = () => { const t = SERVER && idadePendente.presa; if (t) toast(TRAVA_IDADE); return t; }; // #565 dor vai direto ao servidor: espera a idade
+  const travado = () => { const t = tentouSemIdade(); if (t) toast(travaIdade()); return t; }; // #565 dor vai direto ao servidor: espera a idade
   const alternar = (b: (typeof BASES)[number]) => {
     if (travado()) return;
     const ps = doresDa(b.base);
@@ -291,10 +304,25 @@ function Dores() {
 }
 
 // ---------- corpo ----------
-/** #565 idade de menor digitada e sem resposta. Só em memória (nada vai ao rascunho nem ao servidor): trava Continuar, Pular e
- *  Gerar até a pessoa digitar 18 ou mais ou confirmar. `txt`: o que volta ao campo se o passo for reaberto. */
-export const idadePendente = { presa: false, txt: "", passos: new Set<string>() };
-const TRAVA_IDADE = `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.`;
+/** #565 idade de menor digitada e sem resposta: trava Continuar, Pular e Gerar até a pessoa digitar 18 ou mais ou confirmar. #659 ao
+ *  sair do campo ou tentar avançar, o aparelho guarda só que a pergunta está aberta (recarregar não a tira). `txt`, o que volta ao campo se o passo for reaberto, é a
+ *  idade digitada: só em memória e só desta conta, nunca no aparelho nem no servidor. */
+const digitada = { conta: "", txt: "" };
+export const idadePendente = {
+  get presa() { return rascunhoPP.idadePresa(); },
+  set presa(v: boolean) { rascunhoPP.prenderIdade(v); },
+  get txt() { return digitada.conta === (S.account?.id ?? "") ? digitada.txt : ""; },
+  set txt(txt: string) { Object.assign(digitada, { conta: S.account?.id ?? "", txt }); },
+  passos: new Set<string>(),
+};
+/** Com o campo vazio (corrigiu, ou recarregou o app) não há o que confirmar: a dica pede a idade. */
+const travaIdade = () => (idadePendente.txt.trim() ? `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.` : "Informe a sua idade para continuar.");
+/** #659 A trava na hora do toque (outra aba pode ter marcado depois do último desenho). Tentar avançar marca o aparelho. */
+function tentouSemIdade(): boolean {
+  if (!SERVER || !idadePendente.presa) return false;
+  rascunhoPP.marcarIdade(true);
+  return true;
+}
 /** Idade, altura e peso: campo de número, vazio até a pessoa digitar. Valor fora do limite não grava (avisa embaixo). */
 function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weightKg"; rotulo: string; unidade: string; decimal?: boolean }) {
   const [lo, hi] = LIM[k], v = S.profile[k];
@@ -304,16 +332,23 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   // #481 idade abaixo de 18: a resposta não some em silêncio. A idade antiga sai do perfil na hora (só no aparelho). #565 a idade
   // menor fica só neste campo até a pessoa confirmar: nada vai ao rascunho nem ao servidor antes do "Sim".
   const [saiu, setSaiu] = useState(false);
+  // #659 saiu do campo (ou do passo) sem responder: a marca fica no aparelho. Confirmada, não volta a marcar
+  const confirmada = useRef(false);
+  const marcar = () => { if (presa() && SERVER && !confirmada.current) rascunhoPP.marcarIdade(true); };
+  useEffect(() => marcar, []);
   const campo = useRef<HTMLInputElement>(null);
   const n = Number(txt.replace(",", ".")), ehMenor = (x: number) => k === "age" && Number.isFinite(x) && x > 0 && x < C.IDADE_MINIMA;
   const menor = ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
   // com 2 dígitos já é a idade inteira; com 1 ("2" de "25"), só depois de sair do campo
   const confirmar = SERVER && menor && n >= 1 && (saiu || txt.trim().length >= 2);
+  // #659 a pergunta abriu com o campo em uso: os botões dela não ficam atrás do rodapé (reabrir o passo não rola)
+  const abriu = useRef(confirmar);
+  useEffect(() => { if (confirmar && !abriu.current) mostrarIdade(campo.current); abriu.current = confirmar; }, [confirmar]);
   const onInput = (e: Event) => {
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
     if (k === "age" && SERVER) {
-      if (ehMenor(x)) idadePendente.presa = true; else if (x >= lo && x <= hi) { idadePendente.presa = false; completarConta(S.profile.sex ?? ""); }
+      if (ehMenor(x)) idadePendente.presa = true; else if (x >= C.IDADE_MINIMA) { idadePendente.presa = false; completarConta(S.profile.sex ?? ""); }
       idadePendente.txt = t; commit();
     }
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
@@ -322,10 +357,11 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   };
   const corrigir = () => { setTxt(""); idadePendente.txt = ""; setSaiu(false); campo.current?.focus?.(); };
   return <><div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
-    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => setSaiu(true)} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
+    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => { setSaiu(true); marcar(); if (confirmar) mostrarIdade(campo.current); }} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
-    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })} />}</>;
+    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })
+      .catch((e) => { if (ehContaEmRevisao(e)) { confirmada.current = true; rascunhoPP.marcarIdade(false); } throw e; })} />}</>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "prefere não dizer" };
 /** O valor da conta (C.SEXOS) de cada resposta do perfil de treino; #570 "Prefiro não dizer" completa a conta como nao_informado. */
@@ -363,19 +399,17 @@ function Faltando({ itens }: { itens: C.Falta[] }) {
     <p class="small"><b>Para gerar a semana, falta responder:</b></p>
     <ul class="pp-falta-l">{itens.map((f) => <li key={f.rotulo}>{f.passo ? <a class="link44" href={href("primeiros-passos", [f.passo])}>{f.rotulo}</a> : f.rotulo}</li>)}</ul></div></div>;
 }
-/** O passo que cada linha do eco reabre (o eco é texto fixo do core, na ordem objetivo, rotina, dor, peso do corpo). */
-function passoDoEco(e: C.EcoPP, caminho: readonly string[]): string {
-  if (e.faz.includes("Mapa de dores")) return "dores";
-  if (e.faz.includes("peso do corpo")) return caminho.includes("casa") ? "casa" : "onde";
-  return /^\d/.test(e.disse) ? "rotina" : "objetivo";
-}
 function Resumo({ ir }: PropsTela) {
   garantirLugares();
-  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains), cam = C.caminhoPP(S.profile, ctxPP());
-  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o treino faz"><p class="kicker">Você disse, o treino faz</p>
-      <div class="linhas">{eco.map((e) => <Linha key={e.disse} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(passoDoEco(e, cam))} />)}</div></Cartao>}
+  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains), ia = C.iaNoResumoPP(S.profile);
+  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o app faz"><p class="kicker">Você disse, o app faz</p>
+      <div class="linhas">{eco.map((e) => <Linha key={e.passo} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(e.passo)} />)}</div></Cartao>}
+    {/* com os Primeiros passos pendentes, o Perfil ainda não abre: o link só aparece depois */}
+    {ia && <Dica estado="info" cls="pp-dica pp-peso">{ia}{" "}{novaConta() ? "Fica em Perfil → Sua IA." : <a class="link44 tx" href="#perfil/ia">Perfil → Sua IA</a>}</Dica>}
+    {C.soPesoDoCorpo(S.profile) && !S.gyms.some((g) => g.equipment.length) && <Dica estado="info" cls="pp-dica pp-peso">{C.AVISO_PESO_DO_CORPO_PP}{" "}
+      <a class="link44 tx" href={href("primeiros-passos", ["casa"])}>{C.LINK_PESO_DO_CORPO_PP}</a></Dica>}
     <Cartao tag="section" cls="pp-previa" aria-label="Primeiro treino"><p class="kicker">Primeiro treino · prévia</p><h2>{plan.name}</h2>
-      <p class="small sub num">{plan.items.length} exercícios · {plan.setsTotal} séries · cerca de {plan.estMinutes} min</p>
+      <p class="small sub num">{C.avisoTreinoVazio(plan) ?? `${plan.items.length} exercícios · ${plan.setsTotal} séries · cerca de ${plan.estMinutes} min`}</p>
       <ul class="pp-prev">{plan.items.slice(0, 4).map((i) => <li key={i.exerciseId}><span>{i.nm}</span><span class="sub num">{i.sets} × {i.reps.join("–")}</span></li>)}</ul>
       <p class="small sub">{plan.items.length > 4 ? `+ ${plan.items.length - 4} no treino completo. ` : ""}Tudo muda depois no Perfil.</p></Cartao>
     {/* #79 sem academia o botão "Gerar" funciona; a tela de pronto repete o aviso uma vez */}
@@ -387,6 +421,8 @@ interface Passo { nome: string; Tela: (p: PropsTela) => any }
 export const PASSOS: Record<C.IdPassoPP, Passo> = {
   abertura: { nome: "Boas-vindas", Tela: Abertura },
   objetivo: { nome: "Objetivo", Tela: Objetivo },
+  barreira: { nome: "O que atrapalha", Tela: Barreira },
+  acompanhar: { nome: "Além do treino", Tela: Acompanhar },
   musculos: { nome: "Músculos", Tela: Prioridades },
   onde: { nome: "Onde treina", Tela: Onde },
   casa: { nome: "O que tem em casa", Tela: Casa },
@@ -397,53 +433,104 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
   resumo: { nome: "Resumo", Tela: Resumo },
   comovoce: { nome: "Como você se vê", Tela: ComoVoce },
   comida: { nome: "Comida", Tela: Comida },
-  // #133 Sua IA: fora do caminho (#480), abre no próprio link
+  // #133 Sua IA: `ia` está no caminho (#653); `iaacesso` fica fora e abre no próprio link
   ia: { nome: "Sua IA", Tela: () => <TelaIa onMudou={() => mudou("ia")} /> },
-  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", ["resumo"])); }} /> },
+  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", [C.passoSeguinte(S.profile, ctxPP(), "iaacesso")!])); }} /> },
 };
 
-async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
+/** O que impede gerar agora: a idade sem resposta (#565) ou uma pergunta obrigatória em branco. `passo`: onde se resolve. */
+function barreiraDeGerar(): { motivo: string; passo: string; faltando: C.Falta[] } | null {
+  if (tentouSemIdade()) return { motivo: travaIdade(), passo: "corpo", faltando: [] };
   const v = C.validarParaGerar(S.profile);
-  setFalta(v.faltando);
-  if (!v.ok) return toast(`Falta responder: ${v.faltando.map((f) => f.rotulo.toLowerCase()).join(", ")}.`);
-  setBusy(true);
+  return v.ok ? null : { motivo: `Falta responder: ${v.faltando.map((f) => f.rotulo.toLowerCase()).join(", ")}.`, passo: v.faltando[0].passo ?? "resumo", faltando: v.faltando };
+}
+/** A pergunta que está na tela agora ("" fora dos Primeiros passos): quem saiu do resumo não é puxado para o Hoje. */
+let passoNaTela = "";
+/** Enquanto a tela de carregamento baixa, um 2º toque não dispara outra geração (depois, a própria geração segura). */
+let abrindoGeracao = false;
+/** A geração vive fora da tela (dá para sair e voltar): com o pedido no ar, ou com a semana já salva, o Pular não grava por cima. */
+let semanaNoAr = false, semanaSalva = false;
+/** #655 "Gerar a minha semana": grava o que foi respondido e mostra a tela de carregamento que já existe, com o que saiu de cada etapa. */
+async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
+  if (abrindoGeracao) return;
+  const b = barreiraDeGerar();
+  setFalta(b?.faltando ?? []);
+  if (b) return toast(b.motivo);
+  abrindoGeracao = true;
   try {
-    garantirLugares();
-    S.profile.meta = { ...S.profile.meta, filledBy: "app", confirmed: true, checkup: "feito" }; limparDispensaCheckup();
-    const c = calc();
-    S.ui.locked = false; S.ui.planSource = undefined; S.ui.minutes = c.minutes; S.ui.format = c.dynamics; S.ui.minutesSet = true;
-    S.ui.daysLeft = Math.min(4, Math.max(1, c.daysTarget));
-    const plan = computePlan(true);
-    if (SERVER) {
+    const { gerarSemanaComModal } = await import("../treino/gerando.tsx");
+    const nova = novaConta();
+    /** Tudo aqui pode repetir ("Tentar de novo", ou recarregar no meio e tocar de novo): são as mesmas chaves no servidor. */
+    const gravar = async () => {
+      garantirLugares();
+      S.profile.meta = { ...S.profile.meta, filledBy: "app", confirmed: true, checkup: "feito" }; limparDispensaCheckup();
+      const c = calc();
+      S.ui.locked = false; S.ui.planSource = undefined; S.ui.minutes = c.minutes; S.ui.format = c.dynamics; S.ui.minutesSet = true;
+      S.ui.daysLeft = Math.min(4, Math.max(1, c.daysTarget));
+      const plan = computePlan(true); // com as respostas deste momento
+      if (!SERVER) return;
       clearTimeout(timer); pendente = null;
       const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
       const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de, espera: esperaDe(respostas) });
       for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
       await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
+      const agora = barreiraDeGerar(); // a folha pode ter sido fechada e uma resposta mudada no meio
+      if (agora) throw erroHumano(new Error(agora.motivo));
       await api("PATCH", "/api/account", { onboarding: "concluido" });
       if (!salvo.conflitos && !perfilSync.abertos?.length) rascunhoPP.limpar(); // #630
-      // a casca já carregou a semana no boot (sem perfil → "sem semana"); sem recarregar aqui o Hoje abria vazio até o F5
-      await garantirSemana(true);
-    }
-    S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
-  } catch (e) { toast(mensagemErro(e)); setBusy(false); }
+    };
+    let salva = false;
+    const pedir = async () => {
+      if (!salva) { semanaSalva = false; await gravar(); salva = semanaSalva = true; }
+      // a casca já carregou a semana no boot (sem perfil → "sem semana"): sem ler de novo o Hoje abria vazio até o F5
+      const r = await lerSemana();
+      // gravou e concluiu: só faltou ler; dizer "não deu para gerar" seria mentira
+      if ("falha" in r) throw Object.assign(erroHumano(new Error(`A semana foi salva e falta carregar. ${r.falha === "offline" ? SEM_REDE : "Tente de novo."}`)), { titulo: "Semana salva" });
+      return { week: r.week, etapas: C.etapasDaSemanaPP(S.profile, r.week, { contaNova: nova, dores: S.pains, semDor: pp.semDor }) };
+    };
+    const verHoje = () => { go("#hoje"); focarTitulo(); };
+    gerarSemanaComModal({
+      pedir, pendente: (on) => { semanaNoAr = on; setGerando(on); }, titulos: nova ? C.TITULOS_CONTA_NOVA_PP : undefined,
+      impedimento: () => {
+        const x = barreiraDeGerar();
+        return x && { motivo: x.motivo, ir: () => { setFalta(x.faltando); go(href("primeiros-passos", [x.passo])); } };
+      },
+      adotar: (week) => {
+        semanaSalva = false;
+        if (week) adotarSemana(week as Parameters<typeof adotarSemana>[0]); else void garantirSemana(true);
+        S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit();
+        if (passoNaTela !== "resumo") return toast("Semana gerada", { acao: { rotulo: "Ver", fn: verHoje } });
+        toast("Semana gerada"); verHoje();
+      },
+    });
+  } catch (e) { toast(mensagemErro(e)); }
+  finally { abrindoGeracao = false; }
 }
 
 /** Pular por agora: salva o que já foi respondido (nunca valida o perfil inteiro), marca "pulado" e vai para o Hoje. */
-async function pular(passo: string, setBusy: (b: boolean) => void) {
+async function pular(passo: string, setBusy: (b: boolean) => void, semResposta: () => void) {
+  if (abrindoGeracao || semanaNoAr) return toast("Ainda estou gerando a sua semana. Falta pouco.", { tom: "info" });
   setBusy(true);
   try {
+    if (semanaSalva) { // a conta já foi concluída no servidor: só faltou ler a semana
+      semanaSalva = false; S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; void garantirSemana(true); commit(); go("#hoje");
+      return;
+    }
     await salvarPasso(passo);
     S.profile.meta = { ...S.profile.meta, checkup: "pulado" };
-    if (SERVER) { await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } }); await send("PATCH", "/api/account", { onboarding: "concluido" }); }
-    S.onboarding = "concluido"; pp.step = ""; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
+    if (SERVER) {
+      await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } });
+      if (tentouSemIdade()) { setBusy(false); return semResposta(); } // #659 marcada no meio (outra aba): a conta não conclui
+      await send("PATCH", "/api/account", { onboarding: "concluido" });
+    }
+    S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
 
 /** No computador: o caminho de agora, com estado (feito, agora, falta) em ícone e palavra; o que já passou reabre com um toque. */
 function Caminho({ id, caminho, n, ir }: { id: string; caminho: readonly C.IdPassoPP[]; n: number; ir: (id: string) => void }) {
   const i = caminho.indexOf(id as C.IdPassoPP);
-  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)", !caminho.includes("casa") && "O que tem em casa (sem Casa marcada)"].filter(Boolean);
+  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)"].filter(Boolean);
   return <aside class="pp-lado" aria-label="Seu caminho no Perfil de treino">
     <p class="kicker">Perfil de treino · <span class="num">{n} de {caminho.length}</span></p>
     <p class="pp-lado-t">Seu treino sai das suas respostas.</p>
@@ -463,49 +550,97 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const [falta, setFalta] = useState<C.Falta[]>([]);
   // toques em Continuar com a trava aberta, por passo (0 = não tentou): a dica vira atenção e pulsa
   const [tentativa, setTentativa] = useState<{ id: string; n: number } | null>(null);
+  // #655 cenas que faltam tocar antes da pergunta `passo` (só nasce no Continuar: Voltar e link nunca trazem cena)
+  const [cena, setCena] = useState<{ passo: string; fila: C.CenaPP[] } | null>(null);
   const ctx = ctxPP(), parte = route.parts[0];
   const id: C.IdPassoPP = parte ? C.passoDaRota(parte, S.profile, ctx)
-    : pp.step ? C.passoDaRota(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
+    : pp.step ? C.passoDeRetomada(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
   useEffect(() => { if (parte !== id) replace(href("primeiros-passos", [id])); }, [parte, id]);
-  useEffect(() => { pp.step = id; savePP(); scrollTo(0, 0); }, [id]);
+  useEffect(() => { pp.step = id; savePP(); scrollTo(0, 0); setCena((c) => (c && c.passo !== id ? null : c)); }, [id]);
+  useEffect(() => { carregarCenas(); }, []);
   const tentou = tentativa?.id === id ? tentativa.n : 0;
   // A escolha do quiz entra na fila de escritas antes de abrir o Perfil e salvar outra configuração.
   useEffect(() => () => { if (pendente === "ia" || pendente === "iaacesso") void salvarPasso(pendente); }, []);
   const P = PASSOS[id], txt = C.TEXTO_PASSOS_PP[id], Tela = P.Tela;
-  const caminho = C.caminhoPP(S.profile, ctx), { n, total } = C.progressoPP(S.profile, ctx, id);
+  const emCena = cena?.passo === id ? cena.fila[0] : undefined;
+  // #656 sentido da troca: fica o mesmo enquanto a pergunta está na tela (primeira abertura não se move)
+  const sentido = useRef<{ id: string; dir: C.DirecaoPP }>({ id, dir: "nenhuma" });
+  if (sentido.current.id !== id) sentido.current = { id, dir: C.direcaoPP(S.profile, ctx, sentido.current.id, id) };
+  // #656 o foco vai ao título a cada troca (depois da cena, se houver), sem rolar; nunca na primeira abertura
+  const [gerando, setGerando] = useState(false), [anuncio, setAnuncio] = useState("");
+  passoNaTela = id;
+  useEffect(() => () => { passoNaTela = ""; }, []);
+  const titulo = useRef<HTMLHeadingElement>(null), focado = useRef<string>(id), pe = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (emCena || focado.current === id) return;
+    focado.current = id; titulo.current?.focus?.({ preventScroll: true });
+  }, [id, emCena]);
+  // #653 aberto uma vez, Músculos fica no caminho até a pessoa voltar ao objetivo
+  if (id === "musculos") pp.musculos = true; else if (id === "objetivo" || id === "abertura") pp.musculos = false;
+  const caminho = C.caminhoPP(S.profile, ctxPP()), { n, total } = C.progressoPP(S.profile, ctxPP(), id);
   const presa = SERVER && idadePendente.presa;
-  const trava = presa ? TRAVA_IDADE : C.travaPasso(id, S.profile), ultimo = id === "resumo";
-  const ir = (p: string) => { void salvarPasso(id); go(href("primeiros-passos", [p])); };
-  const anterior = C.passoAnterior(S.profile, ctx, id);
-  /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. */
+  const trava = presa ? travaIdade() : C.travaPasso(id, S.profile), ultimo = id === "resumo";
+  const ir = (p: string) => { setCena(null); void salvarPasso(id); go(href("primeiros-passos", [p])); };
+  const anterior = C.passoAnterior(S.profile, ctxPP(), id);
+  const seguirCena = (qual: C.CenaPP) => setCena((c) => (c?.fila[0] !== qual ? c : c.fila.length > 1 ? { passo: c.passo, fila: c.fila.slice(1) } : null));
+  /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. #659 e o foco vai à pergunta. */
+  const levar = useRef(false);
+  useEffect(() => { if (levar.current && id === "corpo" && !emCena) { levar.current = false; mostrarIdade(pe.current, true); } }, [id, emCena, tentou]);
   const semResposta = () => {
+    levar.current = true; setCena(null);
     setTentativa({ id: "corpo", n: tentou + 1 });
     if (id !== "corpo") go(href("primeiros-passos", ["corpo"]));
   };
   const continuar = () => {
-    if (presa) return semResposta();
-    if (ultimo) return concluir(setBusy, setFalta);
-    if (trava) return setTentativa({ id, n: tentou + 1 });
-    const prox = id === "ia" ? "iaacesso" : C.passoSeguinte(S.profile, ctx, id);
-    if (prox) ir(prox);
+    if (conferirCampos()) return; // #652 duração digitada: grava a válida; a inválida fica aberta com "De X a Y" e segura o passo
+    if (tentouSemIdade()) return semResposta();
+    if (emCena) return seguirCena(emCena); // um toque pula
+    if (ultimo) return concluir(setGerando, setFalta);
+    if (C.travaPasso(id, S.profile)) return setTentativa({ id, n: tentou + 1 }); // lida agora: o campo acabou de gravar
+    const prox = C.passoSeguinte(S.profile, ctxPP(), id);
+    if (!prox) return;
+    const fila = cenasDaIda(id, prox);
+    ir(prox);
+    if (fila.length) setCena({ passo: prox, fila });
   };
   const feito = S.onboarding === "concluido" || !SERVER;
   const porClaude = S.profile.meta?.filledBy === "claude" && !S.profile.meta.confirmed;
   const primeiro = n === 1;
-  return <div class="pp pp-adapt">
+  const retomada = C.retomadaPP(id, S.profile);
+  const reacao = C.reacaoPP(id, S.profile, { dores: S.pains, semDor: pp.semDor && !semLado.size });
+  // a reação da pergunta que já abriu respondida (Voltar, link) não anima de novo; resposta nova volta a animar
+  const naTela = emCena ? "" : id, chave = reacao ? chaveDaReacao(id, reacao) : null;
+  const jaVinha = useRef<{ id: string; chave: string | null }>({ id: "", chave: null });
+  if (jaVinha.current.id !== naTela) jaVinha.current = { id: naTela, chave: naTela ? chave : null };
+  else if (jaVinha.current.chave !== chave) jaVinha.current.chave = null;
+  const parada = jaVinha.current.chave !== null;
+  // a reação vem no conteúdo, depois das opções (nunca no rodapé fixo, que as cobriria); em Músculos é uma linha no rodapé.
+  // Com ela na tela, o "Rascunho salvo" dá o lugar (o botão não se move; o aviso de sem sinal e o de conflito continuam)
+  const mostraSalvo = !reacao || !!emCena || salvo === "aparelho" || !!perfilSync.abertos?.length;
+  return <div class="pp pp-adapt" style={`--pp-ritmo:${RITMO_PECA}`}>
     <Caminho id={id} caminho={caminho} n={n} ir={ir} />
     <div class="pp-col">
       <TopoPassos n={n} total={total} rotulo="Perfil de treino" voltarRotulo="Voltar uma pergunta" onVoltar={anterior ? () => ir(anterior) : undefined}
-        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => presa ? semResposta() : pular(id, setBusy), disabled: busy }} />
-      {porClaude && primeiro && <div class="note pp-nota"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
-      {primeiro && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><Botao v="texto" href="#mais/instalar/primeiros-passos">Veja como instalar o app</Botao></div>}
-      <h1 class="pp-q">{txt.title}</h1><p class="sub pp-sub">{txt.sub}</p>
-      <div class={`pp-body ${classePulso()}`}><Tela tentou={tentou > 0} ir={ir} /></div>
-      {ultimo && falta.length > 0 && <Faltando itens={falta} />}
-      <div class="pp-cta">
-        {trava ? <><Pendentes /><Dica key={tentou} id="pp-trava" estado={tentou ? "atencao" : "falta"} role={tentou ? "alert" : undefined} cls={`pp-trava${tentou ? " on" : ""}`}>{trava}</Dica></> : <Salvo />}
-        <Botao v="pri" grande cheio carregando={busy && ultimo} aria-describedby={trava ? "pp-trava" : undefined} onClick={continuar}>
-          {id === "abertura" ? "Começar" : ultimo ? (busy ? "Gerando…" : "Gerar a minha semana") : "Continuar"}</Botao>
+        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => tentouSemIdade() ? semResposta() : pular(id, setBusy, semResposta), disabled: busy || gerando }} />
+      {/* #656 só isto se move; o progresso acima e o botão abaixo ficam parados */}
+      <div class="pp-quadro" key={emCena ? `${id}/${emCena}` : id} data-dir={sentido.current.dir}>
+        {emCena ? <CenaDaVez qual={emCena} seguir={() => seguirCena(emCena)} anunciar={setAnuncio} /> : <>
+          {porClaude && primeiro && <div class="note pp-nota"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
+          {primeiro && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><Botao v="texto" href="#mais/instalar/primeiros-passos">Veja como instalar o app</Botao></div>}
+          {retomada && <p class="pp-abre" id="pp-abre">{retomada}</p>}
+          <h1 class="pp-q" ref={titulo} tabIndex={-1} aria-describedby={retomada ? "pp-abre" : undefined}>{txt.title}</h1><p class="sub pp-sub">{txt.sub}</p>
+          <div class={`pp-body ${classePulso()}`} onClick={(e) => manterAVista(e, pe.current)}><Tela tentou={tentou > 0} ir={ir} /></div>
+          {id !== "musculos" && <div key={`r-${id}`} class="pp-vaga" aria-live="polite">{reacao && <Reacao key={chave!} r={reacao} fixa={VARIAS.has(id)} parada={parada} />}</div>}
+          {ultimo && falta.length > 0 && <Faltando itens={falta} />}
+        </>}
+      </div>
+      {/* a cena é anunciada sem tirar o foco de onde está; a região existe antes de o texto chegar */}
+      <p class="sr pp-anuncio" aria-live="polite">{anuncio}</p>
+      <div class="pp-cta" ref={pe}>
+        {id === "musculos" && !emCena && <div key="r-musculos" class="pp-vaga" aria-live="polite">{reacao && <ReacaoCurta key={chave!} r={reacao} parada={parada} />}</div>}
+        {trava && !emCena ? <><Pendentes /><Dica key={tentou} id="pp-trava" estado={tentou ? "atencao" : "falta"} role={tentou ? "alert" : undefined} cls={`pp-trava${tentou ? " on" : ""}`}>{trava}</Dica></> : mostraSalvo && <Salvo />}
+        <Botao v="pri" grande cheio carregando={busy && ultimo} aria-describedby={trava && !emCena ? "pp-trava" : undefined} onClick={continuar}>
+          {id === "abertura" ? "Começar" : ultimo ? (busy || gerando ? "Gerando…" : "Gerar a minha semana") : "Continuar"}</Botao>
       </div>
     </div>
   </div>;

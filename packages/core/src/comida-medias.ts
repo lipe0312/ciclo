@@ -4,7 +4,7 @@ import { MEALS, dayTotals, foodAverages, registrosQueContam } from "./comida.ts"
 import { JEJUM_PADRAO, jejumDe, lerJejum } from "./comida-jejum.ts";
 import type { Jejum } from "./comida-jejum.ts";
 import type { DayTotals, DiaConta, FoodAverages, FoodEntry, Meal } from "./comida.ts";
-export { passoMetaComida } from "./comida-metas.ts";
+export { proteinaDaMeta } from "./comida-metas.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
@@ -14,7 +14,8 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 export const DIA_VAZIO = ["fora", "zero"] as const;
 export type DiaVazio = (typeof DIA_VAZIO)[number];
 export const DIA_VAZIO_NM: Record<DiaVazio, string> = { fora: "Fica fora da média", zero: "Conta como 0" };
-const RESUMO_PADRAO = { kcal: true, porRef: true, agua: false };
+/** #573 macros = carboidrato e gordura: aparecem por padrão (só leitura; a meta padrão é só a proteína). */
+const RESUMO_PADRAO = { kcal: true, porRef: true, agua: false, macros: true };
 export type MostrarResumo = Record<keyof typeof RESUMO_PADRAO, boolean>;
 export interface RegrasMedias { completar: Record<Meal, boolean>; diaVazio: DiaVazio; mostrar?: Partial<MostrarResumo>; /** #576 janela de jejum (opcional; ausente = desligado) */ jejum?: Jejum }
 export type AjusteMetricas = { completar?: Partial<Record<Meal, boolean>>; diaVazio?: DiaVazio; mostrar?: Partial<MostrarResumo>; jejum?: Partial<Jejum> };
@@ -88,7 +89,8 @@ export function colunasPorRefeicao(entries: readonly FoodEntry[], date: string, 
   return MEALS.map((meal) => {
     const regs = doDia.filter((e) => e.meal === meal), est = dia.estimadas.find((e) => e.meal === meal);
     const naoComi = dia.naoComi.includes(meal), estimada = !!est && !regs.length;
-    const valor = estimada ? est![metrica === "prot" ? "prot" : "kcal"] : regs.reduce((s, e) => s + (e[metrica === "prot" ? "prot" : "kcal"] ?? 0), 0);
+    const soma = estimada ? est![metrica === "prot" ? "prot" : "kcal"] : regs.reduce((s, e) => s + (e[metrica === "prot" ? "prot" : "kcal"] ?? 0), 0);
+    const valor = Number.isFinite(soma) ? soma : 0; // #614 número quebrado não vira "NaN%" na marca nem no leitor de tela
     return { meal, valor: Math.round(valor), pct: metaDia > 0 ? Math.round((valor / metaDia) * 100) : 0, estimada, naoComi, vazia: !regs.length && !estimada && !naoComi };
   });
 }
@@ -118,7 +120,7 @@ export function lerRegrasMedias(v: unknown, base: RegrasMedias = REGRAS_MEDIAS_P
   if (o.mostrar !== undefined) {
     if (!o.mostrar || typeof o.mostrar !== "object" || Array.isArray(o.mostrar)) return { ok: false, erro: "mostrar: use os interruptores do resumo" };
     for (const [k, x] of Object.entries(o.mostrar)) {
-      if (!campoResumo(k) || typeof x !== "boolean") return { ok: false, erro: "mostrar: use os interruptores de calorias, refeições e água" };
+      if (!campoResumo(k) || typeof x !== "boolean") return { ok: false, erro: "mostrar: use os interruptores de calorias, refeições, água e carboidrato e gordura" };
       mostrar[k] = x;
     }
   }

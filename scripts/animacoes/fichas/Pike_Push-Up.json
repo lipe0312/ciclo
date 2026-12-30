@@ -1,0 +1,11 @@
+{
+ "molde": "flexao",
+ "montagem": {"mao_recuo": -0.24},
+ "angulos": {"dobra": [100, 80], "cotovelo": [8, 100], "escapula_retracao": 0, "polo": [[0.7, -0.3, -0.7], [0.55, -0.3, -0.8]]},
+ "encosta": [["mao", "colchonete", 5], ["pe", "colchonete", 5]],
+ "camera": {"azimute": 62, "elevacao": 9},
+ "adaptacao": "A fonte não dá graus. O quadril dobra de 100° em cima a 80° embaixo, com os pés parados, e a cabeça passa pouco à frente das mãos sem encostar.",
+ "fontes": [
+   {"titulo": "Pike push-up: form, muscles worked and progressions (Cerebral Physique)", "url": "https://cerebralphysique.com/blog/pike-push-up", "leitura": "página inteira, por resumo automático", "usado_para": "quadril alto em V, pernas retas, topo da cabeça à frente das mãos, cotovelo para trás a 45°, erros"}
+ ]
+}

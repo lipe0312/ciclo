@@ -1,0 +1,9 @@
+{
+  "molde": "remada",
+  "adaptacao": "O tronco varia 9° (de +5 a -4), dentro do limite de 10° da terceira fonte. Nenhuma fonte deu o ângulo do joelho; 24° representa 'levemente dobrado'.",
+  "fontes": [
+    {"titulo": "Seated Cable Row: Form & Scapular Mechanics (Your PT)", "url": "https://your-pt.com/exercises/seated-row/", "leitura": "texto completo", "usado_para": "tronco quase fixo, joelhos levemente dobrados, pegador até as últimas costelas, escápula, erros"},
+    {"titulo": "How to Do Seated Cable Rows: A Complete Form Guide (RepStack)", "url": "https://rep-stack.com/blog/how-to-do-seated-cable-rows/", "leitura": "texto completo", "usado_para": "tronco quase vertical, cotovelos junto às costelas com o triângulo, volta lenta, erros"},
+    {"titulo": "Seated Cable Row: Proper Form, Muscles Worked, Variations (Bodybuilding Wizard)", "url": "https://bodybuilding-wizard.com/seated-cable-row-exercise/", "leitura": "trecho no resultado de busca", "usado_para": "limite de 10° de movimento do tronco"}
+  ]
+}

@@ -14,12 +14,13 @@ export type GrupoTreino = (typeof GRUPOS_TREINO)[number];
 export const GRUPO_TREINO_NM: Record<GrupoTreino, string> = {
   peito: "Peito", costas: "Costas", ombro: "Ombro", biceps: "Bíceps", triceps: "Tríceps", pernas: "Pernas", abdomen: "Abdômen",
 };
-const GRUPO_DO_MUSCULO: Record<MuscleId, GrupoTreino> = {
-  peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps",
+/** null = fora dos grupos grandes (#692 antebraço): não pede cobertura no "Meu treino atual", não entra na divisão e não vira troca forçada. */
+const GRUPO_DO_MUSCULO: Record<MuscleId, GrupoTreino | null> = {
+  peito: "peito", costas: "costas", ombro: "ombro", post: "ombro", biceps: "biceps", triceps: "triceps", antebraco: null,
   quad: "pernas", isquio: "pernas", gluteo: "pernas", pant: "pernas", core: "abdomen",
 };
-export const grupoDoMusculo = (m: MuscleId): GrupoTreino => GRUPO_DO_MUSCULO[m];
-export const grupoDoExercicio = (ex: Pick<Exercise, "m">): GrupoTreino => GRUPO_DO_MUSCULO[ex.m];
+export const grupoDoMusculo = (m: MuscleId): GrupoTreino | null => GRUPO_DO_MUSCULO[m];
+export const grupoDoExercicio = (ex: Pick<Exercise, "m">): GrupoTreino | null => GRUPO_DO_MUSCULO[ex.m];
 
 /** Nome curto da subparte, em letra pequena ao lado do exercício ("posterior", "superior", "cabeça longa"…). */
 const PARTE_CURTA: Record<SubMuscleId, string> = {

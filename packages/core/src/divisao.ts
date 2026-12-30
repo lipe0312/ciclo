@@ -40,9 +40,9 @@ export const MUSCULOS_DO_GRUPO: Record<GrupoTreino, MuscleId[]> = {
   peito: ["peito"], costas: ["costas"], ombro: ["ombro", "post"], biceps: ["biceps"], triceps: ["triceps"],
   pernas: ["quad", "isquio", "gluteo", "pant"], abdomen: ["core"],
 };
-const GRUPO_DE: Record<MuscleId, GrupoTreino> = Object.fromEntries(
+const GRUPO_DE: Partial<Record<MuscleId, GrupoTreino>> = Object.fromEntries(
   (Object.entries(MUSCULOS_DO_GRUPO) as [GrupoTreino, MuscleId[]][]).flatMap(([g, ms]) => ms.map((m) => [m, g])),
-) as Record<MuscleId, GrupoTreino>;
+);
 const EMPURRA: readonly GrupoTreino[] = ["peito", "ombro", "triceps"];
 const PUXA: readonly GrupoTreino[] = ["costas", "biceps"];
 /** Grupos conferidos na frequência quando o chamador não diz: todos menos abdômen (costuma ficar fora da divisão). */
@@ -65,7 +65,7 @@ function gruposDe(d: { grupos?: unknown; exercicios?: unknown }): GrupoTreino[] 
   for (const x of Array.isArray(d.exercicios) ? d.exercicios : []) {
     if (!x || typeof x !== "object") continue;
     const id = (x as { id?: unknown }).id, g = (x as { grupo?: unknown }).grupo;
-    if (typeof id === "string") { const ex = EXERCISE_BY_ID[id]; if (ex) set.add(GRUPO_DE[ex.m]); }
+    if (typeof id === "string") { const ex = EXERCISE_BY_ID[id]; const gx = ex && GRUPO_DE[ex.m]; if (gx) set.add(gx); }
     else if (typeof g === "string" && ORDEM.includes(g as GrupoTreino)) set.add(g as GrupoTreino);
   }
   return ORDEM.filter((g) => set.has(g));

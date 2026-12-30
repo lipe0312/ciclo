@@ -40,6 +40,7 @@ POST /api/account/people/:id/pedido/respondido;
 POST /api/account/people/:id/pedido/desfazer; POST /api/titular/bloqueio/liberar;
 POST /api/account/email/opcoes; POST /api/account/email; PATCH /api/account/perfil; POST /api/account/consent;
 POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/titular/dados; GET /api/account/chaves;
+GET /api/account/cota; GET /api/catalogo/midia; GET /api/catalogo/midia/:exercicio/:arquivo; GET /api/food-codigo/:codigo; POST /api/account/chaves/:id/modelos;
 GET /api/account/ia; POST /api/account/chaves; PUT /api/account/chaves/:id/segredo; PATCH /api/account/chaves/:id; DELETE /api/account/chaves/:id/subida;
 DELETE /api/account/chaves/:id; GET /api/conversas; GET /api/conversas/:id; POST /api/conversas/mensagens; DELETE /api/conversas/:id;
 GET /api/account/espelho-token; POST /api/account/espelho-token; DELETE /api/account/espelho-token/:id; GET /api/espelho/status;
@@ -128,7 +129,7 @@ test("MCP e OAuth: chave válida recebe 423, nada é revogado nem girado, e o de
   const p = await apagarAna(c);
   const vivos = () => um(c.env, "SELECT COUNT(*) AS n FROM mcp_token WHERE user_id = ? AND revoked_at IS NULL", c.uid).n;
   const n = vivos();
-  for (const t of [chave, tokens.access_token]) bloqueada(await mcp(c.env, t, "ciclo_estado"), "/mcp");
+  for (const t of [chave, tokens.access_token]) { const r = await mcp(c.env, t, "ciclo_estado"); assert.deepEqual([r.status, r.data?.error?.data?.code], [423, CODIGO_CARENCIA], r.text); }
   bloqueada(await call(c.env, "POST", "/mcp/media", { bearer: chave, raw: new Uint8Array([137, 80, 78, 71]), ct: "image/png" }), "/mcp/media");
   for (const r of [await antes.renovar(tokens.refresh_token), await pendente.trocar(comCodigo)]) assert.deepEqual([r.status, r.data.error, r.data.code], [423, "temporarily_unavailable", CODIGO_CARENCIA], r.text);
   bloqueada(await (await conectar(c.env, p.cookie)).decidir(), "/oauth/decidir");

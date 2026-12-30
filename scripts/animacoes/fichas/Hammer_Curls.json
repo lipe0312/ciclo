@@ -1,0 +1,9 @@
+{
+  "molde": "rosca",
+  "pegada": {"polegar": "fechado"},
+  "angulos": {"pronacao": 90, "punho": 0},
+  "adaptacao": "A fonte não dá ângulos; a amplitude é a do molde de rosca, com a palma voltada para o corpo do começo ao fim.",
+  "fontes": [
+    {"titulo": "Hammer Curl (Your PT)", "url": "https://your-pt.com/exercises/hammer-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "pegada neutra sem girar o punho, braço vertical junto ao tronco, descida lenta, erros"}
+  ]
+}

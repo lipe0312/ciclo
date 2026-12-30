@@ -36,14 +36,20 @@ function sairComFantasma(el: HTMLElement | null) {
   setTimeout(() => copia.remove(), reduz() ? SAIDA_REDUZIDA_MS : SAIDA_MS);
 }
 
-export function Faixa({ icone, texto, href, acoes, dispensar, tom = "info", cls }: PropsFaixa) {
+/** O × das faixas e do aviso de registro (#668): anima a saída uma vez só e grava a dispensa. `raiz` vai no `.fav-w`. */
+export function useDispensa(fn?: () => void) {
   const raiz = useRef<HTMLDivElement>(null), feito = useRef(false);
   const fechar = () => {
-    if (feito.current || !dispensar) return;
+    if (feito.current || !fn) return;
     feito.current = true;
     sairComFantasma(raiz.current);
-    dispensar.fn();
+    fn();
   };
+  return [raiz, fechar] as const;
+}
+
+export function Faixa({ icone, texto, href, acoes, dispensar, tom = "info", cls }: PropsFaixa) {
+  const [raiz, fechar] = useDispensa(dispensar?.fn);
   return <div class="fav-w" ref={raiz}>
     <div class="fav-c"><div class={`fav fav-${tom}${acoes?.length ? " fav-ac" : ""}${cls ? ` ${cls}` : ""}`} role="status">
       <div class="fav-m">

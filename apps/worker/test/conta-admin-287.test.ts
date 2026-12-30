@@ -23,8 +23,10 @@ test("MCP da conta de administração: 403 conta_admin com a mensagem clara (ini
   const midia = await call(env, "POST", "/mcp/media", { bearer: tok, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" });
   for (const [nome, r] of [["initialize", init], ["ferramenta", ferramenta], ["mídia", midia]] as const) {
     assert.equal(r.status, 403, `${nome}: ${r.text}`);
-    assert.equal(r.data.code, "conta_admin", nome);
-    assert.equal(r.data.error, MSG_IA_CONTA_ADMIN, `${nome}: mensagem clara, não genérica`);
+    // #311 no /mcp é erro JSON-RPC; o upload de mídia não é MCP e segue em JSON simples
+    const erro = nome === "mídia" ? { code: r.data.code, message: r.data.error } : { code: r.data.error.data.code, message: r.data.error.message };
+    assert.equal(erro.code, "conta_admin", nome);
+    assert.equal(erro.message, MSG_IA_CONTA_ADMIN, `${nome}: mensagem clara, não genérica`);
     assert.ok(!r.text.includes(DONO_EMAIL) && !r.text.includes("Fictícia"), `${nome}: sem dado da conta`);
   }
 });

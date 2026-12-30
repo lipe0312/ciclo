@@ -38,6 +38,8 @@
 @media (min-width:960px){:root{--margem:40px}} /* #418 D-02 §12.1: 16 px no iPhone, 40 px no computador */
 /* @temas:inicio (gerado de packages/core/src/temas.ts; confira com o teste) */
 /* Reishi (padrão: sem atributo no <html>) */
+/* #679 o fundo dos clipes do catálogo vem pronto no vídeo (um por modo, opaco): a moldura usa a mesma cor nos 5 temas */
+:root{--clipe-fundo:#1A1B1E} :root[data-modo="claro"]{--clipe-fundo:#FFFFFF}
 :root,:root[data-tema="reishi"]{--bg:#111113; --sup:#1A1B1E; --sup-2:#242529; --sup-3:#333337; --txt:#F4F4F6; --sub:#A8AAB1; --borda:#2E3035; --borda-ctrl:#7D7F85; --acc:#E4E6EB; --acc-bg:#E4E6EB; --acc-txt:#111113; --acc-suave:rgba(228,230,235,0.16); --foco:#E4E6EB; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#7CC4FF; --c1:#5C5F68; --c2:#D7DAE1; --c3:#3E4047; --c4:#B9BDC7; --st-feito:#8ED0AB; --st-feito-f:#2A3432; --st-atencao:#E7C473; --st-atencao-f:#37332A; --st-falta:#CCCED4; --st-falta-f:#333437; --hatch:rgba(228,230,235,0.32); --glass-tom:rgba(17,17,19,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#111113; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
 :root[data-modo="claro"]:not([data-tema]),:root[data-tema="reishi"][data-modo="claro"]{--bg:#F1F1F3; --sup:#FFFFFF; --sup-2:#E6E7EA; --sup-3:#D7D8DB; --txt:#111113; --sub:#54565E; --borda:#D5D6DB; --borda-ctrl:#6E6F76; --acc:#2B2D33; --acc-bg:#1C1D21; --acc-txt:#F4F4F6; --acc-suave:rgba(28,29,33,0.12); --foco:#2B2D33; --ok:#17783F; --warn:#8A5600; --bad:#BE3328; --info:#1E5FBF; --c1:#D9DBE0; --c2:#B8BCC6; --c3:#ECECEF; --c4:#C7CBD3; --st-feito:#286042; --st-feito-f:#EAEFEC; --st-atencao:#765115; --st-atencao-f:#F1EEE8; --st-falta:#3B3D44; --st-falta-f:#EBECEC; --hatch:rgba(43,45,51,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,24,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
 /* Trufa */
@@ -149,6 +151,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 /* peças */
 .row{display:flex;align-items:center;gap:var(--sp-3)}
 .between{justify-content:space-between} .wrapx{flex-wrap:wrap} .start{align-items:flex-start}
+.rascunho-aviso{row-gap:0}.rascunho-aviso>.botao{margin-inline:calc(var(--sp-3) * -1)} /* #739 na mesma linha ou embaixo, o texto do botão alinha com o aviso */
 .stack>*+*{margin-top:var(--gap-cartao)}
 .grid{display:grid;gap:var(--gap-cartao);grid-template-columns:minmax(0,1fr)}
 .grid>*{min-width:0}
@@ -269,6 +272,7 @@ textarea.input{min-height:84px;resize:vertical}
 .opt span{display:block;font-size:12px;color:var(--sub);margin-top:var(--sp-0)}
 .opt[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .goal{font-size:clamp(20px,4.6vw,26px);font-weight:800;letter-spacing:-.02em;line-height:1.2}
+/* D-24 (#657): .stepper só vale para treino/corrigir.tsx e folhas.tsx; o resto usa lib/ui/campo-numero (#652) */
 .stepper{display:inline-flex;align-items:center;border:1px solid var(--borda-ctrl);border-radius:var(--r-btn);overflow:hidden}
 .stepper button{flex:none;min-width:var(--alvo);width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
 .stepper span{min-width:56px;text-align:center;font-weight:700}
@@ -393,7 +397,6 @@ a.altlink{color:inherit;text-decoration:none}
 .minibar-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 @media (prefers-reduced-motion:reduce){.tl-rest.done,.rest.done{animation:none}}
 @media (max-width:380px){.tl-rest{grid-template-columns:minmax(0,1fr) auto auto auto;padding-left:var(--sp-2b)}.tl-rest-t{font-size:28px}.tl-rest .botao{min-width:48px;padding:0 var(--sp-2)}}
-.cardio-form .stepper button{width:48px;height:48px}
 .cardio-form .seg button{min-height:var(--alvo)}
 .cardio-form .chip{min-height:var(--alvo);flex:none}
 .cardio-form .tabs{flex-wrap:wrap;overflow:visible}
@@ -487,14 +490,6 @@ a.sec{color:inherit;text-decoration:none}
 .dia-bar .mk{position:absolute;left:0;right:0;height:2px;background:var(--sub)}
 .tpl-chip.manage{border-color:var(--bad);color:var(--bad)}
 .stepper span{white-space:nowrap}
-/* #198 número do stepper tocável (digitar) e valor sugerido */
-.stepper .stepper-val,.stepper .stepper-in{min-width:64px;height:44px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:center;cursor:text}
-.stepper .stepper-in{width:72px;font-size:16px;padding:0 var(--sp-1);background:var(--sup)}
-.stepper .stepper-val:focus-visible,.stepper .stepper-in:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
-.stepper .stepper-in[aria-invalid]{box-shadow:inset 0 -3px 0 var(--bad)}
-.stepper .stepper-val.sug{color:var(--sub);font-weight:500;font-style:italic;text-decoration:underline dashed;text-underline-offset:4px} /* sugestão: não parece gravada */
-.stepper-wrap{display:inline-flex;flex-direction:column;gap:var(--sp-1)}
-.stepper-erro{color:var(--bad)}
 .agua-usar{min-height:var(--alvo);padding:0 var(--sp-2);white-space:nowrap;flex:none}
 
 /* #54 entrar e conta */
@@ -522,7 +517,7 @@ a.sec{color:inherit;text-decoration:none}
 @media (max-width:480px){.conta-list li.pp-pessoa{flex-wrap:wrap}.conta-list li.pp-pessoa>div{flex:1 1 100%}.conta-list li.pp-pessoa .botao{flex:1 1 auto}}
 .conta-list li.rv-item{flex-wrap:wrap}.conta-list li>.rv-pergunta{flex:1 1 100%}
 .conta-form{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-1)}
-.conta-convite{align-items:flex-start}
+.conta-convite{align-items:flex-start;margin-top:var(--sp-3)}
 .conta-convite .mono{word-break:break-all}
 /* #55 conectar meu Claude */
 .cn-campo{display:flex;flex-direction:column;gap:var(--sp-1)}
@@ -553,6 +548,10 @@ html{overscroll-behavior-y:none}
 /* Econômico: só um esmaecer curto, sem deslocamento */
 html[data-graf=eco] .view.on[data-dir]{animation:esmaece var(--dur-1) ease-out}
 html[data-graf=eco] .view.on[data-dir][data-par="1"]{animation-name:esmaece-b}
+/* #656 nos Primeiros passos só a pergunta se move (screens/primeiros-passos/pp.css): a tela esmaece uma vez ao abrir e não
+   reinicia a cada pergunta (senão anima em dobro e o botão sai do lugar) */
+.view.on.view[aria-label="primeiros-passos"][data-dir][data-par]{animation:esmaece var(--dur-2) var(--ease)}
+@media (prefers-reduced-motion:reduce){.view.on.view[aria-label="primeiros-passos"][data-dir][data-par]{animation:none}}
 @keyframes entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes entra-ida{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}
 @keyframes entra-ida-b{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}

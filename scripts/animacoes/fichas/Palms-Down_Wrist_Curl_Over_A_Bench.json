@@ -1,0 +1,9 @@
+{
+  "molde": "rosca_punho",
+  "porcoes": ["antebraco_tras"],
+  "angulos": {"pronacao": 180, "punho": [55, -55]},
+  "adaptacao": "A fonte não dá graus: o punho vai de 55° dobrado a 55° estendido. A altura do banco (40 cm), o tronco e o ângulo dos cotovelos são estimativa.",
+  "fontes": [
+    {"titulo": "Barbell Palms Down Wrist Curl Over A Bench (1RM.fit)", "url": "https://1rm.fit/exercises/barbell_palms_down_wrist_curl_over_a_bench", "leitura": "página inteira, por resumo automático", "usado_para": "ajoelhado atrás do banco, palmas para baixo na largura dos ombros, punhos além da borda, a barra desce dobrando o punho e sobe o dorso das mãos"}
+  ]
+}

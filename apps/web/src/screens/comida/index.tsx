@@ -7,7 +7,8 @@ import { today } from "../../lib/store/index.ts";
 import { loadDiet, loadFood } from "../../lib/store/regras.ts";
 import { Conversa } from "./registro.tsx";
 import { PainelSemana } from "./painel.tsx";
-import { BaseAlimentos } from "./base.tsx";
+import { BaseAlimentos, reabrirAjuste } from "./base.tsx";
+import { isSheetOpen } from "../../lib/folha/index.tsx";
 import { DIA_MIN, SeletorDia, useArrastarDia } from "./dia.tsx";
 import { diaInicial } from "./dia-regras.ts";
 import { FaixaResumo, MiniSemana, ResumoDia } from "./resumo.tsx";
@@ -45,7 +46,7 @@ export default function Comida({ route }: { route?: Route }) {
     // a URL acompanha o dia sem criar entrada no histórico nem avisar o roteador (nada rola ao topo e o "Voltar" não aparece)
     history.replaceState(null, "", `${location.pathname}${location.search}#comida${d === today ? "" : `/${d}`}`);
   };
-  useEffect(() => { loadFood().then(loadDiet); }, []);
+  useEffect(() => { loadFood().then(loadDiet).finally(() => { if (!isSheetOpen() && reabrirAjuste()) setAba("alimentos"); }); }, []);
   // #529 no computador o painel ocupa a janela até o pé: mede o que há acima da tela (lembrete, respiro da casca) para a página não rolar
   const tela = useRef<HTMLDivElement>(null);
   useEffect(() => {

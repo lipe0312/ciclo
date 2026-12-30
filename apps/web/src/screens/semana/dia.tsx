@@ -29,7 +29,7 @@ export function textoDoDia(d: Dia) {
   const nome = p ? p.name.split(" · ")[0] : d.status === "livre" ? "Dia livre" : ESTADO[d.status]; // "Superior A · ombros e tríceps" → "Superior A" (o resto está na folha)
   const titulo = `${diaCurto(d.date)} · ${nome}`;
   const partes = p ? [ESTADO[d.status]] : []; // sem treino o próprio título já diz o estado
-  if (p) partes.push(`${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`);
+  if (p) partes.push(C.avisoTreinoVazio(p) ? "Nada que dê para fazer com a dor marcada" : `${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`);
   if (d.cardio) partes.push(`cardio ${d.cardio.minutes} min`);
   return { titulo, sub: partes.join(" · ") || undefined };
 }

@@ -1,0 +1,17 @@
+/* #668 Aviso leve de registro: o cartão de sempre (superfície, borda e sombra do tema), em grade ícone | texto; as respostas começam na
+   coluna do texto, inclusive quando quebram de linha. A entrada e a saída vêm do faixa-aviso.css. */
+.avr{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:var(--sp-2b);align-items:start;padding:var(--sp-3) var(--sp-4) var(--sp-1)}
+.avr-i{margin-top:var(--sp-px);color:var(--sub)}
+.avr-t{min-width:0;overflow-wrap:anywhere}
+.avr-fecha .avr-t{padding-right:var(--sp-7)} /* o × fica no canto, sobre esse respiro e o padding do cartão */
+.avr-tit{margin:0;font-size:14px;font-weight:600;line-height:1.35}
+.avr-sub{margin:var(--sp-0) 0 0;font-size:13px;line-height:1.35;color:var(--sub)}
+/* gravando: o aviso ocupa o lugar da linha de apoio, sem mudar a altura (os botões não saem do lugar) */
+.avr-sub{position:relative}
+.avr-ocupado>span:first-child{visibility:hidden}
+.avr-grav{position:absolute;top:0;left:0;color:var(--txt);font-weight:600}
+.avr-a{grid-column:2;display:flex;flex-wrap:wrap;column-gap:var(--sp-3)}
+/* sem recuo lateral: o rótulo de cada resposta cai na mesma margem do título; o alvo segue com 44 px */
+.avr-a .botao{min-width:var(--alvo);padding-inline:0;justify-content:flex-start;text-align:left;color:var(--acc);font-weight:700}
+.avr-a .botao.avr-sec{color:var(--sub);font-weight:600}
+.avr-x{position:absolute;top:var(--sp-0);right:var(--sp-0);background:none;border-color:transparent;color:var(--sub)}

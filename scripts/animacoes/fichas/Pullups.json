@@ -1,0 +1,8 @@
+{
+  "molde": "barra_fixa",
+  "adaptacao": "A fonte pede mãos pouco além dos ombros e não dá ângulos; a pegada ficou em 1,5 vez a largura dos ombros do boneco.",
+  "fontes": [
+    {"titulo": "Pull-Up (Your PT)", "url": "https://your-pt.com/exercises/pull-up/", "leitura": "página inteira, por resumo automático", "usado_para": "braço esticado embaixo, queixo acima da barra, pernas paradas, descida controlada, erros"},
+    {"titulo": "Pull-up, Wikipedia", "url": "https://en.wikipedia.org/wiki/Pull-up", "leitura": "trecho no resultado de busca", "usado_para": "pegada de 1,2 a 1,5 vez a largura dos ombros"}
+  ]
+}

@@ -51,6 +51,7 @@ async function aba(t: any, { busca = "", conta = "conta-ana" as string | null, t
   (globalThis as any).__textos = textos;
   ia = () => Response.json({ conector: "nenhum", chaves: [] });
   loc.search = busca; loc.hash = "#hoje";
+  mem.delete("ciclo:v1:admin"); // #311 o aparelho lembra a administração: cada caso começa sem a marca
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-15T15:00:00Z") });
   pedidos = []; ouvintes = {}; consents = () => Response.json({ itens: [] }); envio = async () => Response.json({ ok: true }, { status: 202 });
   (document as any).hidden = false;

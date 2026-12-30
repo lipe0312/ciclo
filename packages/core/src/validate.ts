@@ -1,7 +1,7 @@
 // Validador: o Claude (ou você, na edição manual) propõe; o código confere e "hidrata".
 // Barato de propósito: o Claude devolve só IDs e números; nome, imagem, mídia e alternativas vêm daqui.
 
-import { EXERCISE_BY_ID, MUSCLES } from "./catalog.ts";
+import { EXERCISE_BY_ID, MUSCLES, doPlano } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { candidates, item, painBlocks, resumirDia } from "./plan-day.ts";
 import { ehIdPersonalizado, tipoPersonalizado } from "./exercicio-personalizado.ts";
@@ -69,7 +69,7 @@ export function validateItems(items: PlanItem[], inp: DayInput): Issue[] {
   if (total > cap + 2) issues.push({ severity: "aviso", code: "tempo", msg: `${total} séries não cabem em ${inp.minutes} min (≈ ${cap}).` });
   for (const m of inp.priorities) {
     const target = inp.targets[m] ?? 0, done = inp.done[m] ?? 0, today = perMuscle[m] ?? 0;
-    if ((inp.freq[m] ?? 0) < 2 && done < target && today === 0 && items.some((i) => MUSCLES[i.muscle].group === MUSCLES[m].group))
+    if ((inp.freq[m] ?? 0) < 2 && done < target && today === 0 && items.some((i) => doPlano(i.muscle) && MUSCLES[i.muscle].group === MUSCLES[m].group))
       issues.push({ severity: "aviso", code: "prioridade", msg: `${MUSCLES[m].nm} é prioridade e ficou sem séries hoje.` });
   }
   for (const [m, s] of Object.entries(perMuscle)) if ((s ?? 0) > 10) issues.push({ severity: "aviso", code: "volume_sessao", msg: `${MUSCLES[m as MuscleId].nm}: ${s} séries numa sessão passam do útil (~10).` });

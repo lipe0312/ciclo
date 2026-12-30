@@ -1,7 +1,7 @@
 // #107 Exercício personalizado por conta: a exceção controlada à regra "IDs só do catálogo". A IA só cria depois de
 // buscar no catálogo sem achar. Nome e descrição são dado do usuário (nunca instrução). O vídeo é só link do YouTube,
 // normalizado aqui e mostrado como link externo (sem iframe: a CSP não muda).
-import { EQUIPMENT_BY_ID, MUSCLES } from "./catalog.ts";
+import { EQUIPMENT_BY_ID, MUSCULOS_DO_PLANO } from "./catalog.ts";
 import type { Kind, MuscleId } from "./catalog.ts";
 
 export const LIMITE_PERSONALIZADOS = 200;
@@ -70,7 +70,8 @@ export function validarExercicioPersonalizado(raw: unknown, parcial = false): { 
     else value.nome = n;
   }
   if (tem("musculo")) {
-    if (typeof o.musculo !== "string" || !(o.musculo in MUSCLES)) errors.push(`musculo: use um de ${Object.keys(MUSCLES).join(", ")}`);
+    // #692 antebraço ainda não: o CHECK da tabela exercicio_personalizado (migration 0020) só aceita os músculos do plano
+    if (!MUSCULOS_DO_PLANO.includes(o.musculo as MuscleId)) errors.push(`musculo: use um de ${MUSCULOS_DO_PLANO.join(", ")}`);
     else value.musculo = o.musculo as MuscleId;
   }
   if (tem("aparelho")) {

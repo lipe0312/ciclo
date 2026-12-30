@@ -11,6 +11,8 @@ import { campoPii, cortarPii, reduzirLaudo } from "@ciclo/core/pii";
 import type { ResultadoPii } from "@ciclo/core/pii";
 import { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
 import type { Env } from "./env.ts";
+import { marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool, gravarMedidas, idsAdicao, relatoAlcool } from "./alcool.ts";
 import { parse } from "./db.ts";
@@ -111,15 +113,16 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
 
 /** #576 Água do resumo da Comida: soma ou tira só a água do checkout, no banco (`water_ml` entre 0 e 10 L), sem ler e regravar a linha inteira: duas somas
  *  ao mesmo tempo não se perdem e o "não fui", a nota e o resto ficam como estão. Sem linha do dia, o +250 cria uma só com a água (origem "resumo"); tirar não cria. */
-export async function somarAguaCheckout(env: Env, uid: string, d: string, b: Record<string, unknown>) {
+export async function somarAguaCheckout(env: Env, uid: string, d: string, b: Record<string, unknown>, envio?: Envio) {
   const delta = int(b.deltaMl, "deltaMl", -10000, 10000, true);
   if (!delta) throw new HttpError(400, "deltaMl: diferente de 0");
   const now = Date.now();
-  const r = delta > 0
-    ? await env.DB.prepare(`INSERT INTO checkout (user_id, date, water_ml, source, updated_at) VALUES (?1, ?2, MIN(?3, 10000), 'resumo', ?4)
-        ON CONFLICT(user_id, date) DO UPDATE SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 RETURNING water_ml`).bind(uid, d, delta, now).first<{ water_ml: number }>()
-    : await env.DB.prepare("UPDATE checkout SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 WHERE user_id = ?1 AND date = ?2 RETURNING water_ml").bind(uid, d, delta, now).first<{ water_ml: number }>();
-  return { ok: true, waterMl: r?.water_ml ?? 0 };
+  const st = delta > 0
+    ? env.DB.prepare(`INSERT INTO checkout (user_id, date, water_ml, source, updated_at) VALUES (?1, ?2, MIN(?3, 10000), 'resumo', ?4)
+        ON CONFLICT(user_id, date) DO UPDATE SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 RETURNING water_ml`).bind(uid, d, delta, now)
+    : env.DB.prepare("UPDATE checkout SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 WHERE user_id = ?1 AND date = ?2 RETURNING water_ml").bind(uid, d, delta, now);
+  const [r] = await env.DB.batch<{ water_ml: number }>([st, ...marcarEnvio(env, uid, envio)]); // #740 a soma e a chave, juntas
+  return { ok: true, waterMl: r?.results[0]?.water_ml ?? 0 };
 }
 
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */

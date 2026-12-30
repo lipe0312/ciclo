@@ -1,0 +1,6 @@
+{
+  "molde": "remada_livre",
+  "angulos": {"tronco": 80, "toracica": 4},
+  "adaptacao": "A fonte pede tronco quase paralelo ao chão sem dar o grau; o clipe usa 80°.",
+  "fontes": [{"titulo": "Dumbbell Row (Your PT)", "url": "https://your-pt.com/exercises/dumbbell-row/", "leitura": "página inteira, por resumo automático", "usado_para": "uma mão e um joelho no banco, cotovelo na direção do quadril, 1 s em cima, 2 s na descida, erros"}]
+}

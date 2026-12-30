@@ -76,7 +76,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   assert.equal(q.get("prompt"), "select_account");
   assert.equal(q.get("max_age"), "300", "pede o auth_time do login no Google");
   const r1 = await retorno(env, c1, { sub: "g-ana", email: inv.data.email.toUpperCase() });
-  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#personalizar", "#398 conta nova pelo Google passa pelo passo do tema");
+  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#personalizar?entrou=1", "#398 conta nova pelo Google passa pelo passo do tema");
   assert.ok(r1.set.some((x) => /^__Host-ciclo-g=; .*Max-Age=0/.test(x)), "o cookie do state é apagado");
   assert.ok(r1.set.some((x) => /^__Host-ciclo=.*HttpOnly; Secure; SameSite=Lax/.test(x)));
   const a1 = await conta(env, r1.cookie);
@@ -100,7 +100,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   const e1 = await inicio(env, "entrar", { get: true });
   assert.equal(e1.status, 302); assert.match(e1.url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
   const r2 = await retorno(env, e1, { sub: "g-ana", email: "outro-email-qualquer@exemplo.com" });
-  assert.equal(r2.loc, "/#hoje");
+  assert.equal(r2.loc, "/#hoje?entrou=1");
   const a2 = await conta(env, r2.cookie);
   assert.equal(a2.status, 200); assert.equal(a2.data.account.email, inv.data.email, "mesma conta (pelo sub), não pelo e-mail do Google");
   assert.notEqual(r2.cookie, r1.cookie, "sessão nova");
@@ -110,7 +110,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   for (const at of [undefined, S() - 3600]) {
     const ex = await inicio(env, "entrar", { get: true });
     const rx = await retorno(env, ex, { sub: "g-ana", auth_time: at });
-    assert.equal(rx.loc, "/#hoje");
+    assert.equal(rx.loc, "/#hoje?entrou=1");
     const sens = await call(env, "POST", "/api/account/recovery-codes", { body: {}, headers: { Cookie: rx.cookie } });
     assert.equal(sens.status, 403, String(at)); assert.equal(sens.data.code, "reauth");
   }
@@ -125,7 +125,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   // e agora a dona também entra com o Google, em dois aparelhos
   const e2 = await inicio(env, "entrar", { get: true });
   const g1 = await retorno(env, e2, { sub: "g-dona", email: "dona.google@exemplo.com" });
-  assert.equal(g1.loc, "/#hoje");
+  assert.equal(g1.loc, "/#hoje?entrou=1");
   const e3 = await inicio(env, "entrar", { get: true });
   const g2 = await retorno(env, e3, { sub: "g-dona", email: "dona.google@exemplo.com" });
 
@@ -197,7 +197,7 @@ test("entrar: sub desconhecido e e-mail igual ao de uma conta SEM Google são re
 test("vincular: sub de outra conta recusa; sem Face ID recente recusa; sem sessão recusa; sessão trocada no meio recusa", async () => {
   const { env, d, corpo } = await base();
   const c = await inicio(env, "criar", { body: corpo });
-  assert.equal((await retorno(env, c, { sub: "g-ana", email: corpo.email })).loc, "/#personalizar");
+  assert.equal((await retorno(env, c, { sub: "g-ana", email: corpo.email })).loc, "/#personalizar?entrou=1");
   // a dona tenta conectar o Google que já é da Ana
   const v1 = await inicio(env, "vincular", { cookie: d.cookie });
   assert.equal((await retorno(env, v1, { sub: "g-ana", email: corpo.email }, { cookie: d.cookie })).loc, "/#conta/seguranca?google=outra_conta");
@@ -275,7 +275,7 @@ test("reset de acesso pelo dono: o Google antigo não entra mais na conta", asyn
   const { env, d, corpo } = await base();
   const c = await inicio(env, "criar", { body: corpo });
   const r = await retorno(env, c, { sub: "g-ana", email: corpo.email });
-  assert.equal(r.loc, "/#personalizar");
+  assert.equal(r.loc, "/#personalizar?entrou=1");
   const uid = env.DB.raw.prepare("SELECT user_id FROM user_google WHERE sub = 'g-ana'").get().user_id;
   const rs = await call(env, "POST", `/api/account/people/${uid}/reset`, { body: {}, headers: { Cookie: d.admin.cookie } });
   assert.equal(rs.status, 201, rs.text);
@@ -283,7 +283,7 @@ test("reset de acesso pelo dono: o Google antigo não entra mais na conta", asyn
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE user_id = ?").get(uid).n, 0, "vínculo apagado no mesmo batch");
   const e = await inicio(env, "entrar", { get: true });
   const r2 = await retorno(env, e, { sub: "g-ana", email: corpo.email });
-  assert.notEqual(r2.loc, "/#hoje"); assert.equal(r2.cookie, "", "o sub não entra mais");
+  assert.notEqual(r2.loc, "/#hoje?entrou=1"); assert.equal(r2.cookie, "", "o sub não entra mais");
 });
 
 // #234 a conta de administração entra só com passkey: não vincula Google, e um Google ligado a ela (à mão) não abre sessão
@@ -298,7 +298,7 @@ test("#234 administração: vincular Google recusado; login Google numa conta ow
   const e = await inicio(env, "entrar", { get: true });
   const r = await retorno(env, e, { sub: "g-admin", email: "admin.google@exemplo.com" });
   assert.equal(r.cookie, "", "nenhuma sessão para a administração pelo Google");
-  assert.notEqual(r.loc, "/#hoje");
+  assert.notEqual(r.loc, "/#hoje?entrou=1");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND via = 'google'").get(adminId).n, 0);
 });
 
@@ -308,7 +308,7 @@ async function comAna() {
   const b = await base();
   const c = await inicio(b.env, "criar", { body: b.corpo });
   const r = await retorno(b.env, c, { sub: "g-ana", email: b.corpo.email });
-  assert.equal(r.loc, "/#personalizar", "assinatura válida passa");
+  assert.equal(r.loc, "/#personalizar?entrou=1", "assinatura válida passa");
   return b;
 }
 const entrarG = async (env: any, c: Record<string, unknown> = {}) => retorno(env, await inicio(env, "entrar", { get: true }), { sub: "g-ana", ...c });
@@ -318,11 +318,11 @@ test("#232 assinatura válida passa e o cache (Cache-Control) evita buscar as ch
   assert.equal(g!.certs.length, 1, "busca o JWKS uma vez");
   assert.equal(g!.certs[0].url, "https://www.googleapis.com/oauth2/v3/certs");
   assert.equal(g!.certs[0].redirect, "manual");
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
   assert.equal(g!.certs.length, 1, "o segundo login usa o cache");
   // outro isolate (memória vazia): caches.default ainda tem as chaves
   zerarChavesGoogle();
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
   assert.equal(g!.certs.length, 1, "caches.default evita a busca");
   // sem cache permitido pelo Google (no-store): busca a cada login
   zerarChavesGoogle(); g!.cache.clear(); g!.st.cacheControl = "no-store";
@@ -356,9 +356,9 @@ test("#232 kid novo: busca de novo UMA vez (rotação do Google passa; kid inven
   assert.equal(g!.certs.length, 1);
   // o Google girou a chave: o token vem com kid-ficticio-2, que o cache ainda não tem
   g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"]; g!.st.kid = "kid-ficticio-2";
-  assert.equal((await entrarG(env)).loc, "/#hoje", "rotação: busca 1 vez e passa");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1", "rotação: busca 1 vez e passa");
   assert.equal(g!.certs.length, 2);
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
   assert.equal(g!.certs.length, 2, "a chave nova ficou no cache");
   // kid inventado: no máximo UMA busca a mais por requisição
   g!.st.kid = "kid-atacante"; g!.st.assinaCom = "intrusa";
@@ -379,7 +379,7 @@ test("#232 chaves fora do ar → falha fechada com mensagem genérica; a passkey
   }
   // kid novo com o JWKS fora do ar na segunda busca: também falha fechado
   g!.st.certsFora = false; g!.st.certsCorpo = null; g!.st.certsStatus = 0;
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
   g!.st.certsFora = true; g!.st.kid = "kid-ficticio-2"; g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"];
   assert.equal((await entrarG(env)).loc, "/#entrar?google=fora");
   // a passkey não depende do Google
@@ -395,7 +395,7 @@ test("#232 revisão: no-store apaga o caches.default; Age desconta; s-maxage men
   assert.equal(g!.cache.size, 1, "JWKS guardado no caches.default");
   // o Google girou a chave e agora responde no-store: a busca extra vai sem cache e apaga o JWKS antigo do caches.default
   g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"]; g!.st.kid = "kid-ficticio-2"; g!.st.cacheControl = "no-store";
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
   assert.equal(g!.certs.length, 2); assert.equal(g!.certs[1].cache, "no-store", "busca extra com cache: no-store");
   assert.equal(g!.cache.size, 0, "no-store apagou a entrada velha do caches.default");
   // Age igual ao max-age: já vencido no caminho → não guarda
@@ -426,7 +426,7 @@ test("#232 revisão: JWKS grande demais (Content-Length ou bytes de verdade) →
   // o mesmo JWKS dentro do teto passa
   zerarChavesGoogle(); g!.cache.clear(); g!.st.certsContentLength = null;
   g!.st.certsCorpo = JSON.stringify({ keys: [g!.jwk("kid-ficticio-1")], x: "é".repeat(1000) });
-  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal((await entrarG(env)).loc, "/#hoje?entrou=1");
 });
 
 test("#232 revisão: assinatura recusada conta como falha (IP e global); chaves fora do ar não contam", async () => {
@@ -465,4 +465,40 @@ test("vincular: conta que entrou em revisão antes do retorno não vincula", asy
   const r = await retorno(env, v, { sub: "g-dona", email: "dona.google@exemplo.com" }, { cookie: d.cookie });
   assert.match(r.loc, /google=sessao/);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0);
+});
+
+test("#741 a sessão acabou no meio: o Google devolve à tela em que a pessoa estava, no acerto e no erro", async () => {
+  const { env, corpo, inv } = await base();
+  await retorno(env, await inicio(env, "criar", { body: corpo }), { sub: "g-ana", email: inv.data.email });
+  const volta = "#evolucao/treino?p=6m", enc = encodeURIComponent(volta);
+  const ok = await retorno(env, await inicio(env, "entrar", { body: { volta } }), { sub: "g-ana" });
+  assert.equal(ok.loc, `/${volta}&entrou=1`); assert.ok(ok.cookie); // #739 o sinal de sessão nova vai junto da consulta da tela
+  assert.equal((await retorno(env, await inicio(env, "entrar", { body: { volta: "#comida/2026-01-02" } }), { sub: "g-ana" })).loc, "/#comida/2026-01-02?entrou=1");
+  assert.equal((await retorno(env, await inicio(env, "entrar", { body: { volta } }), {}, { extra: "&error=access_denied" })).loc, `/#entrar?volta=${enc}&google=cancelado`);
+  assert.equal((await retorno(env, await inicio(env, "entrar", { body: { volta } }), { sub: "g-ninguem" })).loc, `/#entrar?volta=${enc}&google=desconhecido`);
+});
+
+test("#741 volta de fora, script ou cabeçalho injetado: nada disso chega ao Location nem ao banco", async () => {
+  const { env, corpo, inv } = await base();
+  await retorno(env, await inicio(env, "criar", { body: corpo }), { sub: "g-ana", email: inv.data.email });
+  const noBanco = (state: string) => JSON.parse(env.DB.raw.prepare("SELECT data FROM auth_challenge WHERE id = ?").get(state).data).volta;
+  for (const volta of ["https://mau.exemplo/", "//mau.exemplo", "#//mau.exemplo", "javascript:alert(1)", "#javascript:alert(1)", "#hoje\r\nSet-Cookie: a=b", "#entrar?volta=%23treino", "#convite/ABCD", "#chat?texto=minha%20dor", "#treino/exercicios?q=dor", "#academias/clinica-dor-joelho/editar", 7, ["#treino"]]) {
+    const ini = await inicio(env, "entrar", { body: { volta } });
+    assert.equal(noBanco(ini.state), "#hoje", JSON.stringify(volta));
+    assert.equal((await retorno(env, ini, { sub: "g-ana" })).loc, "/#hoje?entrou=1");
+  }
+  // linha gravada por outra versão (ou adulterada): conferida de novo na volta
+  const ini = await inicio(env, "entrar", { body: { volta: "#treino" } });
+  env.DB.raw.prepare("UPDATE auth_challenge SET data = json_set(data, '$.volta', '//mau.exemplo') WHERE id = ?").run(ini.state);
+  assert.equal((await retorno(env, ini, { sub: "g-ana" })).loc, "/#hoje?entrou=1");
+});
+
+test("#741 sem o cookie do state, o erro não devolve a tela de quem começou o login", async () => {
+  const { env } = await base();
+  const pedir = () => inicio(env, "entrar", { body: { volta: "#comida" } });
+  for (const o of [{ semCookieG: true }, { semCookieG: true, cookie: `__Host-ciclo-g=${"a".repeat(32)}` }]) for (const extra of ["", "&error=access_denied"])
+    assert.equal((await retorno(env, await pedir(), { sub: "g-x" }, { ...o, extra })).loc, "/#entrar?google=state");
+  const venceu = await pedir();
+  env.DB.raw.prepare("UPDATE auth_challenge SET expires_at = 1 WHERE id = ?").run(venceu.state);
+  assert.equal((await retorno(env, venceu, { sub: "g-x" })).loc, "/#entrar?google=state");
 });

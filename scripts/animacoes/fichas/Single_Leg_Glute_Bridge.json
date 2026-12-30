@@ -1,0 +1,11 @@
+{
+  "molde": "ponte",
+  "montagem": {"mao_ponto": [0.27, -0.08, 0.045]},
+  "angulos": {"tronco": [-90, -121.4], "joelho": [128, 112], "pescoco": [4, 40]},
+  "outro_lado": {"angulos": {"quadril": [67, 0], "joelho": 4, "tornozelo": 0}},
+  "encosta": [["mao", "colchonete", 5], ["ombro", "colchonete", 10], ["pe", "colchonete", 5, "este"]],
+  "adaptacao": "Os graus são estimativa. A perna livre fica esticada e acompanha a coxa que trabalha.",
+  "fontes": [
+    {"titulo": "Single-Leg Glute Bridge (Adaptiv Performance)", "url": "https://adaptivperformance.co.uk/exercises/single-leg-glute-bridge", "leitura": "página inteira, por resumo automático", "usado_para": "um pé no chão, outra perna esticada paralela à coxa, força no calcanhar, ombro, quadril e joelho em linha, quadril nivelado"}
+  ]
+}

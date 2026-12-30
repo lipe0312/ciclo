@@ -1,0 +1,11 @@
+{
+  "molde": "crucifixo",
+  "implemento": {"halteres": null, "banco": null, "polia": {"acessorio": "alca", "topo": [1.25, 0.55, 1.95], "coluna": 0.45}},
+  "montagem": {"base": "em_pe", "pes_meia_largura": 0.13, "pes_giro": 8, "assento_altura": null},
+  "angulos": {"ombro_abducao": [88, 96], "ombro_plano": [94, 2], "ombro_rotacao": [100, 2], "tronco": 17, "lombar": 0, "toracica": 0, "pescoco": -8, "joelho": 24, "pe_y": -0.15, "quadril_recuo": 0.14},
+  "outro_lado": {"trabalha": 1, "angulos": {"ombro_abducao": [64, 96], "joelho": 14, "pe_y": 0.17, "ombro_plano": [96, 2], "ombro_rotacao": [70, 2]}},
+  "encosta": [],
+  "camera": {"azimute": 24, "elevacao": 12},
+  "adaptacao": "Os graus, a distância das colunas e a altura das roldanas são estimativa. Um braço cruza um pouco por cima do outro; a fonte sugere alternar qual vai por cima, e o clipe mostra só uma ordem.",
+  "fontes": [{"titulo": "Cable Crossover (Your PT)", "url": "https://your-pt.com/exercises/cable-crossover/", "leitura": "página inteira, por resumo automático", "usado_para": "roldana acima da cabeça, um pé à frente, tronco inclinado cerca de 20°, cotovelo dobrado e fixo, arco para baixo e à frente, mãos se encontrando ou cruzando, erros"}]
+}

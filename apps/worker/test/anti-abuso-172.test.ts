@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { AUTH_GLOBAL, AUTH_GLOBAL_TURNSTILE_X, INVITE_MSG, inicioJanela } from "@ciclo/core";
 import { SITEVERIFY } from "../src/limites.ts";
 import { inviteHash } from "../src/auth-conta.ts";
-import { GOOGLE_CLIENT_FICTICIO, call, googleFalso } from "./fakes.ts";
+import { GOOGLE_CLIENT_FICTICIO, call, googleFalso, relogioParado } from "./fakes.ts";
 import { CAD, cadastro, convite, cookieDe, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -37,7 +37,8 @@ const S = () => Math.floor(Date.now() / 1000);
 const claims = (o: Record<string, unknown>) => ({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT_FICTICIO, azp: GOOGLE_CLIENT_FICTICIO, sub: "g-sub-172",
   email: "ninguem@exemplo.com", email_verified: true, iat: S(), exp: S() + 3600, auth_time: S() - 5, ...o });
 
-test("convite com mil IPs: o global (50/h) dispara, sem Turnstile recusa, com Turnstile segue, 10× fecha; o dono entra por passkey", async () => {
+test("convite com mil IPs: o global (50/h) dispara, sem Turnstile recusa, com Turnstile segue, 10× fecha; o dono entra por passkey", async (t) => {
+  relogioParado(t);
   turnstileFalso();
   const env = envConta(TS);
   const d = await dono(env);
@@ -68,7 +69,8 @@ test("convite com mil IPs: o global (50/h) dispara, sem Turnstile recusa, com Tu
   assert.ok(!logs.join("\n").includes("198.18.") && !logs.join("\n").includes("ZZZZ"), "nem no log");
 });
 
-test("sem Turnstile ligado, o convite no teto global espera (429) em vez de passar", async () => {
+test("sem Turnstile ligado, o convite no teto global espera (429) em vez de passar", async (t) => {
+  relogioParado(t);
   const env = envConta();
   for (let i = 0; i < AUTH_GLOBAL.convite.max; i++) assert.equal((await call(env, "POST", "/auth/convite", { body: { convite: "ZZZZ-ZZZZ-ZZZZ-ZZZZ" }, headers: outroIp() })).status, 410);
   const r = await call(env, "POST", "/auth/convite", { body: { convite: "ZZZZ-ZZZZ-ZZZZ-ZZZZ" }, headers: outroIp() });
@@ -173,7 +175,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   const criar = await inicioG(env, { intencao: "criar", convite: inv.codigo, email: inv.email, nome: "Ana", ...CAD, turnstile: "token-bom" });
   assert.equal(criar.status, 200, JSON.stringify(criar.data));
   const ana = await voltaG(env, g, criar, { sub: "g-ana-172", email: inv.email });
-  assert.equal(ana.loc, "/#personalizar"); assert.ok(ana.cookie);
+  assert.equal(ana.loc, "/#personalizar?entrou=1"); assert.ok(ana.cookie);
   const antes = await inicioG(env, { intencao: "entrar" }); // começou sem Turnstile, antes do ataque
   // o atacante passa pelo Google de verdade com contas que o Ciclo não conhece, um IP por volta: só isso soma no global
   for (let i = 0; i < AUTH_GLOBAL.google.max; i++) {
@@ -193,7 +195,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   assert.equal(comRobo.status, 200);
   const h = { ...outroIp(), "User-Agent": IPHONE };
   const dentro = await voltaG(env, g, comRobo, { sub: "g-ana-172", email: inv.email }, h);
-  assert.equal(dentro.loc, "/#hoje", "com Turnstile, a Ana entra"); assert.ok(dentro.cookie);
+  assert.equal(dentro.loc, "/#hoje?entrou=1", "com Turnstile, a Ana entra"); assert.ok(dentro.cookie);
   const dev = (await call(env, "GET", "/api/account/devices", { headers: { Cookie: ana.cookie } })).data.sessions;
   const aviso = dev.find((s: any) => s.aviso);
   assert.ok(aviso, "Novo acesso em {aparelho} depois de entrar com Google"); assert.equal(aviso.via, "google"); assert.equal(aviso.aparelho, "iPhone · Safari");

@@ -1,16 +1,18 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
 import type { CampoCopiado, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
+import { marcarEnvio } from "./envio-unico.ts";
+import type { Envio } from "./envio-unico.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
-import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
+import { COTA_ESCRITAS_DIA, COTA_MSG, EXERCISES, MAX_PLACES, dorDaLinha, exerciciosApontados } from "@ciclo/core";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 
 export interface Profile {
@@ -416,6 +418,10 @@ export async function closeStaleSessions(env: Env, uid: string | null = null, no
 
 export interface InboxRow { id: string; created_at: number; text: string; action: string; tier: string; status: string; response: string | null; change: unknown; cerebro?: string | null; read_at?: number | null }
 
+/** #692 A sessão `s` só tem séries de músculo fora do plano (rosca de punho)? `plano` = parâmetro ("?4") com o JSON dos músculos do plano; sempre dentro da conta da sessão. */
+export const soForaSql = (plano: "?3" | "?4" | "?5") => `(EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM set_log l WHERE l.user_id = s.user_id AND l.session_id = s.id AND l.muscle IN (SELECT value FROM json_each(${plano}))))`;
+
 export async function weekState(env: Env, uid: string, anyDate: string) {
   const monday = mondayOf(anyDate);
   const dates = weekDates(monday);
@@ -423,20 +429,20 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
   const [att, chk, ses, vol, pains, inbox, cardio] = await env.DB.batch([
     env.DB.prepare("SELECT date, status, reason, source FROM attendance WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2").bind(from, to, uid),
     env.DB.prepare("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note FROM checkin WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2").bind(from, to, uid),
-    env.DB.prepare("SELECT id, date, gym_id, started_at, finished_at, closed_by, json_extract(plan, '$.name') AS name, json_extract(plan, '$.groups') AS groups FROM session WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY started_at").bind(from, to, uid),
+    env.DB.prepare(`SELECT id, date, gym_id, started_at, finished_at, closed_by, json_extract(plan, '$.name') AS name, json_extract(plan, '$.groups') AS groups, ${soForaSql("?4")} AS so_fora FROM session s WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY started_at`).bind(from, to, uid, JSON.stringify(MUSCULOS_DO_PLANO)),
     env.DB.prepare("SELECT l.muscle, COUNT(*) AS sets, COUNT(DISTINCT l.session_id) AS freq FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id WHERE l.user_id = ?3 AND s.date BETWEEN ?1 AND ?2 GROUP BY l.muscle").bind(from, to, uid),
-    env.DB.prepare("SELECT id, region, intensity, kind, context, created_at FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC").bind(uid),
+    env.DB.prepare("SELECT id, region, intensity, kind, context, exercicios, created_at FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC").bind(uid),
     env.DB.prepare("SELECT id, created_at, text, action, tier, status, response, change, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 20").bind(uid),
     env.DB.prepare("SELECT id, date, type, minutes, intensity, distance_km FROM cardio_log WHERE user_id = ?3 AND date BETWEEN ?1 AND ?2 ORDER BY date, created_at").bind(from, to, uid),
   ]);
   const done: Partial<Record<MuscleId, number>> = {}, freq: Partial<Record<MuscleId, number>> = {};
   for (const r of vol.results as { muscle: MuscleId; sets: number; freq: number }[]) { done[r.muscle] = r.sets; freq[r.muscle] = r.freq; }
-  const sessions = ses.results as { id: string; date: string; gym_id: string; started_at: number; finished_at: number | null; closed_by: string | null; name: string; groups: string }[];
+  const sessions = ses.results as { id: string; date: string; gym_id: string; started_at: number; finished_at: number | null; closed_by: string | null; name: string; groups: string; so_fora: number }[];
   return {
     monday, dates, done, freq,
     attendance: att.results, checkins: chk.results,
-    sessions: sessions.map((s) => ({ ...s, groups: parse<Group[]>(s.groups, []) })),
-    pains: pains.results as (Pain & { id: string; kind: string; context: string })[],
+    sessions: sessions.map(({ so_fora, ...s }) => ({ ...s, groups: parse<Group[]>(s.groups, []), ...(so_fora ? { foraDoPlano: true } : {}) })), // #692 o app pula essas ao escolher o grupo do dia
+    pains: pains.results as (Omit<Pain, "exercicios"> & { id: string; kind: string; context: string; exercicios: string | null })[],
     inbox: (inbox.results as InboxRow[]).map((i) => ({ ...i, change: parse<unknown>(i.change, null) })),
     // cardio da semana: o app/Claude resumem com cardioWeekSummary (core)
     cardio: (cardio.results as CardioRow[]).map(cardioOut),
@@ -610,7 +616,9 @@ export async function summarizeSession(env: Env, uid: string, sid: string) {
 }
 
 export async function lastGroup(env: Env, uid: string, beforeDate: string): Promise<Group | "full" | null> {
-  const r = await env.DB.prepare("SELECT json_extract(plan, '$.groups') AS g FROM session WHERE user_id = ?2 AND date < ?1 ORDER BY started_at DESC LIMIT 1").bind(beforeDate, uid).first<{ g: string }>();
+  // #692 sessão só de músculo fora do plano (rosca de punho) não decide o grupo do dia seguinte
+  const r = await env.DB.prepare(`SELECT json_extract(plan, '$.groups') AS g FROM session s WHERE user_id = ?2 AND date < ?1 AND NOT ${soForaSql("?3")}
+    ORDER BY started_at DESC LIMIT 1`).bind(beforeDate, uid, JSON.stringify(MUSCULOS_DO_PLANO)).first<{ g: string }>();
   const g = parse<Group[]>(r?.g, []);
   return g.length === 2 ? "full" : g[0] ?? null;
 }
@@ -637,7 +645,7 @@ export async function buildDayInput(env: Env, uid: string, a: DayArgs): Promise<
       priorities: profile.priorities, daysLeft: a.daysLeft, minutes: a.minutes ?? profile.minutes, lastGroup: lg,
       mode: a.mode ?? "normal", focus: a.focus ?? null, equipment: gym ? gym.equipment : equipamentoSemAcademia(profile as { equipamentos?: unknown }), crowded: !!a.crowded,
       prefs: profile.prefs, pinned: profile.pinned, avoid: profile.avoid,
-      pains: week.pains.map((p) => ({ region: p.region, intensity: p.intensity })),
+      pains: week.pains.map(dorDaLinha), // #443 com o exercício apontado
       ...entradaTreinoAtual(profile), // #74 "Meu treino atual"
       formato: formatoDe(profile.dynamics), // #125 superséries = preferir pares
     },
@@ -646,18 +654,25 @@ export async function buildDayInput(env: Env, uid: string, a: DayArgs): Promise<
 
 export const muscleIds = MUSCLE_IDS;
 
-/** Uma dor aberta por região: registrar de novo atualiza intensidade/contexto (ex.: "melhorou"). */
-export async function upsertPain(env: Env, uid: string, b: Record<string, unknown>): Promise<{ id: string }> {
+/** Uma dor aberta por região: registrar de novo atualiza intensidade/contexto (ex.: "melhorou"). #443 Os exercícios apontados se somam. */
+export async function upsertPain(env: Env, uid: string, b: Record<string, unknown>, envio?: Envio): Promise<{ id: string }> {
   const region = oneOf(b.region, "region", PAIN_REGIONS.map((r) => r.id));
   const lp = await limpador(env, uid); // #231 contexto da dor é texto livre (app e MCP)
-  const intensity = int(b.intensity, "intensity", 1, 3), kind = lp.texto(str(b.kind, "kind", 40, false), 40), context = lp.texto(str(b.context, "context", 300, false), 300);
-  const open = await env.DB.prepare("SELECT id FROM pain WHERE user_id = ?1 AND region = ?2 AND resolved_at IS NULL").bind(uid, region).first<{ id: string }>();
+  const cru = str(b.context, "context", 300, false);
+  const apontado = b.exerciseId == null ? [] : [oneOf(b.exerciseId, "exerciseId", EXERCISES.map((e) => e.id))];
+  const intensity = int(b.intensity, "intensity", 1, 3), kind = lp.texto(str(b.kind, "kind", 40, false), 40), context = lp.texto(cru, 300);
+  const open = await env.DB.prepare("SELECT id, context FROM pain WHERE user_id = ?1 AND region = ?2 AND resolved_at IS NULL").bind(uid, region).first<{ id: string; context: string | null }>();
+  // #443 os ids saem do texto ANTES do filtro (o nome cortado não solta o exercício); do contexto já gravado, os de dor antiga sem a coluna
+  const novos = JSON.stringify(exerciciosApontados({ context: open?.context }, { context: cru, exercicios: apontado }));
   if (open) {
-    await env.DB.prepare("UPDATE pain SET intensity = ?3, kind = COALESCE(?4, kind), context = COALESCE(?5, context) WHERE id = ?1 AND user_id = ?2").bind(open.id, uid, intensity, kind, context).run();
+    await env.DB.batch([env.DB.prepare(`UPDATE pain SET intensity = ?3, kind = COALESCE(?4, kind), context = COALESCE(?5, context),
+      exercicios = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(COALESCE(pain.exercicios, '[]')) UNION SELECT value FROM json_each(?6)))
+      WHERE id = ?1 AND user_id = ?2`).bind(open.id, uid, intensity, kind, context, novos), ...marcarEnvio(env, uid, envio, open.id)]);
     return { id: open.id };
   }
   const pid = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO pain (user_id, id, region, intensity, kind, context, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(uid, pid, region, intensity, kind, context, Date.now()).run();
+  await env.DB.batch([env.DB.prepare("INSERT INTO pain (user_id, id, region, intensity, kind, context, exercicios, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)").bind(uid, pid, region, intensity, kind, context, novos, Date.now()),
+    ...marcarEnvio(env, uid, envio, pid)]); // #740
   return { id: pid };
 }
 
@@ -706,7 +721,7 @@ export async function takeGeocodeSlot(env: Env, now = Date.now()): Promise<numbe
 
 // ---- direitos da conta (LGPD) ----
 /** Tabelas de dado pessoal (todas têm user_id). Ordem de apagar: filhas antes das mães. */
-export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "espelho_uso", "espelho_token", "espelho_conta"] as const;
+export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "espelho_uso", "espelho_token", "espelho_conta", "envio_unico"] as const;
 
 type DecisaoExport = { sql: string; fora?: Record<string, string> } | { segredo: string; colunas: string[] };
 /** Fora de USER_TABLES, mas da pessoa: o registro dos pedidos do titular fica depois da conta, sem ela (docs/18 §4.4). */
@@ -728,10 +743,10 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   exercise_skip: { sql: "SELECT session_id, exercise_id, reason, created_at FROM exercise_skip WHERE user_id = ?1 ORDER BY created_at" },
   attendance: { sql: "SELECT date, status, reason, source, updated_at FROM attendance WHERE user_id = ?1 ORDER BY date" },
   checkin: { sql: "SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at FROM checkin WHERE user_id = ?1 ORDER BY date" },
-  pain: { sql: "SELECT id, region, intensity, kind, context, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at" },
+  pain: { sql: "SELECT id, region, intensity, kind, context, exercicios, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at" },
   inbox: { sql: "SELECT id, created_at, text, action, tier, status, response, change, answered_at, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at" },
   plan_edit: { sql: "SELECT id, date, edit, issues, review, review_note, created_at FROM plan_edit WHERE user_id = ?1 ORDER BY created_at" },
-  food_log: { sql: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario FROM food_log WHERE user_id = ?1 ORDER BY created_at" },
+  food_log: { sql: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario, carb, fat FROM food_log WHERE user_id = ?1 ORDER BY created_at" },
   measurement: { sql: "SELECT date, arm_cm, waist_cm, shoulder_cm, updated_at FROM measurement WHERE user_id = ?1 ORDER BY date" },
   media: { sql: "SELECT id, kind, mime, bytes, equipment_id, exercise_id, gym_id, note, setup, created_at, deleted_at FROM media WHERE user_id = ?1 ORDER BY created_at", fora: { r2_key: "caminho interno do arquivo no armazenamento (leva o identificador da conta)" } },
   gym_weekday: { sql: "SELECT gym_id, weekday FROM gym_weekday WHERE user_id = ?1 ORDER BY weekday" },
@@ -796,6 +811,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
   // o endereço e as chaves do aviso deixam qualquer um mandar notificação para o aparelho: ficam
   push_subscription: { sql: "SELECT created_at FROM push_subscription WHERE user_id = ?1 ORDER BY created_at", fora: { endpoint: "endereço do aviso no aparelho: quem o tem pode mandar notificação", p256dh: "chave do aviso no aparelho", auth: "chave do aviso no aparelho" } },
+  envio_unico: { sql: "SELECT ref, criado_em FROM envio_unico WHERE user_id = ?1 ORDER BY criado_em", fora: { chave: "código calculado (hash) da chave do envio: só reconhece o reenvio", impressao: "código calculado (hash) do registro ou do arquivo, sem o conteúdo: só confere o reenvio" } }, // #740
   conta_versao: { sql: "SELECT versao FROM conta_versao WHERE user_id = ?1" },
   busca: { sql: "SELECT texto, fonte, ref, date FROM busca WHERE user_id = ?1 ORDER BY date, fonte, ref" }, // cópia para a busca da IA
   auth_challenge: { segredo: "desafio de passkey em andamento: vale minutos e serve para autenticar", colunas: ["id", "challenge", "kind", "user_id", "data", "expires_at"] },

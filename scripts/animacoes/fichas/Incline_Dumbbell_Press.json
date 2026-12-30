@@ -1,0 +1,9 @@
+{
+  "molde": "supino_inclinado",
+  "implemento": {"barra": null, "halteres": {}},
+  "pegada": {"eixo": [1, -0.3, 0], "fundo_na_palma": 0.86},
+  "angulos": {"meia_largura": [0.18, 0.28, 0.32], "ombro_abducao": [117, 49, 61], "ombro_plano": [95, 51, -16], "cotovelo": [9, 107, 147], "punho": 0, "escapula_retracao": 10},
+  "adaptacao": "Banco a 30°, como no catálogo. Os graus do braço são estimativa: os halteres sobem quase juntos, sem bater, e descem até a altura da parte alta do peito.",
+  "fontes": [{"titulo": "Incline Dumbbell Press (Your PT)", "url": "https://your-pt.com/exercises/incline-dumbbell-press/", "leitura": "página inteira, por resumo automático", "usado_para": "banco de 15 a 30°, cotovelos a 45 a 60° do tronco, halteres ao lado da parte alta do peito, leve arco para dentro, parar antes de travar, erros"}],
+  "quadros": [0, 0.5, 1]
+}

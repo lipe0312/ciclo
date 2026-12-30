@@ -103,8 +103,8 @@ test("prévia: inexistente (ou de outra conta), expirada, usada e ok", () => {
 });
 
 test("corrigir: metade daquilo; valores diretos; editado à mão recusa sem forcar", () => {
-  assert.deepEqual(corrigirValores({ kcal: 801, prot: 41, manual: false }, { fator: 0.5 }), { ok: true, kcal: 401, prot: 20.5 });
-  assert.deepEqual(corrigirValores({ kcal: 800, prot: 40, manual: false }, { kcal: 500 }), { ok: true, kcal: 500, prot: 40 });
+  assert.deepEqual(corrigirValores({ kcal: 801, prot: 41, manual: false }, { fator: 0.5 }), { ok: true, kcal: 401, prot: 20.5, carb: null, gord: null });
+  assert.deepEqual(corrigirValores({ kcal: 800, prot: 40, manual: false }, { kcal: 500 }), { ok: true, kcal: 500, prot: 40, carb: null, gord: null });
   assert.deepEqual(corrigirValores({ kcal: 800, prot: 40, manual: true }, { fator: 0.5 }), { ok: false, motivo: "manual" });
   assert.equal(corrigirValores({ kcal: 800, prot: 40, manual: true }, { fator: 0.5 }, true).ok, true);
   assert.deepEqual(corrigirValores({ kcal: 1, prot: 1, manual: false }, {}), { ok: false, motivo: "sem_mudanca" });

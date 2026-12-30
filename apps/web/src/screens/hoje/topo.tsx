@@ -11,8 +11,9 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { AnelMedidor, FaixaAneis } from "../../lib/aneis/index.tsx";
 import { openSheet } from "../../lib/folha/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
+import { mName } from "../../lib/store/regras.ts";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
-import { gerarTreino, getSemana, planoDoDia } from "../semana/estado.ts";
+import { gerandoEm, gerarTreino, getSemana, metasDaSemana, planoDoDia } from "../semana/estado.ts";
 
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
@@ -21,21 +22,23 @@ const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 
 function foco(view: C.HomeView) {
   const sp = view.semanaPassada, sr = view.series;
   const anterior = sp ? { total: sp.total, ateHoje: sp.ateHoje } : sr ? { total: C.volumeAnterior(sr), ateHoje: null } : null;
-  return C.focoDaSemana({ hoje: today, feitas: S.week.done, metas: getSemana()?.targets, prioridades: C.ctxDoPerfil(S.profile).prioridades, anterior });
+  return C.focoDaSemana({ hoje: today, feitas: S.week.done, metas: metasDaSemana(), prioridades: C.ctxDoPerfil(S.profile).prioridades, anterior });
 }
 
 export function Hero({ view }: { view: C.HomeView }) {
   const sem = getSemana(), d = sem?.days.find((x) => x.date === today) ?? null, p = d ? planoDoDia(d) : null;
-  const feito = d?.status === "feito", rodando = !!S.session && !S.session.finishedAt && S.session.date === today;
+  // #692 #707 "extra" = treino feito fora de um dia planejado (dia extra, ou folga com antebraço): feito, salvo com a sessão ainda aberta
+  const rodando = !!S.session && !S.session.finishedAt && S.session.date === today;
+  const feito = d?.status === "feito" || (d?.status === "extra" && !rodando);
   const f = foco(view), centro = !f ? "—" : f.pct == null ? String(f.feitas) : `${f.pct}%`; // semana passada: só a contagem, sem %
   const prox = sem ? C.proximoTreino(sem.days.map((x) => ({ date: x.date, kind: x.kind, status: x.status, temPlano: !!x.plan })), today).proximo : null;
   const [kicker, titulo, sub] = !sem ? ["Treino de hoje", "Carregando a semana", "Um instante."]
-    : p && !feito ? ["Treino de hoje", p.name, `${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`]
+    : p && !feito ? ["Treino de hoje", p.name, C.avisoTreinoVazio(p) ?? `${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`]
     : feito ? ["Treino de hoje", p?.name ?? "Treino feito", "Feito. Bom descanso."]
     : d?.status === "livre" ? ["Hoje", "Dia livre", "Se for treinar, gere um treino só com o que falta na semana."]
     : ["Hoje", "Dia de descanso", prox ? `Próximo treino: ${diaCurto(prox)}` : "Sem mais treinos nesta semana."];
-  const acao = p && !feito ? <Botao v="pri" grande cheio href="#treino">{rodando ? "Continuar treino" : "Começar treino"}</Botao>
-    : d?.status === "livre" ? <Botao v="pri" grande cheio onClick={() => void gerarTreino(today)}><Icon id="bolt" />Gerar treino</Botao>
+  const acao = p && !feito ? <Botao v="pri" grande cheio href="#treino">{rodando ? "Continuar treino" : C.avisoTreinoVazio(p) ? "Ver o treino" : "Começar treino"}</Botao>
+    : d?.status === "livre" ? <Botao v="pri" grande cheio onClick={() => void gerarTreino(today)}><Icon id="bolt" />{gerandoEm(today) ? "Gerando…" : "Gerar treino"}</Botao>
     : <Botao grande cheio href="#treino/resumo">Ver o resumo do treino</Botao>;
   return <Cartao vidro tag="section" cls="hm-hero" data-destaque aria-label="Treino de hoje">
     <div class="hm-hero-anel">
@@ -53,16 +56,18 @@ export function Hero({ view }: { view: C.HomeView }) {
 /** "Séries da semana N/M": cada músculo conta até a meta dele; a dica diz o que falta. Sem meta (sem semana): não aparece.
  *  #607 Semana ainda sem série: a média das últimas 4 semanas no lugar do estado vazio. */
 export function SeriesSemana({ view }: { view?: C.HomeView | null }) {
-  const s = C.seriesDaSemana(S.week.done, getSemana()?.targets);
+  const s = C.seriesDaSemana(S.week.done, metasDaSemana());
   if (!s) return null;
-  const m = s.feitas === 0 && view?.series ? C.mediaDeTotais(C.totaisAnteriores(view.series).slice(-4)) : null;
+  const fora = C.musculosComVolume(S.week.done).filter((x) => !C.doPlano(x)); // #692 antebraço: tem série, não tem meta
+  const m = s.feitas === 0 && !fora.length && view?.series ? C.mediaDeTotais(C.totaisAnteriores(view.series).slice(-4)) : null;
   // semana ainda sem série e com histórico: a média SUBSTITUI o "0/M", a barra vazia e o "Faltam M" (o vazio que ensina é o do primeiro treino)
   if (m) return <Cartao cls="hm-series"><h3>Séries da semana</h3>
     <p class="hm-series-med num"><b>Média das últimas 4 semanas: {m.media} {m.media === 1 ? "série" : "séries"}</b></p>
     <p class="small sub">Faça o primeiro treino da semana e a contagem começa aqui.</p></Cartao>;
   return <Cartao cls="hm-series"><div class="row between"><h3>Séries da semana</h3><b class="num">{s.feitas}/{s.meta}</b></div>
     <Barra pct={s.pct} rotulo={`Séries da semana: ${s.feitas} de ${s.meta}`} />
-    <Dica estado={s.dica.estado}>{s.dica.texto}</Dica></Cartao>;
+    <Dica estado={s.dica.estado}>{s.dica.texto}</Dica>
+    {fora.map((x) => <p class="small sub num" key={x}>{mName(x)}: {S.week.done[x]} {S.week.done[x] === 1 ? "série" : "séries"}, sem meta</p>)}</Cartao>;
 }
 
 /** #525 "Trocar dia": a folha (./troca-dia.tsx) baixa no toque, fora do JS inicial, e nasce do botão. */

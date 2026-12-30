@@ -1,7 +1,7 @@
 // Ponte entre o estado e o core: o que o app pergunta ao core (plano do dia, sugestão de carga) e
 // gravações compartilhadas entre telas (perfil, academia, dor, comida).
 import { C, S, calc, commit, perfilSync, today } from "./index.ts";
-import { SERVER, api, flush, send } from "../api/index.ts";
+import { SERVER, aoEntregar, api, filaGravada, flush, send } from "../api/index.ts";
 import { DOW, TZ, addDays, dowIdx, lsGet, lsSet, uid } from "../util.ts";
 import { getSemana, regenerar } from "../../screens/semana/estado.ts";
 
@@ -13,7 +13,7 @@ export const defaultGymFor = (iso: string) => S.profile.dayGym?.[DOW[dowIdx(iso)
 export const FOCUS: [string, string, C.MuscleId[]][] = [["auto", "Automático", []], ["ombro", "Ombros", ["ombro"]], ["bracos", "Braços", ["biceps", "triceps"]], ["peito", "Peito", ["peito"]], ["costas", "Costas", ["costas"]], ["pernas", "Pernas", ["quad", "isquio", "gluteo"]]];
 
 export function lastGroup(): C.Group | "full" | null {
-  const past = S.week.sessions.filter((s: any) => s.date < today).slice(-1)[0];
+  const past = S.week.sessions.filter((s: any) => s.date < today && !s.foraDoPlano).slice(-1)[0]; // #692 punho não decide o grupo do dia
   if (!past) return null;
   const g = past.groups ?? [];
   return g.length === 2 ? "full" : g[0] ?? null;
@@ -24,7 +24,7 @@ export function dayInput(ui = S.ui, extraPains: any[] = []): C.DayInput {
     targets: C.weeklyTargets(p.level, p.priorities, false, C.fatorRampa(p, today)), done: S.week.done, freq: S.week.freq, priorities: p.priorities,
     daysLeft: ui.daysLeft, minutes: ui.minutes, lastGroup: lastGroup(), mode: ui.mode, focus: ui.focus.length ? ui.focus : null,
     equipment: gym ? gym.equipment : [], crowded: ui.crowded, prefs: p.prefs, pinned: { ...p.pinned, ...ui.swapsToday }, avoid: p.avoid,
-    pains: [...S.pains, ...extraPains].map((x) => ({ region: x.region, intensity: x.intensity })),
+    pains: [...S.pains, ...extraPains].map(C.dorDaLinha), // #443 com o exercício apontado
     ...C.entradaTreinoAtual(S.profile), // #74 "Meu treino atual": só prioriza o que a pessoa já faz
     formato: C.formatoDe(ui.format), // #125 superséries = preferir pares
   };
@@ -134,7 +134,8 @@ export function gymChanged(g: { id: string; name: string; equipment: string[]; b
 }
 
 export function addPain(p: { region: string; intensity: number; kind?: string; context?: string }) {
-  const row = { id: uid(), created_at: Date.now(), ...p };
+  const exercicios = C.exerciciosApontados(S.pains.find((x) => x.region === p.region) ?? {}, p); // #443 somam
+  const row = { id: uid(), created_at: Date.now(), ...p, exercicios };
   S.pains = S.pains.filter((x) => x.region !== p.region).concat(row);
   send<{ id: string }>("POST", "/api/pains", { region: p.region, intensity: p.intensity, kind: p.kind, context: p.context }).then((r) => { if (r?.id) row.id = r.id; }).catch(() => {});
   S.ui.locked = false;
@@ -143,7 +144,9 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 // ---------- comida (#28) ----------
 // A estimativa local é a do core (a mesma do servidor); o Claude confere com a TACO depois (fonte "claude").
 export const estimateFood = C.estimateFood;
-export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean }
+export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
+  /** #573 carboidrato e gordura (g): só leitura a mais; null/ausente = sem o dado ("—"). O kcal nunca sai deles. */ carb?: number | null; gord?: number | null }
+export interface ValoresRefeicao { kcal?: number; prot?: number }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
 export interface DietHist { date: string; before: number; after: number; adjust: number; tdee: number | null; trendKgWeek: number | null; code: string; reason: string }
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
@@ -275,14 +278,32 @@ export async function loadDiet() {
   commit();
 }
 
+/** #739 O registro ainda indo: a edição feita nesse meio-tempo espera o id do servidor. */
+const envios = new WeakMap<FoodRow, Promise<unknown>>();
+/** #739 o registro falhou ou ficou na fila: a linha só tem o id do aparelho, e um PUT com ele se perderia. */
+const semId = new WeakSet<FoodRow>();
+export const semIdDoServidor = (row: FoodRow) => semId.has(row);
+/** O corpo do registro que foi para a fila → a linha: quando a fila entregar, o id definitivo chega a ela. */
+const naFila = new WeakMap<object, FoodRow>();
+aoEntregar((body, resposta) => {
+  const row = naFila.get(body as object), id = (resposta as { id?: string } | null)?.id;
+  if (row && id) { row.id = id; semId.delete(row); commit(); }
+});
 /** `meal` omitido = pela palavra do texto ou pela hora. Outras telas (caixa do Claude) chamam só com o texto. */
-export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today) {
+export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today, /** #739 chegou ou entrou na fila */ aoEnviar?: () => void) {
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
   const e = estimarTexto(text), kcal = over ? over.kcal : e.kcal || null, prot = over ? over.prot : e.prot || null;
   lembrarLocal(e.partes);
-  const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null };
+  // #573 carb/gordura da mesma estimativa (com kcal/proteína dados, a estimativa do texto pode não ser o prato: fica sem o dado, como no servidor)
+  const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null, carb: over ? null : e.carb, gord: over ? null : e.gord };
   S.food.push(row);
-  send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); }).catch(() => {});
+  const corpo = { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) };
+  naFila.set(corpo, row);
+  envios.set(row, send<{ id: string; carb?: number | null; gord?: number | null }>("POST", "/api/food", corpo).then((r) => {
+    if (r?.id) { row.id = r.id; if (r.carb !== undefined) row.carb = r.carb; if (r.gord !== undefined) row.gord = r.gord; } else if (SERVER) semId.add(row);
+    commit();
+    if (r || filaGravada()) aoEnviar?.(); // #739 fila só na memória (armazenamento cheio): o rascunho fica
+  }).catch(() => { semId.add(row); }));
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -321,7 +342,7 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
   const row = foodRows().find((f) => f.id === id); if (!row) return Promise.resolve(false);
   const antes = { ...row }, body: Record<string, unknown> = {};
   if (patch.text !== undefined && patch.text !== row.text) {
-    row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.source = "local"; row.confidence = null; body.text = patch.text;
+    row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.carb = e.carb; row.gord = e.gord; row.source = "local"; row.confidence = null; body.text = patch.text;
   }
   if (patch.meal !== undefined) { row.meal = patch.meal; body.meal = patch.meal; }
   if ((patch.kcal !== undefined && patch.kcal !== row.kcal) || (patch.prot !== undefined && patch.prot !== row.prot)) {
@@ -330,8 +351,12 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     row.source = "local"; row.confidence = null;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
-  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
-    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+  const desfazer = () => { Object.assign(row, antes, { id: row.id }); commit(); }; // o id pode ter chegado depois de `antes`
+  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body)
+    .then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { desfazer(); await recarregarDiaComida(row.date); return false; });
+  const indo = envios.get(row);
+  return indo ? indo.then(() => { if (!semId.has(row)) return enviar(); desfazer(); return false; }) : enviar();
 }
 /** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
 export async function recarregarDiaComida(date: string) {
@@ -355,10 +380,11 @@ export function deleteFood(id: string) {
     if (row?.bebida) { S.food.push(row); recalcularAlcool(row.date); commit(); }
   });
 }
-export function saveTemplate(name: string, text: string, meal: C.Meal | null) {
-  const e = C.estimateFood(text), t: Template = { id: uid(), name, meal, text, kcal: e.kcal || null, prot: e.prot || null };
+/** `v` = o que o cartão mostrava (com a correção da pessoa). O que faltar sai da mesma estimativa da tela; prato desconhecido fica sem número. */
+export function saveTemplate(name: string, text: string, meal: C.Meal | null, v: ValoresRefeicao = {}) {
+  const e = estimarTexto(text), t: Template = { id: uid(), name, meal, text, kcal: v.kcal ?? (e.kcal || null), prot: v.prot ?? (e.prot || null) };
   DIET.templates.push(t);
-  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
+  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal, ...(t.kcal != null ? { kcal: t.kcal } : {}), ...(t.prot != null ? { protein: t.prot } : {}) }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
 }
 export function deleteTemplate(id: string) {
   DIET.templates = DIET.templates.filter((t) => t.id !== id);
@@ -391,7 +417,8 @@ function seedDemoComida() {
     if (skip) continue;
     for (const [text, kcal, prot] of DEMO_DAYS[i % 3]) {
       const m = /^(café|almoço|lanche|jantar)/.exec(text)?.[1];
-      rows.push({ id: `demo-${i}-${rows.length}`, date, text, kcal: Math.round(kcal * 1.45) + (i % 4) * 25, prot, meal: m === "café" ? "cafe" : m === "almoço" ? "almoco" : m === "lanche" ? "lanche" : m === "jantar" ? "jantar" : null, source: i % 2 ? "claude" : "local", confidence: i % 2 ? "media" : null });
+      const mac = C.estimarComBase(text, FOODBASE.itens); // #573 carb/gordura fictícios da base (o kcal da demo é o de sempre)
+      rows.push({ id: `demo-${i}-${rows.length}`, date, text, kcal: Math.round(kcal * 1.45) + (i % 4) * 25, prot, carb: mac.carb, gord: mac.gord, meal: m === "café" ? "cafe" : m === "almoço" ? "almoco" : m === "lanche" ? "lanche" : m === "jantar" ? "jantar" : null, source: i % 2 ? "claude" : "local", confidence: i % 2 ? "media" : null });
     }
   }
   // Uma quantidade medida e um registro histórico estimado (ambos fictícios).

@@ -1,0 +1,16 @@
+{
+  "implemento": {"barra": {"meia": 0.46, "anilhas": [[0.055, 0.022]]}, "banco": {"atravessado": -0.33, "altura": 0.4}, "colchonete": {}},
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"base": "ajoelhado", "maos": "livre", "pes_meia_largura": 0.13, "chao_z": -0.0125},
+  "quadros": [0, 1],
+  "encosta": [["antebraco", "banco", 5], ["perna", "colchonete", 5]],
+  "angulos": {"ombro_abducao": 80, "ombro_plano": 90, "ombro_rotacao": 0, "cotovelo": 60, "pronacao": 0, "punho": [-55, 55], "quadril": 90, "tronco": 50, "pescoco": -8},
+  "fases": [
+    {"nome": "punho embaixo", "de": 0, "ate": 0, "segundos": 0.3, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true},
+    {"nome": "aperto em cima", "de": 1, "ate": 1, "segundos": 0.8, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 2.0, "esforco": false},
+    {"nome": "punho embaixo", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}
+  ],
+  "camera": {"azimute": 32, "elevacao": 30}
+}

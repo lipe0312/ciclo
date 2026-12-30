@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DOWS, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, LEVE_RIR, MUSCLES, MUSCLE_IDS, REGION_BY_ID,
+  DOWS, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, LEVE_RIR, MUSCLES, MUSCULOS_DO_PLANO, REGION_BY_ID,
   bonusHistorico, faixasSemana, gerarSemana, gerarTreinoDia, gerarTreinoProfundo, historicoGeracao, revisarTreinoDia, validarSemana,
 } from "../src/index.ts";
 import type { MuscleId, PerfilGerador, SerieCrua } from "../src/index.ts";
@@ -52,7 +52,7 @@ test("3. desconto pela semana do plano: série do domingo anterior não conta; g
   const s = gerarSemana({ ...p, historico: cheio });
   const semH = gerarSemana(p);
   assert.equal(setsM(s.dias.find((d) => d.dow === "qua")!.itens, "ombro"), 0, "quarta sem ombro: semana batida");
-  for (const m of MUSCLE_IDS) assert.equal(setsM(s.dias.find((d) => d.dow === "seg")!.itens, m), setsM(semH.dias.find((d) => d.dow === "seg")!.itens, m), `seg (já passou) fica: ${m}`);
+  for (const m of MUSCULOS_DO_PLANO) assert.equal(setsM(s.dias.find((d) => d.dow === "seg")!.itens, m), setsM(semH.dias.find((d) => d.dow === "seg")!.itens, m), `seg (já passou) fica: ${m}`);
   assert.deepEqual(validarSemana(s, { ...p, historico: cheio }).filter((v) => !SEMANAIS.has(v.codigo)), []);
   // sem nada feito na semana o desconto não mexe na régua
   const vazio = historicoGeracao({}, HOJE, HOJE);
@@ -68,7 +68,7 @@ test("4. desconto: só os músculos abaixo da meta; semana toda batida → sess�
   const parte = gerarTreinoProfundo({ perfil: p, dia: HOJE, hoje: HOJE, usuario: "u1", dados: { series: feito([ms[0]]) } });
   assert.equal(setsM(parte.treino!.dia.itens, ms[0]), 0);
   for (const m of ms.slice(1)) assert.ok(setsM(parte.treino!.dia.itens, m) > 0, `${m} ainda abaixo da meta`);
-  const tudo = gerarTreinoProfundo({ perfil: p, dia: HOJE, hoje: HOJE, usuario: "u1", dados: { series: feito([...MUSCLE_IDS]) } });
+  const tudo = gerarTreinoProfundo({ perfil: p, dia: HOJE, hoje: HOJE, usuario: "u1", dados: { series: feito([...MUSCULOS_DO_PLANO]) } });
   assert.ok(tudo.treino, "nunca devolve o treino original inteiro nem null");
   assert.equal(tudo.etapas.find((e) => e.id === "volume")!.achado, "Volume da semana já batido · sessão leve");
   for (const m of new Set(tudo.treino!.dia.itens.map((i) => i.muscle))) assert.ok(setsM(tudo.treino!.dia.itens, m) <= 2);
