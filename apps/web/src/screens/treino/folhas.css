@@ -14,3 +14,7 @@
 .fin-ex .botao{padding:0 var(--sp-3);font-size:14px}
 .fin-nm{flex:1;min-width:0;font-weight:600}
 .fin-acao{position:sticky;bottom:0;z-index:2;margin:var(--sp-4) -18px -28px;padding:var(--sp-5) 18px 28px;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--sup) 96%,transparent) 40%)}
+/* #765 mudar a ordem: nome e as duas setas */
+.ordem{list-style:none;margin:var(--sp-2b) 0;padding:0}
+.ordem li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px solid var(--borda)}
+.ordem-nm{min-width:0}

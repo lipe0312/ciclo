@@ -3,7 +3,7 @@
 // #422 O cartão aberto termina no "Feito": e1RM ao vivo e escondido; o selo de recorde só aparece quando a série bate (D-02 §2.5).
 import type { JSX } from "preact";
 import type { ItemSessao } from "@ciclo/core/sessao-dia";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, saveLocal } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
@@ -15,7 +15,7 @@ import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
  *  gravou de fato (`l.done` virou true): com a validação recusando ("Preencha as repetições"), nada pulsa. */
 const pulsar = (el: Element) => { void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)); };
-import { BotaoMenu, openComoFazer, openFinish, openSwap, maisDoExercicio } from "./abrir.tsx";
+import { BotaoMenu, openAcrescentar, openComoFazer, openOrdem, openFinish, openSwap, maisDoExercicio } from "./abrir.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { toast } from "../../lib/ui/index.tsx";
 import { dispensarToast } from "../../lib/aviso/toast.tsx";
@@ -26,6 +26,7 @@ import { SeloPersonalizado } from "./personalizado.tsx";
 import { dropSet, desfazerNaoFiz, mexerTempo } from "./sessao-tirar.ts";
 import { REASON_TXT, addSet, buildSummary, feitasMenos, recordeAntes, adjustRest, fimRest, pausarRest, curIdx, currentSets, doneSets, editedSet, ensureLogs, goEx, keepAwake, mexerSerie, modoDe, outraAcademiaDe, pastAll, pastOf, progress, running, setCur, setModo, skipRest, toggleSet, ultimoTreino, usaLinhas, valoresSerie } from "./sessao.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Cartao as CartaoBase } from "../../lib/ui/cartao.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 
@@ -134,44 +135,27 @@ const guardarDigitado = (chave: string, txt: string | null) => {
   const grava = () => { if (!S.session) return; S.session.digitando = txt == null ? null : { chave, txt }; saveLocal(); };
   if (txt == null) grava(); else rascunhoT = setTimeout(grava, 300);
 };
-function Campo({ chave, rot, val, un, fant, passo, rotPasso, aoMudar }: { chave: string; rot: string; val: number; un: string; fant: boolean; passo: number; rotPasso: string; aoMudar: (v: number) => void }) {
-  const [txt, setTxtL] = useState<string | null>(() => (S.session?.digitando?.chave === chave ? String(S.session.digitando.txt) : null));
-  const setTxt = (v: string | null) => { setTxtL(v); guardarDigitado(chave, v); };
-  const arr = useRef<{ x: number; v: number; moveu: boolean } | null>(null), campo = useRef<HTMLInputElement>(null), aberto = txt != null;
-  useLayoutEffect(() => { if (aberto) campo.current?.focus?.(); }, [aberto]); // #636 o `autofocus` não vale em campo criado depois: sem isto o teclado não abria
-  const mostra = dtxt(val);
-  const ok = () => { const n = parseFloat(String(txt).replace(",", ".")); setTxt(null); if (Number.isFinite(n) && n >= 0 && n !== val) aoMudar(n); };
-  /** #636 −/+ com o campo aberto: parte do que está digitado e o teclado fica. */
-  const passa = (d: number) => {
-    const n = txt == null ? val : parseFloat(txt.replace(",", ".")), novo = Math.max(0, Math.round(((Number.isFinite(n) ? n : val) + d) * 100) / 100);
-    if (txt != null) setTxt(dtxt(novo));
-    aoMudar(novo);
-  };
-  return <div class={`passo${fant ? " fantasma" : ""}`}>
-    <button type="button" class="pb" onClick={() => passa(-passo)} aria-label={`Menos ${rotPasso}`}><Ic n="menos" /></button>
-    {txt != null
-      ? <div class="pv"><span class="pv-rot">{rot}</span><input ref={campo} class="pv-in num" inputMode="decimal" aria-label={rot} value={txt} onFocus={(e) => e.currentTarget.select?.()} onInput={(e) => setTxt(e.currentTarget.value)} onBlur={ok}
-        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") setTxt(null); }} /></div>
-      : <button type="button" class="pv" aria-label={`${rot}: ${mostra}${un}${fant ? ", igual ao último treino" : ""}. Toque para digitar; arraste para os lados para mudar`}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); arr.current = { x: e.clientX, v: val, moveu: false }; }}
-        onPointerMove={(e) => { const a = arr.current; if (!a) return; const n = Math.trunc((e.clientX - a.x) / 18); if (!n) return; a.x += n * 18; a.v = Math.max(0, a.v + n * passo); a.moveu = true; aoMudar(a.v); }}
-        onPointerUp={() => { const a = arr.current; arr.current = null; if (a && !a.moveu) setTxt(mostra); }} onPointerCancel={() => { arr.current = null; }}>
-        <span class="pv-rot">{rot}</span><b class="num">{mostra}{un && <small>{un}</small>}</b>
-        {fant && <span class="pv-ant"><Ic n="historico" />como no último</span>}</button>}
-    <button type="button" class="pb" onClick={() => passa(passo)} aria-label={`Mais ${rotPasso}`}><Ic n="mais" /></button></div>;
-}
+/** #657 O rascunho de um campo do modo treino (#522): reabre com o texto que estava sendo digitado. */
+const rascunho = (chave: string) => ({ ini: S.session?.digitando?.chave === chave ? String(S.session.digitando.txt) : null, guardar: (t: string | null) => guardarDigitado(chave, t) });
+/** O campo que some (troca de série ou de exercício) ainda grava o digitado: só se a série continua no mesmo lugar. */
+const noLugar = (it: ItemSessao, idx: number, k: number) => running() && S.session.plan.items[idx]?.exerciseId === it.exerciseId && !!S.session.logs[it.exerciseId]?.[k];
 function Passos({ it, idx, k }: { it: ItemSessao; idx: number; k: number }) {
   const v = valoresSerie(it, k), inc = EXB[it.exerciseId]?.inc ?? 2.5, feita = ensureLogs(it)[k].done;
-  const grava = (c: "kg" | "reps") => (x: number) => { mexerSerie(idx, k, c, x); if (feita) toast(`Série ${k + 1} corrigida`); };
+  const grava = (c: "kg" | "reps") => (x: number) => { if (!noLugar(it, idx, k)) return; mexerSerie(idx, k, c, x); if (feita) toast(`Série ${k + 1} corrigida`); };
   const semCarga = v.kg === 0 && v.kgFantasma; // peso do corpo no último treino: não mostra "0 kg, como no último"
-  return <div class={`passos${semCarga ? " so-reps" : ""}`}>{!semCarga && <Campo chave={`${it.exerciseId}:${k}:kg`} rot="Carga" val={v.kg} un=" kg" fant={v.kgFantasma} passo={inc} rotPasso={`${dtxt(inc)} kg`} aoMudar={grava("kg")} />}
-    <Campo chave={`${it.exerciseId}:${k}:reps`} rot="Reps · sobrar 1–2" val={v.reps} un="" fant={v.repsFantasma} passo={1} rotPasso="1 repetição" aoMudar={grava("reps")} /></div>;
+  const kg = `${it.exerciseId}:${k}:kg`, reps = `${it.exerciseId}:${k}:reps`;
+  return <div class={`passos${semCarga ? " so-reps" : ""}`}>{!semCarga && <CampoNumero key={kg} tipo="carga" rotulo="Carga" valor={v.kg} passo={inc} naHora
+      grande={{ fantasma: v.kgFantasma, rotPasso: `${dtxt(inc)} kg` }} rascunho={rascunho(kg)} onMuda={grava("kg")} />}
+    <CampoNumero key={reps} tipo="repsFeitas" rotulo="Reps" valor={v.reps} naHora grande={{ titulo: "Reps · sobrar 1–2", fantasma: v.repsFantasma, rotPasso: "1 repetição" }}
+      rascunho={rascunho(reps)} onMuda={grava("reps")} /></div>;
 }
 
 /** #429 Série por tempo: o mesmo stepper da carga e das reps, em segundos (passo 5 s; tocar no número digita). */
 export function PassoTempo({ it, idx, k }: { it: ItemSessao; idx: number; k: number }) {
   const l = ensureLogs(it)[k], v = C.lerSegundos(l.seg ?? "") ?? 0;
-  return <div class="passos so-reps"><Campo chave={`${it.exerciseId}:${k}:seg`} rot="Tempo" val={v} un=" s" fant={false} passo={5} rotPasso="5 segundos" aoMudar={(x) => mexerTempo(idx, k, x)} /></div>;
+  const chave = `${it.exerciseId}:${k}:seg`;
+  return <div class="passos so-reps"><CampoNumero key={chave} tipo="segundos" rotulo="Tempo" valor={v} naHora grande={{ rotPasso: "5 segundos" }} rascunho={rascunho(chave)}
+    onMuda={(x) => { if (noLugar(it, idx, k)) mexerTempo(idx, k, x); }} /></div>;
 }
 
 function UltimoTreino({ it, k }: { it: ItemSessao; k: number }) {
@@ -230,6 +214,7 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   /** #636 "Feito": se era a última série, o treino vai sozinho para o próximo pendente e o descanso segue na faixa. */
   const concluir = (e: { currentTarget: Element }) => {
     if (avancou.para === idx && Date.now() - avancou.em < 500) return; // o 2º toque de um toque duplo cairia no "Feito" do próximo
+    const erro = conferirCampos(); if (erro) return toast(erro, "erro"); // #657 valor digitado fora da faixa não vira o anterior calado
     const bateu = calcSelo(); // lido agora: o que foi digitado acabou de entrar
     const antes = logs[k].done; toggleSet(idx, k); setSel(null); if (!antes && logs[k].done) pulsar(e.currentTarget);
     if (antes || !logs[k].done) return;
@@ -342,6 +327,8 @@ export function Timeline({ idx }: { idx: number | null }) {
     {S.ui.avisoSessao && <div class="tl-dica"><Dica estado="atencao" texto role="status">{S.ui.avisoSessao}</Dica><Botao v="texto" onClick={() => { S.ui.avisoSessao = null; commit(); }}>Entendi</Botao></div>}</>;
   const parceiroDe = (it: ItemSessao) => (it.par ? items.find((x) => x !== it && x.par?.[0] === it.par![0])?.nm : undefined);
   const vez = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado })), s.logs, s.skipped, cur);
+  const ajustar = <div class="b-ajustar"><Botao onClick={openAcrescentar}><Ic n="mais" />Acrescentar exercício</Botao>
+    {items.length > 1 && <Botao v="texto" onClick={openOrdem}>Mudar a ordem</Botao>}</div>;
   const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} coberto={aberto != null && !desk} />)}</ol>;
   // #429 (decisão do dono): sem o botão fixo "Abrir <exercício>"; o cartão "agora" é o alvo. Com série em andamento, só um "Continuar ·
   // série N" curto; tudo feito, o Terminar.
@@ -350,9 +337,9 @@ export function Timeline({ idx }: { idx: number | null }) {
   const barra = tudo ? <div class="mt-barra vidro um"><Botao v="pri" grande cheio onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao></div>
     : continuar ? <div class="mt-continuar"><Botao v="pri" grande onClick={(e) => abrir(cur, e.currentTarget)}>Continuar · série {nCur}</Botao></div> : null;
   return <div class={`modo mt-modo${desk ? " desk" : ""}${apoiado ? " apoiado" : ""}`} role="region" aria-label="Modo treino">
-    {desk ? <div class="mt-desk"><aside class="mt-side vidro">{topo}{lista}</aside>
+    {desk ? <div class="mt-desk"><aside class="mt-side vidro">{topo}{lista}{ajustar}</aside>
       <div class="mt-col">{aberto != null ? <Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk /> : <Fim desk={desk} revendo={() => setRevendo(true)} />}</div></div>
-      : <><div class={`mt mt-b${aberto == null && barra ? " com-barra" : ""}`}>{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <><DescansoCompacto />{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p></>}</div>
+      : <><div class={`mt mt-b${aberto == null && barra ? " com-barra" : ""}`}>{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <><DescansoCompacto />{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p>{ajustar}</>}</div>
         {aberto == null && barra}
         {aberto != null && <><div class="b-fundo" onClick={() => fechar(aberto)} /><Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk={false} /></>}</>}
   </div>;

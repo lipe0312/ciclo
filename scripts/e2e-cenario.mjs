@@ -1192,7 +1192,7 @@ async function tempoEmSegundos(c) {
   await passo("digita 90 na série 2 e conclui: o servidor guarda 90", async () => {
     await c.ev("[...document.querySelectorAll('.b-aberto .botao')].find((b) => b.innerText.startsWith('Começar série'))?.click()"); // pula o descanso
     ok(await c.esperar("!!document.querySelector('.b-aberto [data-feito]') && document.querySelectorAll('.b-aberto .s-chip')[1]?.classList.contains('atual')", 6000), "a série 2 não ficou na vez");
-    await c.ev("(() => { const b = document.querySelector('.b-aberto .pv[aria-label^=\"Tempo:\"]'); b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    await c.ev("(() => { document.querySelector('.b-aberto .pv[aria-label^=\"Tempo:\"]').click(); })()");
     ok(await c.esperar("!!document.querySelector('.pv-in')", 3000), "o tempo não abriu para digitar");
     await c.ev("(() => { const i = document.querySelector('.pv-in'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '90'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
     await sleep(150); await c.ev("(() => { const i = document.querySelector('.pv-in'); i.dispatchEvent(new Event('blur')); })()");
@@ -1209,9 +1209,11 @@ async function tempoEmSegundos(c) {
     await c.ev("[...document.querySelectorAll('button')].find((b) => /Corrigir séries/.test(b.textContent))?.click()");
     ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip:nth-child(2)')", 12000), "a folha Corrigir não abriu com as séries por tempo");
     await c.ev("document.querySelector('.sheet .corr-chips .s-chip:nth-child(2)').click()");
-    ok(await c.esperar("document.querySelector('.sheet .corr-num')?.value === '90'", 3000), "a folha não mostra 90 na série 2");
-    await c.ev("(() => { const i = document.querySelector('.sheet .corr-num'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '120'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
-    await sleep(150); await c.ev("document.querySelector('.sheet .corr-num').dispatchEvent(new Event('blur'))");
+    ok(await c.esperar("document.querySelector('.sheet .corr-passos .campo-n-v')?.textContent.trim() === '90 s'", 3000), "a folha não mostra 90 na série 2");
+    await c.ev("document.querySelector('.sheet .corr-passos .campo-n-v').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet .campo-n-in')", 3000), "o campo não abriu para digitar");
+    await c.ev("(() => { const i = document.querySelector('.sheet .campo-n-in'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '120'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await sleep(150); await c.ev("document.querySelector('.sheet .campo-n-in').dispatchEvent(new Event('blur'))");
     await ate((v) => v.includes(120), "o servidor não tem 120 s");
     ok(!(await c.texto()).includes("mm:ss"), "a tela pede mm:ss");
   }, c);
@@ -2051,7 +2053,7 @@ async function treinoCartao(c) {
   await passo("#636 teclado aberto: campo decimal, −/+ alinhados e Feito à vista no espaço que sobra; o toque registra o digitado", async () => {
     await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela em foco o headless não dispara focusin
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 460, deviceScaleFactor: 1, mobile: true });
-    await c.ev("(() => { const b = document.querySelector('.passo .pv'); b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    await c.ev("(() => { document.querySelector('.passo .pv').click(); })()");
     ok(await c.esperar("document.activeElement?.classList.contains('pv-in') && !!document.querySelector('.mt-modo[data-teclado]')", 4000), "o campo não abriu focado, com a tela no modo teclado");
     igual(await c.ev("document.querySelector('.pv-in').getAttribute('inputmode')"), "decimal", "teclado numérico com decimal");
     const medidas = () => c.ev("(() => { const R = (e) => e.getBoundingClientRect(), meio = (e) => Math.round((R(e).top + R(e).bottom) / 2); const linha = document.querySelector('.passo'), i = linha.querySelector('.pv-in'), [m, p] = linha.querySelectorAll('.pb'), f = document.querySelector('.b-aberto [data-feito]'), card = document.querySelector('.b-aberto'); return { eixo: [meio(m), meio(p)], h: Math.round(R(linha).height), dentro: [m, i, p, f].every((e) => R(e).top >= 0 && R(e).bottom <= innerHeight && R(e).left >= 0 && R(e).right <= innerWidth), sobra: card.scrollHeight - card.clientHeight }; })()");
@@ -2147,7 +2149,7 @@ async function treinoCartao(c) {
     await c.ev("document.querySelectorAll('.s-chip')[0].click()");
     ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 4000), "não entrou na correção da série 1");
     // toque sem arrastar no valor das reps abre o campo de digitar (a captura do ponteiro sintético não existe: fica de fora)
-    await c.ev("(() => { const b = document.querySelectorAll('.passo .pv')[1]; b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    await c.ev("(() => { document.querySelectorAll('.passo .pv')[1].click(); })()");
     ok(await c.esperar("!!document.querySelector('.pv-in')", 3000), "o campo de reps não abriu para digitar");
     await c.ev("(() => { const i = document.querySelector('.pv-in'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '9'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
     await sleep(700);
@@ -2226,10 +2228,10 @@ async function treinoCartao(c) {
     ok(await c.esperar("!!document.querySelector('[aria-label=\"Mais opções do treino\"]')", 8000), "sem o ⋯ do treino encerrado");
     await c.clicar("Mais opções do treino");
     await c.clicar("Corrigir séries", ".sheet");
-    ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip') && !!document.querySelector('.sheet .corr-passos .stepper')", 6000), "o Corrigir não tem chips e stepper");
+    ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip') && !!document.querySelector('.sheet .corr-passos .campo-n')", 6000), "o Corrigir não tem chips e stepper");
     const antes = await seriesNoServidor(sid);
-    igual(await c.ev("document.querySelector('.sheet .corr-num').value"), antes[0].split(":")[1].split("x")[0].replace(".", ","), "a carga na folha Corrigir tem de ser a exata (sem arredondar)");
-    await c.ev("document.querySelector('.sheet .corr-passos .corr-campo:last-of-type .stepper button[aria-label^=Mais]').click()");
+    igual(await c.ev("document.querySelector('.sheet .corr-passos .campo-n-v').textContent.replace('kg', '').trim()"), antes[0].split(":")[1].split("x")[0].replace(".", ","), "a carga na folha Corrigir tem de ser a exata (sem arredondar)");
+    await c.ev("document.querySelector('.sheet .corr-passos .corr-campo:last-of-type button[aria-label^=Aumentar]').click()");
     await ate((v) => v.join() !== antes.join(), "o stepper do Corrigir não gravou a correção", sid);
   }, c);
 }

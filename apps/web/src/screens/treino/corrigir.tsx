@@ -10,7 +10,9 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "./treino.css";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
-import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
+import { dispensarToast } from "../../lib/aviso/toast.tsx";
 
 interface Serie { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos: number | null }
 interface Item { exerciseId: string; nm?: string; muscle?: string }
@@ -106,6 +108,27 @@ function Corrigir({ id }: { id: string }) {
       apagadas.current.delete(chave);
     }, `Série ${x.setNo} de volta`) } });
   };
+  /** #765 Série esquecida: entra com o número e os valores que o core dá (os da última); a pessoa confere e ajusta. */
+  const acrescentar = (ex: string, sets: Serie[]) => {
+    const n = C.serieEsquecida(sets);
+    if (!n) return;
+    apagadas.current.delete(`${ex}:${n.setNo}`); dispensarToast(); // o "Desfazer" de um apagar antigo não pode cair em cima da nova
+    void rodar(async () => {
+      let summary: unknown;
+      if (SERVER) {
+        const r = await api<{ summary?: unknown; saved?: boolean }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: ex, muscle: musculo(ex), setNo: n.setNo, kg: n.kg,
+          ...(n.segundos != null ? { segundos: n.segundos } : { reps: n.reps }) });
+        if (r.saved === false) throw new NaoSalvou("A série não foi salva. Tente de novo.");
+        summary = r.summary;
+      }
+      espelhar(id, (logs) => {
+        const l = (logs[ex] ??= []);
+        while (l.length < n.setNo - 1) l.push({ kg: "", reps: "", done: false });
+        l[n.setNo - 1] = { kg: n.kg ?? "", done: true, ...(n.segundos != null ? { modo: "tempo", seg: String(n.segundos) } : { reps: n.reps }) };
+      }, summary);
+      setEscolhida((e) => ({ ...e, [ex]: n.setNo }));
+    }, `Série ${n.setNo} acrescentada: confira os valores`);
+  };
   const tirarEx = (ex: string) => rodar(async () => {
     let summary: unknown;
     if (SERVER) summary = (await api<{ summary?: unknown }>("DELETE", `/api/sessions/${encodeURIComponent(id)}/exercises/${encodeURIComponent(ex)}`)).summary;
@@ -126,21 +149,16 @@ function Corrigir({ id }: { id: string }) {
           <button type="button" key={s.setNo} class="s-chip feita" aria-pressed={s.setNo === x0.setNo} aria-label={`Série ${s.setNo} de ${nome(ex)}`} onClick={() => setEscolhida({ ...escolhida, [ex]: s.setNo })}><b class="num">{s.setNo}</b></button>)}</div>
         <div class="corr-passos" aria-live="polite">
           {x.segundos != null
-            ? <Num rot="Tempo" val={x.segundos} un=" s" passo={5} aoMudar={(v) => muda(x0, "seg", v)} />
-            : <><Num rot="Carga" val={x.kg ?? 0} un=" kg" passo={EXB[ex]?.inc ?? 2.5} aoMudar={(v) => muda(x0, "kg", v)} />
-              <Num rot="Reps" val={x.reps ?? 0} un="" passo={1} aoMudar={(v) => muda(x0, "reps", v)} /></>}
-          <Botao v="texto" disabled={busy} onClick={() => apagar(x0)}><Icon id="x" />Apagar série {x0.setNo}</Botao></div>
+            ? <Num chave={`${chave}:seg`} tipo="segundos" rot="Tempo" val={x.segundos} aoMudar={(v) => muda(x0, "seg", v)} />
+            : <><Num chave={`${chave}:kg`} tipo="carga" rot="Carga" val={x.kg ?? 0} passo={EXB[ex]?.inc ?? 2.5} aoMudar={(v) => muda(x0, "kg", v)} />
+              <Num chave={`${chave}:reps`} tipo="repsFeitas" rot="Reps" val={x.reps ?? 0} aoMudar={(v) => muda(x0, "reps", v)} /></>}
+          <Botao v="texto" disabled={busy} onClick={() => apagar(x0)}><Icon id="x" />Apagar série {x0.setNo}</Botao>
+          {C.serieEsquecida(sets) && <Botao v="texto" disabled={busy} onClick={() => acrescentar(ex, sets)}><Icon id="plus" />Acrescentar série</Botao>}</div>
       </section>;
     })}</>;
 }
 
-/** Stepper de valor exato: − e + andam pelo passo a partir do valor atual (62,5 kg segue 62,5, sem arredondar) e o número do meio aceita digitar (vírgula ok). */
-function Num({ rot, val, un, passo, aoMudar }: { rot: string; val: number; un: string; passo: number; aoMudar: (v: number) => void }) {
-  const [txt, setTxt] = useState<string | null>(null), mostra = String(val).replace(".", ",");
-  const ok = () => { const n = parseFloat(String(txt).replace(",", ".")); setTxt(null); if (Number.isFinite(n) && n !== val) aoMudar(n); };
-  return <div class="corr-campo"><span class="small sub">{rot}</span><span class="stepper">
-    <button type="button" aria-label={`Menos ${String(passo).replace(".", ",")}${un}`} onClick={() => aoMudar(val - passo)}>−</button>
-    <input class="num corr-num" inputMode="decimal" aria-label={`${rot}${un ? ` (${un.trim()})` : ""}`} value={txt ?? mostra} onFocus={(e) => { setTxt(mostra); e.currentTarget.select(); }}
-      onInput={(e) => setTxt(e.currentTarget.value)} onBlur={ok} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") setTxt(null); }} />
-    <button type="button" aria-label={`Mais ${String(passo).replace(".", ",")}${un}`} onClick={() => aoMudar(val + passo)}>+</button></span></div>;
+/** Valor exato (#657): o campo único do app; 62,5 kg segue 62,5 e anda pelo passo do exercício. A chave troca com a série. */
+function Num({ chave, tipo, rot, val, passo, aoMudar }: { chave: string; tipo: "carga" | "repsFeitas" | "segundos"; rot: string; val: number; passo?: number; aoMudar: (v: number) => void }) {
+  return <div class="corr-campo"><span class="small sub">{rot}</span><CampoNumero key={chave} tipo={tipo} rotulo={rot} valor={val} passo={passo} naHora onMuda={aoMudar} /></div>;
 }

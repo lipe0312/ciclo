@@ -13,6 +13,7 @@ import { tipoPersonalizado } from "./exercicio-personalizado.ts";
 import type { ExercicioPersonalizado } from "./exercicio-personalizado.ts";
 import { assinaturaTreino } from "./treino-do-dia.ts";
 import { MAX_SESSION_MS } from "./session.ts";
+import { ajustarSeries } from "./treino-folhas.ts";
 
 
 /** Item da sessão: `trocado` = saiu do treino do dia depois de ter séries feitas (fica só com elas). */
@@ -102,6 +103,64 @@ export function trocarNaSessao<S extends SessaoViva>(s: S, idx: number, novo: Pl
   const plan: PlanoSessao = { ...s.plan, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) };
   const cur = s.cur ?? 0;
   return { sessao: { ...s, plan, logs, skipped, cur: cur === idx ? pos : cur > idx && f ? cur + 1 : cur } as S, idx: pos };
+}
+
+// ---------- #765 acrescentar, reordenar e editar no meio do treino ----------
+/** Acrescenta no fim; null = o exercício já está no treino (as séries são guardadas por exercício). */
+export function acrescentarItem<T extends PlanItem>(items: readonly T[], novo: T): T[] | null {
+  return items.some((x) => x.exerciseId === novo.exerciseId) ? null : [...items, novo];
+}
+/** Troca de lugar com o vizinho (-1 sobe, 1 desce); null = já está na ponta. */
+export function moverItem<T>(items: readonly T[], idx: number, dir: 1 | -1): T[] | null {
+  const j = idx + dir;
+  if (idx < 0 || idx >= items.length || j < 0 || j >= items.length) return null;
+  const r = [...items];
+  [r[idx], r[j]] = [r[j], r[idx]];
+  return r;
+}
+const comItens = <S extends SessaoViva>(s: S, items: ItemSessao[], o: Partial<SessaoViva> = {}): S =>
+  ({ ...s, ...o, plan: { ...s.plan, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) } });
+
+export function acrescentarNaSessao<S extends SessaoViva>(s: S, novo: PlanItem): { sessao: S; idx: number } | null {
+  const items = acrescentarItem<ItemSessao>(s.plan.items, novo);
+  return items ? { sessao: comItens(s, items), idx: items.length - 1 } : null;
+}
+/** As séries são do exercício, não da posição: reordenar não mexe nelas; o exercício da vez segue o mesmo. */
+export function moverNaSessao<S extends SessaoViva>(s: S, idx: number, dir: 1 | -1): { sessao: S; idx: number } | null {
+  const items = moverItem(s.plan.items, idx, dir);
+  if (!items) return null;
+  const vez = s.plan.items[s.cur ?? 0];
+  return { sessao: comItens(s, items, { cur: Math.max(0, items.indexOf(vez)) }), idx: idx + dir };
+}
+/** Edição manual no meio do treino. `novo` = o item já editado; null = tirar do treino. O que foi feito fica: tirar ou trocar um
+ *  exercício com séries o deixa só com elas ("trocado"). null = nada a fazer (item inexistente ou o novo já está no treino). */
+export function editarNaSessao<S extends SessaoViva>(s: S, idx: number, novo: PlanItem | null,
+  nova: (ultima?: LogSessao) => LogSessao): { sessao: S; idx: number } | null {
+  const velho = s.plan.items[idx];
+  if (!velho || velho.trocado) return null;
+  const l = s.logs[velho.exerciseId], f = feitas(l), logs = { ...s.logs }, items = [...s.plan.items];
+  if (!novo) {
+    if (f) { logs[velho.exerciseId] = ateAUltimaFeita(l!); items[idx] = { ...velho, sets: logs[velho.exerciseId].length, trocado: true, par: undefined }; }
+    else { delete logs[velho.exerciseId]; items.splice(idx, 1); }
+    const cur = s.cur ?? 0;
+    return { sessao: comItens(s, items, { logs, cur: Math.max(0, Math.min(!f && cur > idx ? cur - 1 : cur, items.length - 1)) }), idx };
+  }
+  if (novo.exerciseId !== velho.exerciseId) {
+    if (items.some((x) => x.exerciseId === novo.exerciseId)) return null;
+    if (f) {
+      const r = trocarNaSessao(s, idx, novo); // com séries feitas: o antigo fica com elas; o novo entra com o que falta para o pedido
+      if (!r) return null;
+      const its = [...r.sessao.plan.items];
+      its[r.idx] = { ...its[r.idx], sets: Math.max(1, novo.sets - f) };
+      return { sessao: comItens(r.sessao, its), idx: r.idx };
+    }
+    delete logs[velho.exerciseId];
+    items[idx] = novo;
+    return { sessao: comItens(s, items, { logs }), idx };
+  }
+  if (l) logs[velho.exerciseId] = ajustarSeries(l, novo.sets, nova);
+  items[idx] = { ...novo, sets: logs[velho.exerciseId]?.length ?? novo.sets };
+  return { sessao: comItens(s, items, { logs }), idx };
 }
 
 /** #706 Sessão que nasceu sem plano (série pelo Chat num dia sem treino: `{}`): devolve um plano válido com um item por exercício
