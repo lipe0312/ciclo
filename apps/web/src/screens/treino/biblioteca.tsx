@@ -1,5 +1,5 @@
 // Biblioteca de exercícios: busca + filtros (músculo, aparelho, tipo), estado na URL.
-// #430 Layout novo: busca de 16 px, filtros em chips, linhas de lista (ícone + nome + músculo e tipo + seta) num cartão que vira
+// #430 Layout novo: busca de 16 px, filtros em chips, linhas de lista (capa do clipe + nome + músculo e tipo + seta) num cartão que vira
 // 2 ou 3 colunas no computador; filtros em chips que quebram linha (no celular, na folha "Filtros"); com texto na busca, no máximo 6 resultados (Hick, D-02 §13 dica 8) e "Ver todos" abre o resto.
 import { useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
@@ -9,6 +9,7 @@ import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Chip, Icon } from "../../lib/ui/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
+import { MiniClipe } from "../../lib/clipe/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Estado } from "../../lib/aviso/estado.tsx";
 import "./abas.css";
@@ -62,7 +63,7 @@ export function Biblioteca({ query }: { query: Record<string, string> }) {
     <div class="bib-inline"><Filtros /></div>
     <p class="small sub num ab-conta" role="status">{list.length === 1 ? "1 exercício" : `${list.length} exercícios`}{escondidos ? ` · mostrando ${itens.length}` : ""}</p>
     {list.length > 0 && <Cartao tag="nav" cls="linhas bib-lista" aria-label="Exercícios encontrados">{itens.map((it) =>
-      <Linha key={it.id} icone={iconeDe(it)} titulo={it.nm} href={href("treino", ["exercicio", it.id])}
+      <Linha key={it.id} icone={<MiniClipe id={it.id} size={48} icon={iconeDe(it)} />} titulo={it.nm} href={href("treino", ["exercicio", it.id])}
         sub={it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${KIND_NM[it.kind]}` : `Cardio · ${it.units.join(" / ")}`} />)}</Cartao>}
     {escondidos > 0 && <Botao v="texto" cheio cls="ab-mais" onClick={() => setTodosDe(chave)}>Ver todos os {list.length}<Icon id="arrow" /></Botao>}
     {filtrado && list.length > 0 && <Botao v="texto" cls="ab-mais" onClick={limpar}>Limpar busca e filtros</Botao>}

@@ -70,7 +70,7 @@
 .sem-volume .gr-tab{table-layout:auto}
 .sem-volume .gr-tab th,.sem-volume .gr-tab td{padding-inline:3px}
 .sem-exs{display:grid;gap:8px;margin-top:8px}
-.sem-ex{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
+.sem-ex{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
 .sem-ex>svg{color:var(--sub)}
 .sem-exercicios{grid-column:1/-1}
 

@@ -52,7 +52,10 @@ before(async () => {
   saida = join(dir, "m.mjs");
   await build({
     stdin: {
-      contents: `export { Clipe, OQueMuda, carregarClipes, descricaoDoClipe } from "./src/lib/clipe/index.tsx";
+      contents: `export { Clipe, MiniClipe, OQueMuda, carregarClipes, descricaoDoClipe } from "./src/lib/clipe/index.tsx";
+        export { Timeline } from "./src/screens/treino/timeline.tsx";
+        export { Biblioteca } from "./src/screens/treino/biblioteca.tsx";
+        export { S, C } from "./src/lib/store/index.ts";
         export { Detalhe } from "./src/screens/treino/detalhe.tsx";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -287,4 +290,96 @@ test("#743 app fora da tela pausa o clipe; na volta toca de novo; play recusado 
   limpar(M, r);
   assert.equal(ouvintes.size, 0, "não sobra ouvinte");
   [doc.addEventListener, doc.removeEventListener] = antes; doc.hidden = false;
+});
+
+// ---------- miniatura: o clipe na lista, antes de abrir o exercício ----------
+const mini = async (M: any, r: No, props: Record<string, unknown> = {}) => { M.render(M.h(M.MiniClipe, { id: ID, anima: true, ...props }), r); await assentar(); };
+
+test("miniatura: ícone até a lista chegar, depois o vídeo; toca só à vista e não vira mais um botão na linha", async () => {
+  const M = await app(), r = raiz();
+  let chegar = () => {};
+  resposta = () => new Promise((ok) => { chegar = () => ok(Response.json({ midia: MIDIA })); });
+  await mini(M, r);
+  assert.equal(r.porClasse("sem-foto").length, 1, "o lugar já existe, com o ícone");
+  chegar(); await assentar();
+  assert.equal(r.porClasse("sem-foto").length, 0);
+  assert.equal(tags(r, "img").length + tags(r, "video").length, 0, "fora da tela não baixa nada");
+  const t = tocados;
+  await ver(true);
+  assert.equal(tags(r, "img")[0].getAttribute("src"), url("escuro", "webp"));
+  assert.ok(tocados > t);
+  const p = pausados;
+  await ver(false);
+  assert.ok(pausados > p);
+  assert.equal(r.porClasse("clipe-mini")[0].getAttribute("aria-hidden"), "true", "o nome já está escrito ao lado");
+  assert.equal(r.todos().filter((e) => e.localName === "button" || e.getAttribute("role")).length, 0);
+  limpar(M, r);
+});
+
+test("miniatura parada: lista longa, reduzir movimento e Econômico mostram só a capa, sem baixar o vídeo", async () => {
+  const html = g.document.documentElement;
+  const casos: [string, Record<string, unknown>, () => void][] = [
+    ["lista longa", { anima: false }, () => {}],
+    ["reduzir movimento", {}, () => { reduz = true; }],
+    ["Econômico", {}, () => html.setAttribute("data-graf", "eco")],
+  ];
+  for (const [nome, props, preparar] of casos) {
+    const M = await app(), r = raiz(), t = tocados;
+    preparar();
+    await M.carregarClipes();
+    await mini(M, r, props);
+    await ver(true);
+    assert.deepEqual([tags(r, "img").length, tags(r, "video").length, tags(r, "button").length, tocados - t], [1, 0, 0, 0], nome);
+    tags(r, "img")[0].dispatch("Error"); await assentar();
+    assert.equal(r.porClasse("sem-foto").length, 1, `${nome}: capa que não abre volta ao ícone`);
+    html.setAttribute("data-graf", "alto");
+    limpar(M, r);
+  }
+});
+
+test("miniatura: aparelho que recusa tocar sozinho fica na capa, sem botão; exercício sem clipe fica no ícone", async () => {
+  const M = await app(), r = raiz(), play = (No.prototype as any).play;
+  (No.prototype as any).play = () => Promise.reject(Object.assign(new Error("não"), { name: "NotAllowedError" }));
+  await M.carregarClipes();
+  await mini(M, r); await ver(true);
+  (No.prototype as any).play = play;
+  assert.equal(tags(r, "img").length, 1);
+  assert.equal(tags(r, "button").length, 0);
+  await mini(M, r, { id: "ex_do_dono" });
+  assert.equal(r.porClasse("sem-foto").length, 1);
+  assert.equal(tags(r, "img").length, 0);
+  limpar(M, r);
+});
+
+test("lista do treino: cada cartão fechado mostra o seu clipe; com um exercício aberto por cima, as miniaturas param", async () => {
+  const M = await app(), r = raiz(), ids = [ID, "Side_Lateral_Raise"];
+  const de = (id: string) => ({ escuro: { webm: `/api/catalogo/midia/${id}/v.webm`, webp: `/api/catalogo/midia/${id}/c.webp` } });
+  resposta = async () => Response.json({ midia: Object.fromEntries(ids.map((id) => [id, de(id)])) });
+  const consulta = g.document.querySelector;
+  g.document.querySelector = () => null;
+  g.document.documentElement.style.removeProperty ??= () => {};
+  const item = (id: string) => { const e = M.C.EXERCISE_BY_ID[id]; return { exerciseId: id, nm: e.nm, muscle: e.m, kind: e.kind, sets: 2, reps: e.r, rest: 60, alts: [] }; };
+  M.S.past = {}; M.S.history = {}; M.S.historyGym = {}; M.S.historyRecent = {}; M.S.pains = []; M.S.gyms = [];
+  M.S.session = { id: "a0f1c2d3-1111-4222-8333-944455566677", date: "2026-11-16", startedAt: Date.now(), finishedAt: null, gymId: null,
+    plan: { name: "Teste", groups: ["sup"], items: ids.map(item), setsTotal: 4 }, logs: {}, skipped: {}, rest: null, cur: 0 };
+  await M.carregarClipes();
+  M.render(M.h(M.Timeline, { idx: null }), r); await assentar(); await ver(true);
+  const capas = () => r.porClasse("b-card").map((c) => tags(c, "img").map((i) => i.getAttribute("src")).join());
+  assert.deepEqual(capas(), ids.map((id) => de(id).escuro.webp));
+  assert.equal(r.porClasse("b-card").flatMap((c) => tags(c, "video")).length, 2);
+  const p = pausados;
+  M.render(M.h(M.Timeline, { idx: 0 }), r); await assentar();
+  assert.ok(pausados - p >= 2, "as duas de trás param");
+  g.document.querySelector = consulta;
+  limpar(M, r);
+});
+
+test("biblioteca: a linha mostra a capa antes de abrir, sem baixar vídeo", async () => {
+  const M = await app(), r = raiz();
+  await M.carregarClipes();
+  M.render(M.h(M.Biblioteca, { query: { q: M.C.CATALOG_BY_ID[ID].nm } }), r); await assentar(); await ver(true);
+  const linha = r.porClasse("linha").find((l) => l.getAttribute("href")?.includes(ID))!;
+  assert.equal(tags(linha, "img")[0].getAttribute("src"), url("escuro", "webp"));
+  assert.equal(tags(r, "video").length, 0);
+  limpar(M, r);
 });
