@@ -3,7 +3,7 @@
 O dono mandou três listas de princípios: 10 dicas de motion, 20 princípios e leis de UX e 10 regras de formulário e estado. Aqui elas estão adaptadas ao que já foi escolhido nos previews (D-01 a D-04). Só entrou o que vale para o projeto.
 
 - **O que já está decidido vence.** Os valores de `decisao-componentes.md` §11 e §13 continuam valendo. Quando um item abaixo refina um deles, isso está escrito no próprio item.
-- **Onde cada princípio entra.** Toda issue de tela traz no PR uma tabela "princípio → onde aplicou / por que não se aplica". Essa tabela inclui as 10 dicas de §13 e os itens P1–P25 abaixo.
+- **Onde cada princípio entra.** Toda issue de tela traz no PR uma tabela "princípio → onde aplicou / por que não se aplica". Essa tabela inclui as 10 dicas de §13 e os itens M1–M13, L1–L5 e P1–P10 abaixo.
 - **Exceções globais.** Com "reduzir movimento", tudo de M1 a M10 vira troca seca. No nível Econômico, a animação dura no máximo 320 ms e não quica.
 
 ## Motion (M)

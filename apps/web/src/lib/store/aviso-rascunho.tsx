@@ -3,7 +3,17 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { assinatura } from "@ciclo/core";
 import { Dica } from "../ui/dica.tsx";
 import { Botao } from "../ui/botao.tsx";
-import { apagarRascunho, gravarSeMexeu, lerRascunho } from "./rascunhos.ts";
+import { toast } from "../aviso/toast.tsx";
+import { apagarRascunho, fotografar, gravarSeMexeu, lerRascunho } from "./rascunhos.ts";
+
+/** Evento que avisa a tela (e a folha) para reler o aparelho: o limite de erro em volta dela a remonta. */
+export const RASCUNHO_VOLTOU = "ciclo:rascunho-voltou";
+/** #757 "Descartar" com Desfazer (o toast de 5 s do app): descarta já e, se a pessoa voltar atrás, repõe e remonta. */
+export function descartarComDesfazer(descartar: () => void) {
+  const desfazer = fotografar();
+  descartar();
+  toast("Rascunho descartado", { tom: "info", acao: { rotulo: "Desfazer", fn: () => { if (desfazer()) dispatchEvent(new Event(RASCUNHO_VOLTOU)); } } });
+}
 
 /** Só um por vez na área; `oQue` diz o que o "Descartar" joga fora. */
 export function AvisoRascunho({ onDescartar, oQue = "rascunho" }: { onDescartar: () => void; oQue?: string }) {
@@ -11,7 +21,7 @@ export function AvisoRascunho({ onDescartar, oQue = "rascunho" }: { onDescartar:
   useEffect(() => setTxt("Rascunho recuperado"), []); // o role=status já está na tela quando o texto chega: o leitor anuncia
   return <div class="row between wrapx rascunho-aviso">
     <Dica estado="info" texto role="status">{txt}</Dica>
-    <Botao v="texto" onClick={onDescartar}>Descartar {oQue}</Botao>
+    <Botao v="texto" onClick={() => descartarComDesfazer(onDescartar)}>Descartar {oQue}</Botao>
   </div>;
 }
 

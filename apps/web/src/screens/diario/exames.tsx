@@ -25,6 +25,8 @@ import { EncheBotao, classeBotao } from "../../lib/ui/botao.tsx";
 import "../../lib/ui/botao-motion.css"; // #543 o CSS do progresso não vai mais no pacote inicial
 import { useProgresso } from "../../lib/ui/progresso.ts";
 import { PROGRESSO } from "@ciclo/core";
+import { apagarRascunho, contaDoRascunho, gravarSeMexeu, lerRascunho } from "../../lib/store/rascunhos.ts";
+import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 
 const dia = (ms: number) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" }).format(new Date(ms)).replace(".", "");
 const ST: Record<string, string> = { dentro: "dentro da referência", fora: "fora da referência", sem_referencia: "sem referência no laudo" };
@@ -97,8 +99,18 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
   </>;
 }
 
+/** #757 O nome, o texto ainda não enviado e a rolagem do campo, presos à conta (lib/store/rascunhos.ts). */
+const RASC = "exame";
+interface RascunhoExame { n: string; t: string; r?: number }
+
 export function FormExame({ inicial }: { inicial: string }) {
-  const [label, setLabel] = useState(inicial), [text, setText] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const [antes] = useState(() => lerRascunho<RascunhoExame>(RASC));
+  const [label, setLabel] = useState(antes?.n || inicial), [text, setText] = useState(antes?.t ?? ""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const [recuperado, setRecuperado] = useState(!!antes), campo = useRef<HTMLTextAreaElement>(null), rolagem = useRef(antes?.r ?? 0), dona = useRef(contaDoRascunho());
+  const guardar = () => { if (contaDoRascunho() === dona.current) gravarSeMexeu(RASC, { n: label, t: text, r: rolagem.current }, !text.trim() && (!label.trim() || label === inicial)); };
+  useEffect(guardar, [label, text]);
+  useEffect(() => { if (campo.current) campo.current.scrollTop = rolagem.current; }, []);
+  const descartar = () => { apagarRascunho(RASC); setLabel(inicial); setText(""); setMsg(""); setPrevia(null); setRecuperado(false); rolagem.current = 0; };
   const [previa, setPrevia] = useState<Previa | null>(null);
   const lendo = useProgresso(); // #517 o "Escolher PDF" enche pelas páginas lidas (progresso real)
   /** Roda o filtro no aparelho (texto e nome do exame) e abre a prévia. */
@@ -131,7 +143,7 @@ export function FormExame({ inicial }: { inicial: string }) {
   async function enviar() {
     if (!previa) return;
     setBusy(true);
-    try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); closeSheet(); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
+    try { await addExam(previa.label, previa.texto); apagarRascunho(RASC); setText(""); setLabel(""); setMsg(""); setPrevia(null); closeSheet(); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
       if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg(`Parece haver o nome de uma pessoa no texto (${ONDE_NOME_PII}). Tire o nome e confira de novo.`); }
     } finally { setBusy(false); }
@@ -139,13 +151,15 @@ export function FormExame({ inicial }: { inicial: string }) {
   const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
   return <div class="ex-form"><SheetHead kicker="Diário · Saúde" title="Novo exame" />
     {previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><p class="small sub ex-mt4">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
+        {recuperado && <AvisoRascunho oQue="texto" onDescartar={descartar} />}
         <label class="f ex-mt12" for="exLabel">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
         <label class={classeBotao({ cheio: true, cls: `ex-file ex-mt12 com-enche${lendo.valor === "pronto" ? " pronto" : ""}` })}><span class="botao-rot"><Icon id="plus" />Escolher PDF (até 5 MB)</span>
           <EncheBotao p={lendo.valor} /><input type="file" accept="application/pdf" class="ex-file-in" disabled={busy} onChange={(e) => { pickPdf(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
         {msg && <p class="small ex-mt8" role="status">{msg}</p>}
         <label class="f ex-mt12" for="exText">Texto do laudo</label>
-        <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+        <textarea class="input" id="exText" ref={campo} rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)}
+          onScroll={(e) => { rolagem.current = e.currentTarget.scrollTop; guardar(); }} />
         <p class="tiny sub num ex-mt4">{fmt(text.length)} / {fmt(C.EXAM_MAX_TEXT)} caracteres</p>
         <Botao v="pri" cheio cls="dia-acao" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</Botao>
         <p class="tiny sub ex-mt6" id="exHint">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</div>;

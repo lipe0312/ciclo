@@ -3,11 +3,12 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import * as CH from "@ciclo/core/chat";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { SERVER, api, filaGravada } from "../../lib/api/index.ts";
 import { S, commit } from "../../lib/store/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
 import { uid } from "../../lib/util.ts";
 import { sendInbox } from "./caixa.tsx";
+import { chatEnviado } from "./rascunho-chat.ts";
 import { adiarAprovacao, propostaEmRegistro, type PropostaChat } from "./proposta.tsx";
 
 export type Papel = "usuario" | "aviso" | "ia" | "sem_ia" | "pedido" | "chave";
@@ -36,8 +37,8 @@ export function useChat() {
 
 const msg = (papel: Papel, texto: string, extra: Partial<MsgChat> = {}): MsgChat => ({ id: uid(), papel, texto, criadaEm: Date.now(), ...extra });
 
-/** Guarda a mensagem da pessoa no histórico da conta (servidor) ou na memória do demo. Falha não perde o que está na tela. Devolve o id dela no servidor. */
-async function guardar(texto: string, pedidoId: string | null): Promise<string | null> {
+/** Guarda a mensagem da pessoa no histórico da conta (servidor) ou na memória do demo. Falha não perde o que está na tela. Devolve o id dela no servidor; false = não entrou. */
+async function guardar(texto: string, pedidoId: string | null): Promise<string | null | false> {
   if (!SERVER) {
     const id = chat.conversaId ?? uid();
     const d = demo.get(id) ?? { resumo: { id, titulo: CH.tituloConversa(texto), criadaEm: Date.now(), atualizadaEm: Date.now() }, msgs: [] };
@@ -48,7 +49,7 @@ async function guardar(texto: string, pedidoId: string | null): Promise<string |
     const r = await api<{ conversa: ConversaResumo; mensagem?: { id: string } }>("POST", "/api/conversas/mensagens", { conversaId: chat.conversaId ?? "nova", texto, ...(pedidoId ? { pedidoId } : {}) });
     chat.conversaId = r.conversa.id; chat.conversas = null;
     return r.mensagem?.id ?? null;
-  } catch { toast("Sem conexão: esta mensagem não entrou no histórico"); return null; }
+  } catch { toast("Sem conexão: esta mensagem não entrou no histórico"); return false; }
 }
 
 export interface Envio { modo: CH.ModoChat; caminho: CH.CaminhoChat; ia: C.PerfilIa | null | undefined; /** #217 o aviso do estadoIA (ex.: "faça o primeiro uso") */ aviso?: C.AvisoIa | null }
@@ -69,16 +70,18 @@ export async function enviar(e: Envio): Promise<void> {
   if (destino === "pedido") {
     const m = await sendInbox(anexo ? `${v.texto}\n(anexo no aparelho: ${anexo.tipo})` : v.texto);
     S.ui.inboxDraft = ""; commit();
+    if (!m?.recusado && filaGravada()) chatEnviado(v.texto); // o pedido está no servidor ou na fila gravada (#757)
     chat.msgs.push(msg("pedido", v.texto, { pedidoId: m?.id ?? null })); mudou();
     await guardar(v.texto, SERVER ? m?.id ?? null : null);
   } else {
     S.ui.inboxDraft = ""; commit(); mudou();
     const srv = await guardar(v.texto, null);
+    if (srv !== false) chatEnviado(v.texto); // não entrou no histórico: o texto continua no aparelho (#757)
     // #406 a mensagem que acabou de entrar leva o id do servidor: é ela que "Tentar de novo" refaz
     const eu = chat.msgs[chat.msgs.length - 1]; if (srv && eu?.papel === "usuario") eu.srvId = srv;
     // #89 anexo: o Chat com a chave ainda não manda arquivo ao modelo (mensagem fixa); o texto segue
     if (anexo) chat.msgs.push(msg("aviso", "Este modelo não lê arquivos aqui. Descreva em texto o que está na foto ou no PDF."));
-    await responder(e.caminho.chave?.provedor ?? null, srv);
+    await responder(e.caminho.chave?.provedor ?? null, srv || null);
   }
   mudou();
 }

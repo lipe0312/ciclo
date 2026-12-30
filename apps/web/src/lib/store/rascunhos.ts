@@ -1,6 +1,7 @@
 // #739 Rascunhos de tela no aparelho: o que a pessoa escreveu e ainda não salvou (check-in, checkout, recap, comida e folhas). Presos à
 // conta dona, com validade de 48 h (core); somem ao enviar, descartar, sair ou apagar a conta (limparNavegador esvazia o localStorage).
-// É dado de saúde no aparelho: nunca senha, código, token ou texto de laudo. Telas sob demanda o usam: fora do JS inicial.
+// É dado de saúde no aparelho: nunca senha, código ou token. #757 o texto ainda não enviado do laudo, do Chat e da nota de dor também
+// mora aqui, com as mesmas travas (conta dona, 48 h, apagado ao enviar, descartar ou sair). Telas sob demanda o usam: fora do JS inicial.
 import { anotarCampos, assinatura, camposValidos, rascunhoVencido } from "@ciclo/core";
 import type { CamposRascunho } from "@ciclo/core";
 import { S, commit } from "./index.ts";
@@ -25,6 +26,8 @@ const marcaDeSaida = () => { try { return localStorage.getItem(CHAVE_SAIU); } ca
 /** Saíram da conta (aqui ou noutra aba) depois que esta página abriu: nada do que ela tem volta para o aparelho. */
 const saidaAoAbrir = marcaDeSaida();
 let dona = "";
+/** A conta dona dos rascunhos agora ("" = não se sabe): quem guarda texto em memória compara antes de gravar ou mostrar (#757). */
+export const contaDoRascunho = () => contaDona();
 /** Mexidas ainda não gravadas (null = apagar). Sem conta conhecida, ficam só aqui. */
 const pendentes = new Map<string, Item | null>();
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +101,29 @@ export function rascunhosCom(prefixo: string): string[] {
   const c = conta(), tudo = { ...guardados(c), ...Object.fromEntries(pendentes) } as Record<string, Item | null>, agora = Date.now();
   return Object.entries(tudo).filter((x): x is [string, Item] => x[0].startsWith(prefixo) && !!x[1] && !rascunhoVencido(x[1].em, agora))
     .sort((a, b) => b[1].em - a[1].em).map(([id]) => id);
+}
+
+/** #757 Tempo para o "Descartar" terminar (a folha fecha animada antes de apagar). */
+const ASSENTA_MS = 500;
+/** Foto do guardado antes de um "Descartar"; o que volta é o Desfazer. Repõe só o que o descarte tirou ou mudou, na mesma conta, e nunca
+ *  por cima do que foi escrito depois. Devolve se algo voltou. */
+export function fotografar(): () => boolean {
+  const c = conta();
+  const vivos = (): Itens => Object.fromEntries(rascunhosCom("").map((id) => [id, (pendentes.get(id) ?? guardados(c)[id])!]));
+  const antes = vivos();
+  let depois: Itens | undefined;
+  const medir = () => (depois ??= vivos());
+  const t = setTimeout(medir, ASSENTA_MS);
+  (t as { unref?: () => void }).unref?.(); // só no teste (Node)
+  return () => {
+    clearTimeout(t);
+    if (!c || conta() !== c || marcaDeSaida() !== saidaAoAbrir) return false;
+    const fim = medir(), agora = vivos(), igual = (a?: Item, b?: Item) => assinatura(a?.v ?? null) === assinatura(b?.v ?? null);
+    let voltou = false;
+    for (const [id, it] of Object.entries(antes)) if (!igual(fim[id], it) && igual(agora[id], fim[id])) { pendentes.set(id, it); voltou = true; }
+    descarregar();
+    return voltou;
+  };
 }
 
 // ---------- formulários com registro salvo por trás ----------

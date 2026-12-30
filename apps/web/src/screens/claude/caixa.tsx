@@ -75,7 +75,7 @@ export async function sendInbox(text: string, promptId?: string): Promise<any | 
     if (C.escolherCerebro({ acao: m.action, texto: text, openai: { ligado: true } })[0] === "openai-api")
       await import("../../lib/autorizacao/aviso.tsx").then((a) => a.garantirEnvio("pedido_treino")).catch(() => null);
     // #66: a regra (ou a API paga, se ligada) pode responder na hora; senão fica na fila para a rotina/conexão
-    const r = await send<{ id: string; status?: string; response?: string; change?: unknown; cerebro?: string }>("POST", "/api/inbox", { text, promptId, tier: m.tier, date: today }).catch(() => null);
+    const r = await send<{ id: string; status?: string; response?: string; change?: unknown; cerebro?: string }>("POST", "/api/inbox", { text, promptId, tier: m.tier, date: today }).catch(() => { m.recusado = true; return null; }); // #757 recusado: o texto do Chat não se descarta
     if (r) m.id = r.id;
     if (r?.status === "respondido") { Object.assign(m, { status: "respondido", response: r.response, change: r.change ?? null, cerebro: r.cerebro }); commit(); toast("Respondido"); }
     else toast("Na fila");

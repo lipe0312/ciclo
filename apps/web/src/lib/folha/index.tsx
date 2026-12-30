@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/index.tsx";
 import "./folha.css";
 import { BotaoIcone } from "../ui/botao.tsx";
+import { LimiteTela } from "../erro-app/limite.tsx";
 
 type Content = () => VNode | null;
 /** `de`: o elemento de onde a folha nasce (padrão: o último toque ou o foco). `grande`: do topo a 52 px até o fim da tela. */
@@ -19,11 +20,14 @@ let rerender: () => void = () => {};
 let aoFechar: (() => void) | undefined;
 let mov: Mov | null = null;
 let fechando = false;
+let vez = 0; // #757 conteúdo novo na folha limpa o erro do anterior
+// o conteúdo é chamado por um componente, não pela própria folha: o limite de erro só pega o que quebra abaixo dele
+const Conteudo = ({ c }: { c: Content }) => c();
 const sheetEl = () => document.querySelector<HTMLElement>(".sheet");
 
 export function openSheet(c: Content, onClose?: () => void, o: OpcoesFolha = {}) {
   const abrindo = !content;
-  const muda = () => { content = c; aoFechar = onClose; grande = !!o.grande; rerender(); };
+  const muda = () => { content = c; vez++; aoFechar = onClose; grande = !!o.grande; rerender(); };
   if (!abrindo) { muda(); return; }
   lastFocus = document.activeElement;
   origem = o.de ?? mov?.tocado() ?? lastFocus;
@@ -80,7 +84,10 @@ export function Folha({ tick }: { tick: number }) {
   return <>
     <div class={`scrim ${open ? "open" : ""}`} onClick={closeSheet} />
     <div ref={ref} class={`sheet ${open ? "open" : ""} ${grande ? "grande" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabIndex={-1}>
-      {open && <span class="grabber alca" aria-hidden="true" />}{content?.()}</div>
+      {open && <span class="grabber alca" aria-hidden="true" />}
+      {/* #757 limite próprio: o que quebra dentro da folha aparece nela, com o fechar, e a tela de baixo continua */}
+      {content && <LimiteTela chave={String(vez)} frase="Não consegui montar esta folha. O que já foi enviado continua guardado."
+        folha={<SheetHead kicker="Erro" title="Não deu para abrir" />}><Conteudo c={content} /></LimiteTela>}</div>
   </>;
 }
 export const setSheetRerender = (f: () => void) => { rerender = f; };
