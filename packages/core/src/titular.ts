@@ -173,7 +173,7 @@ export const CAMPOS_DO_PERFIL: Readonly<Record<string, Categoria | "conta">> = {
   dayGym: "academias", equipamentos: "academias",
   sex: "conta", age: "conta", level: "conta", goal: "conta", priorities: "conta", subPriorities: "conta", calibrate: "conta", daysUsual: "conta",
   daysTarget: "conta", minutes: "conta", weekStart: "conta", flexWeek: "conta", hour: "conta", dynamics: "conta", crowdedStrategy: "conta", places: "conta",
-  barreira: "conta", acompanhar: "conta", // #653 respostas dos Primeiros passos: como o objetivo, valem para o app todo
+  barreira: "diario", acompanhar: "diario", // #653 respostas de saúde dos Primeiros passos (consentimento): humor, sono, água
   autonomy: "conta", tone: "conta", reviewTime: "conta", tiers: "conta", meta: "conta", ia: "conta", iaGuia: "conta", iaPedidos: "conta",
 };
 export const camposSemDecisao = (campos: readonly string[]) => [...new Set(campos)].filter((c) => !Object.hasOwn(CAMPOS_DO_PERFIL, c));
@@ -181,6 +181,14 @@ export const chavesDoPerfil = (categoria: Categoria) => Object.keys(CAMPOS_DO_PE
 /** O perfil (ou uma cópia antiga dele) sem os campos da categoria; o resto fica. */
 export function perfilSemCategoria<T extends object>(data: T, categoria: Categoria): Partial<T> {
   return Object.fromEntries(Object.entries(data).filter(([k]) => CAMPOS_DO_PERFIL[k] !== categoria)) as Partial<T>;
+}
+
+/** O que chega atrasado (fila de um aparelho, escrito em `desde`) sem as respostas apagadas com o Diário depois disso. `marcas`: a hora
+ *  em que cada campo saiu (`profile.corrigido`). O resto da escrita vale; peso, altura e idade têm regra própria (conferirCampos). */
+export function semApagadosDepois(patch: unknown, marcas: Readonly<Record<string, unknown>>, desde: number): unknown {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const saem = chavesDoPerfil("diario").filter((k) => typeof marcas[k] === "number" && marcas[k] >= desde);
+  return Object.fromEntries(Object.entries(patch).filter(([k]) => !saem.includes(k)));
 }
 
 /** Colunas zeradas em linhas que ficam: `UPDATE <tabela> SET … WHERE <dono> = ?1 [AND (<onde>)]`. `dono` é user_id, salvo em `user`. */
@@ -299,14 +307,20 @@ export const AVISOS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
   conversas_ia: ["O provedor de IA que você conectou guarda o que já recebeu, pelas regras dele."],
   academias: [],
 };
+/** O que a pessoa pode achar que sai com a categoria, mas fica, e onde tirar (a tela diz antes de confirmar). */
+export const FICA_NO_CADASTRO: Partial<Record<Categoria, string>> = {
+  medidas: "A idade não sai aqui: ela confirma os 18 anos e ajusta o treino. Para tirar, apague o nascimento em Conta › Nome e dados, salve e escolha “Apagar também as cópias”. Se ele estiver vazio lá, porque você só disse a idade nos Primeiros passos, preencha, salve e depois apague.",
+};
 
 // ---- #619 telas do titular ----
 /** O que a pessoa lê de cada categoria (§3.1): vem do registro das operações (docs/legal/registro-das-operacoes.md). */
 export interface FichaCategoria { nome: string; efeito: string; finalidade: string; base: string; operador: string; prazo: string }
 const SAUDE = "Seu consentimento para dado de saúde (LGPD, art. 11, I)";
+const CONTRATO = "Contrato dos Termos (art. 7º, V)";
 const CF = "Cloudflare, fora do Brasil";
 // Quem mais vê, conforme o que cada caminho envia: a IA da pessoa (chave ou conector) lê tudo isto; a IA do app (chave do controlador)
-// recebe o pedido de treino com o histórico, as dores e as metas calculadas do peso, e nunca o Diário nem os exames.
+// recebe o pedido de treino com o histórico, as dores e as metas calculadas do peso, e nunca os check-ins e fechamentos do Diário nem os exames.
+// Do Diário, só as duas respostas dos Primeiros passos (#653).
 const COM_SUA_IA = `${CF}; o provedor da sua IA, se você usa uma`;
 const COM_IA = `${COM_SUA_IA}, e o da IA do app, quando ligada`;
 const ENQUANTO = "Enquanto a conta existir";
@@ -322,8 +336,9 @@ export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
     efeito: "Apaga os exames e os resumos deles. Os treinos, a comida e o resto ficam." },
   medidas: { nome: "Peso e medidas", finalidade: "Acompanhar o corpo e calcular treino e comida", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
     efeito: "Apaga as medidas, o peso, a altura e o tipo de corpo, também no perfil e no check-in. Cálculos que usam o peso ficam sem ele." },
-  diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, operador: COM_SUA_IA, prazo: ENQUANTO,
-    efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas) e o lembrete." },
+  diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, prazo: ENQUANTO,
+    operador: `${COM_SUA_IA}; o que atrapalha o treino e o que você quer cuidar também vão ao da IA do app, quando ligada`,
+    efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas), o lembrete e as respostas dos Primeiros passos sobre o que atrapalha o treino e o que você quer cuidar." },
   midia: { nome: "Fotos e vídeos", finalidade: "Mostrar o exercício do seu jeito", base: SAUDE, operador: "Cloudflare (arquivos e banco), fora do Brasil", prazo: ENQUANTO,
     efeito: "Apaga as fotos e os vídeos que você enviou." },
   conversas_ia: { nome: "Conversas e memória da IA", finalidade: "Chat do app e a sua IA", base: "Seu consentimento (LGPD, art. 7º, I, e art. 11, I)",
@@ -333,12 +348,24 @@ export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
     operador: `${COM_IA}; OpenStreetMap só na busca e no mapa`, prazo: ENQUANTO,
     efeito: "Apaga os lugares, endereços, aparelhos e os dias de cada um." },
 };
-/** O que só sai com a conta (cadastro, acesso, aceites e preferências). */
-export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito"> = {
+/** O que só sai com a conta (cadastro, acesso, aceites e preferências), cada dado com a sua base legal (registro das operações). */
+export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito" | "base"> & { dados: readonly { nome: string; base: string }[] } = {
   nome: "Cadastro e acesso", finalidade: "Manter a conta, entrar com segurança, provar os aceites, guardar as preferências e as chaves de IA, mandar os lembretes e manter o espelho",
-  base: "Contrato dos Termos (art. 7º, V), segurança (art. 7º, IX) e obrigação de provar o aceite (art. 8º, § 2º)",
+  dados: [
+    { nome: "Nome, e-mail, sexo, nascimento e idade", base: CONTRATO },
+    { nome: "Objetivo, nível, prioridades, dias e tempo de treino", base: SAUDE },
+    { nome: "Preferências da tela e quais IAs você usa", base: CONTRATO },
+    { nome: "Passkeys, códigos, sessões, aparelhos, acessos da sua IA e entrada com o Google", base: "Contrato dos Termos (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX)" },
+    { nome: "Aceites dos textos", base: "Obrigação de provar o aceite (art. 8º, § 2º)" },
+    { nome: "Convite, último acesso, registro da administração e limites contra abuso", base: "Legítimo interesse (art. 7º, IX)" },
+    { nome: "Marca de revisão de idade, se houver", base: "Regra de 18 anos dos Termos e proteção de menores (art. 7º, V e IX)" },
+    { nome: "Chaves de IA e o uso delas", base: "Seu consentimento (art. 7º, I, e art. 11, I)" },
+    { nome: "Endereço que entrega os lembretes no aparelho", base: "Seu consentimento (art. 7º, I)" },
+    { nome: "Espelho da conta no ambiente de teste, se ligado", base: SAUDE },
+    { nome: "Códigos que evitam gravar duas vezes o que o aparelho reenvia (saem em 30 dias)", base: `A do registro enviado; por cautela, ${SAUDE.charAt(0).toLowerCase()}${SAUDE.slice(1)}` },
+  ],
   operador: `${CF}; o serviço de notificação do aparelho entrega os lembretes; o espelho é uma cópia sem nome nem e-mail no ambiente de teste`,
-  prazo: "Enquanto a conta existir: só sai ao apagar a conta",
+  prazo: "Enquanto a conta existir: só sai ao apagar a conta. Sessões, códigos e limites vencem antes",
 };
 
 const BRASILIA = 3 * 3600e3; // America/Sao_Paulo, sem horário de verão

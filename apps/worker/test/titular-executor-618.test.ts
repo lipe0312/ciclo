@@ -200,11 +200,12 @@ test("flag: desligada não reivindica nada; sem valor, só dev e teste ligam", a
   assert.equal(modoExecutor({ MEDIA: {}, DEV_NO_AUTH: "1" } as any), "ligado");
   assert.equal(modoExecutor({ MEDIA: {}, ENVIRONMENT: "test" } as any), "ligado");
   assert.equal(modoExecutor({ ENVIRONMENT: "test", TITULAR_EXECUTOR: "1" } as any), "desligado", "sem R2, nem ligado");
-  const c = await cenario({ TITULAR_EXECUTOR: "0" });
+  const c = await cenario();
   // categoria já na fila (o executor desligado depois da confirmação): ninguém a reivindica
   const cat = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id;
   c.env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'executando', confirmado_em = ?, executar_em = ? WHERE id = ?").run(Date.now() + 8 * 86_400_000, Date.now() + 8 * 86_400_000, cat);
   const { id } = await confirmar(c, c.ana);
+  c.env.TITULAR_EXECUTOR = "0"; // desligado depois da confirmação: desligado antes, a conta também é recusada (503)
   const antes = retrato(c.env, c.uid);
   assert.equal(await rodarTitular(c.env, vencido(c.env, id)), 0);
   assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).tentativas, pedido(c.env, cat).estado, pedido(c.env, cat).tentativas], ["em_carencia", 0, "executando", 0]);

@@ -102,9 +102,12 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
     const [dia, hora] = [hojeCadastro(u.apagarApos).slice(5).split("-").reverse().join("/"), new Date(u.apagarApos - 3 * 3600e3).toISOString().slice(11, 16)];
     throw new HttpError(403, `esta passkey é nova (veio do Google): poderá apagar ${conta ? "a conta" : "dados"} a partir de ${dia} às ${hora}. ${conta ? "Antes disso, use uma passkey antiga ou peça pelo contato que está em Privacidade" : `Antes, use uma passkey antiga. ${CATEGORIA_NO_APP}`}`, "passkey_nova");
   }
-  // #618 sem o executor ligado, apagar categoria não acontece na hora: recusa em vez de apagar depois o que ainda vai ser registrado
-  if (!conta && modoExecutor(env) !== "ligado")
-    throw new HttpError(503, "não dá para apagar agora: nada foi apagado. Tente mais tarde, aqui mesmo: o contato que está em Privacidade não apaga categoria", "exclusao_indisponivel", undefined, true); // a tela mostra a frase
+  // #618 executor desligado: recusa em vez de aceitar o que não vai acontecer. A categoria também na restauração do banco (apagaria
+  // depois o que ainda vai ser registrado); a conta, não: é passageira, o pedido fica e só vence em 7 dias (§6.2)
+  const modo = modoExecutor(env);
+  if (modo === "desligado" || (!conta && modo !== "ligado"))
+    throw new HttpError(503, conta ? "não dá para apagar agora: nada foi apagado e a conta segue como está. Tente mais tarde ou peça pelo contato que está em Privacidade"
+      : "não dá para apagar agora: nada foi apagado. Tente mais tarde, aqui mesmo: o contato que está em Privacidade não apaga categoria", "exclusao_indisponivel", undefined, true); // a tela mostra a frase
   const novo: Linha = { ...p, estado: destino, codigo: conta ? hex(rnd(16)) : null, confirmado_em: now, executar_em: conta ? executarEm(now) : now };
   const res = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = ?3, codigo = ?4, confirmado_em = ?5, executar_em = ?6

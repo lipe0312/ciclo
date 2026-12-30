@@ -114,3 +114,63 @@ test("#630 medidas apagadas: a escrita velha da fila, sem `de`, não traz peso n
   const corrigido = JSON.parse(todos(c.env, "SELECT corrigido FROM profile WHERE user_id = ?", c.uid)[0].corrigido);
   assert.ok(Object.keys(corrigido).length >= 2, JSON.stringify(corrigido));
 });
+
+test("Diário apagado: o que atrapalha e o que quer cuidar saem do perfil e do histórico; o resto e a outra conta ficam; a fila velha não os traz de volta", async () => {
+  const c = await cenario();
+  const perfil = (uid = c.uid) => JSON.parse(todos(c.env, "SELECT data FROM profile WHERE user_id = ?", uid)[0].data);
+  const historico = (uid = c.uid) => todos(c.env, "SELECT data FROM profile_history WHERE user_id = ? ORDER BY id", uid).map((l: any) => JSON.parse(l.data));
+  const antes = perfil(), versoes = historico(), daBia = [perfil(c.uidBia), historico(c.uidBia)];
+  assert.ok(antes.barreira && antes.acompanhar && versoes.some((v: any) => v.barreira && v.acompanhar), "o cenário tem os dois nos dois lugares");
+  await apagar(c.env, c.ana.cookie, { tipo: "eliminar_categoria", categoria: "diario" });
+  const sem = ({ barreira: _b, acompanhar: _a, ...resto }: any) => resto;
+  assert.deepEqual(perfil(), sem(antes));
+  assert.deepEqual(historico(), versoes.map(sem));
+  assert.deepEqual([perfil(c.uidBia), historico(c.uidBia)], daBia);
+
+  const salvar = (data: object, extra: object = {}) => as(c.env, c.ana.cookie, "PATCH", "/api/profile", { data, contaEsperada: c.uid, ...extra });
+  for (const extra of [{ espera: 3_600_000 }, { espera: 3_600_000, de: {} }]) {
+    assert.equal((await salvar({ barreira: "enjoo", acompanhar: ["agua"], level: 2 }, extra)).status, 200);
+    assert.deepEqual([perfil().barreira, perfil().acompanhar, perfil().level], [undefined, undefined, 2], "o resto da escrita vale");
+  }
+  assert.ok(!historico().some((v: any) => "barreira" in v || "acompanhar" in v), "nem o histórico");
+  assert.equal((await salvar({ barreira: "nada", acompanhar: ["sono"] })).status, 200);
+  assert.deepEqual([perfil().barreira, perfil().acompanhar], ["nada", ["sono"]], "o que a pessoa responde depois vale");
+});
+
+test("Medidas apagada: a idade fica, como a tela diz, e sai do perfil e do histórico ao apagar o nascimento com as cópias", async () => {
+  const c = await cenario();
+  for (const t of ["profile", "profile_history"]) c.env.DB.raw.prepare(`UPDATE ${t} SET data = json_set(data, '$.age', 30)`).run();
+  c.env.DB.raw.prepare("UPDATE user SET nascimento = '1996-01-01'").run();
+  const idades = (uid: string) => ["profile", "profile_history"].flatMap((t) => todos(c.env, `SELECT data FROM ${t} WHERE user_id = ?`, uid).map((l: any) => JSON.parse(l.data).age));
+  await apagar(c.env, c.ana.cookie, { tipo: "eliminar_categoria", categoria: "medidas" });
+  assert.ok(idades(c.uid).length >= 2 && idades(c.uid).every((x) => x === 30));
+  const r = await as(c.env, c.ana.cookie, "PATCH", "/api/account/perfil", { nascimento: null, apagarCopias: ["nascimento"], de: { nascimento: "1996-01-01" } });
+  assert.equal(r.status, 200, r.text);
+  assert.ok(idades(c.uid).every((x) => x === undefined), "sem idade em lugar nenhum");
+  assert.equal(todos(c.env, "SELECT nascimento FROM user WHERE id = ?", c.uid)[0].nascimento, null);
+  assert.ok(idades(c.uidBia).every((x) => x === 30), "a outra conta não muda");
+  // só a idade dos Primeiros passos, sem nascimento no cadastro: preencher, salvar e apagar (o que a tela ensina)
+  c.env.DB.raw.prepare("UPDATE user SET nascimento = NULL WHERE id = ?").run(c.uidBia);
+  assert.equal((await as(c.env, c.bia.cookie, "PATCH", "/api/account/perfil", { nascimento: "1996-01-01", de: { nascimento: null } })).status, 200);
+  assert.equal((await as(c.env, c.bia.cookie, "PATCH", "/api/account/perfil", { nascimento: null, apagarCopias: ["nascimento"], de: { nascimento: "1996-01-01" } })).status, 200);
+  assert.ok(idades(c.uidBia).every((x) => x === undefined));
+});
+
+test("executor desligado: apagar a conta é recusado sem travar nem derrubar a sessão; na restauração o pedido vale", async () => {
+  const c = await cenario();
+  const confirmar = async (cookie: string) => {
+    const id = (await as(c.env, cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id as string;
+    return { id, r: await as(c.env, cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" }) };
+  };
+  c.env.TITULAR_EXECUTOR = "0";
+  const { id, r } = await confirmar(c.ana.cookie);
+  assert.deepEqual([r.status, r.data.code, r.data.msg_humana], [503, "exclusao_indisponivel", true], r.text);
+  assert.match(r.data.error, /nada foi apagado.*contato que está em Privacidade/);
+  assert.equal(todos(c.env, "SELECT estado FROM pedido_titular WHERE id = ?", id)[0].estado, "aguardando_confirmacao");
+  assert.equal((await as(c.env, c.ana.cookie, "GET", "/api/state?date=2026-12-22")).status, 200, "a conta segue em uso, na mesma sessão");
+  assert.equal((await as(c.env, c.ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 503, "a rota antiga também");
+  c.env.TITULAR_EXECUTOR = "restauracao"; // passageiro, e a exclusão só roda dali a 7 dias
+  assert.equal((await confirmar(c.bia.cookie)).r.status, 200);
+  c.env.TITULAR_EXECUTOR = "1";
+  assert.equal((await confirmar(c.ana.cookie)).r.status, 200);
+});

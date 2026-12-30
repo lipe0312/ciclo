@@ -63,6 +63,7 @@ O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data
 - Conferir quais chaves de IA do controlador estão definidas em produção (a Política diz que o provedor é operador dele).
 - Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).
 - Definir `CONTATO_EMAIL` (canal do titular) no ambiente.
+- **Ligar quem apaga:** `TITULAR_EXECUTOR` = `1` na produção (e antes no staging, para ensaiar). Nasce desligado de propósito: sem ele, apagar conta ou categoria é recusado com aviso e a Política promete o que o app não faz. Passo a passo e como conferir: [deploy](../05-deploy-gratis.md#ligar-a-exclusão-de-dados-titular_executor).
 - Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker é o da documentação da Cloudflare (até 7 dias, plano grátis e pago), **a confirmar no painel**.
 - Conferir a lista de regiões da Cloudflare citada na Política e o provedor de IA usado no Chat do app (a Política diz que o provedor é operador do controlador).
 

@@ -42,7 +42,7 @@ const sessao = async (c: C) => (await entrar(c.env, c.ana.auth)).cookie;
 const vencer = (c: C, id: string, ha = 1000) => run(c.env, "UPDATE pedido_titular SET executar_em = ? WHERE id = ?", Date.now() - ha, id);
 const falhaNoD1 = (c: C, tabela: string) => c.env.DB.raw.exec(`CREATE TRIGGER falha BEFORE DELETE ON ${tabela} BEGIN SELECT RAISE(ABORT, 'falha fictícia'); END`);
 
-test("1. executor desligado: confirmar categoria é recusado (503), nada é apagado e o pedido segue aguardando; a de conta vale", async () => {
+test("1. executor desligado: confirmar categoria é recusado (503), nada é apagado e o pedido segue aguardando; a de conta só vale na restauração", async () => {
   for (const flag of ["0", "restauracao"]) {
     const c = await cenario({ TITULAR_EXECUTOR: flag });
     const id = await pedir(c, categoria("dores")), r = await apagar(c, id);
@@ -50,7 +50,7 @@ test("1. executor desligado: confirmar categoria é recusado (503), nada é apag
     assert.match(r.data.error, /nada foi apagado.*Privacidade/i);
     assert.equal(r.data.msg_humana, true, "o app mostra esta frase");
     assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "pain", c.uid)], ["aguardando_confirmacao", 1]);
-    assert.equal((await apagar(c, await pedir(c))).status, 200, "a carência de 7 dias dá tempo de ligar");
+    assert.equal((await apagar(c, await pedir(c))).status, flag === "0" ? 503 : 200, "desligado, a conta ficaria travada sem nunca sair; a restauração passa antes dos 7 dias");
   }
 });
 
@@ -120,8 +120,9 @@ test("3. sobra no D1: a nova tentativa apaga só o anterior à confirmação, ma
 
 test("4. desfazer vale enquanto for `em_carencia`, mesmo com o prazo vencido; o 423 diz a verdade em cada situação", async (t) => {
   logs(t);
-  const c = await cenario({ TITULAR_EXECUTOR: "0" });
+  const c = await cenario();
   const { id } = await confirmar(c);
+  c.env.TITULAR_EXECUTOR = "0"; // desligado depois da confirmação
   vencer(c, id);
   const ck = await sessao(c);
   const antes = await as(c.env, ck, "GET", "/api/state?date=2026-12-22");
@@ -138,11 +139,12 @@ test("4. desfazer vale enquanto for `em_carencia`, mesmo com o prazo vencido; o 
 });
 
 test("5. alerta da administração: todo pedido vencido há mais de 2 h, em qualquer estado, com os dias do mais antigo, mesmo desligado", async () => {
-  const c = await cenario({ TITULAR_EXECUTOR: "0" });
+  const c = await cenario();
   const bia = await contaPorConvite(c.env, c.d.cookie, "Bia Fictícia");
   const { id } = await confirmar(c);
   const b = (await as(c.env, bia.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
   await as(c.env, bia.cookie, "POST", `${P}/${b}/confirmar`, { palavra: "apagar" });
+  c.env.TITULAR_EXECUTOR = "0"; // desligado depois da confirmação
   const alerta = async () => { const r = (await as(c.env, (await entrar(c.env, c.d.auth)).cookie, "GET", "/api/account/people")).data; return [r.pedidosAtrasados, r.pedidosAtrasadosDias]; };
   assert.deepEqual(await alerta(), [0, 0]);
   vencer(c, id, 3 * D + 3 * H); vencer(c, b, H);
@@ -198,8 +200,9 @@ test("7. na carência dá para ver e revogar o consentimento; aceitar continua b
 
 test("8. executor desligado: o diário é completado com o desfeito e limpo por prazo", async (t) => {
   logs(t);
-  const c = await cenario({ TITULAR_EXECUTOR: "0" });
+  const c = await cenario();
   const { id } = await confirmar(c);
+  c.env.TITULAR_EXECUTOR = "0"; // desligado depois da confirmação
   const ck = await sessao(c);
   assert.equal((await as(c.env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 200);
   for (const k of [...c.env.MEDIA.m.keys()]) if (lerChaveDoDiario(k as string)) c.env.MEDIA.m.delete(k); // a entrada se perdeu
@@ -615,7 +618,11 @@ test("634.2 sem o binding de arquivos o executor se recusa a rodar: nada é apag
   c.env.MEDIA = undefined;
   const cat = await apagar(c, await pedir(c, categoria("midia")));
   assert.deepEqual([cat.status, cat.data.code], [503, "exclusao_indisponivel"], cat.text);
+  const daConta = await pedir(c), recusa = await apagar(c, daConta);
+  assert.deepEqual([recusa.status, pedido(c.env, daConta).estado], [503, "aguardando_confirmacao"], "a conta também: ela ficaria travada sem sair");
+  c.env.MEDIA = m;
   const { id } = await confirmar(c);
+  c.env.MEDIA = undefined; // o binding sumiu depois
   vencer(c, id);
   assert.equal(await rodarTitular(c.env), 0);
   assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "media", c.uid)], ["em_carencia", 1]);

@@ -1,6 +1,6 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, semApagadosDepois, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
@@ -116,11 +116,9 @@ function marcarCorrigidos(env: Env, uid: string, campos: CampoCopiado[], guarda:
       WHERE user_id = ?1 AND ${guarda(arg)}`;
   })];
 }
-/** Campos corrigidos depois de `desde` (sem ele: corrigidos alguma vez). */
-async function corrigidosDepois(env: Env, uid: string, desde = 0): Promise<CampoCopiado[]> {
-  const json = await env.DB.prepare("SELECT corrigido FROM profile WHERE user_id = ?1").bind(uid).first<string>("corrigido");
-  const em = parse<Partial<Record<CampoCopiado, number>>>(json ?? "", {});
-  return Object.values(CAMPO_DO_PERFIL).filter((c) => (em[c] ?? -Infinity) >= desde);
+/** Quando cada campo foi corrigido, ou apagado com a categoria dele (titular-executor.ts). */
+async function marcasDoPerfil(env: Env, uid: string): Promise<Partial<Record<string, number>>> {
+  return parse<Partial<Record<string, number>>>((await env.DB.prepare("SELECT corrigido FROM profile WHERE user_id = ?1").bind(uid).first<string>("corrigido")) ?? "", {});
 }
 
 /** Conta → Perfil com correção: lê o que há, calcula o plano e grava tudo num batch, condicionado à leitura (cadastro, perfil e
@@ -247,8 +245,9 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     if (assinatura !== undefined && assinatura !== (await estadoParaCorrigir(env, uid, esperado)).assinatura) throw new HttpError(409, "Os dados mudaram desde a prévia: nada foi salvo. Faça uma nova prévia.", "mudou");
     const salvo = perfilDoJson(esperado);
     // a comparação vale para este `esperado`, e a gravação abaixo só acontece se ele ainda estiver lá. A prévia confirmada já o fixa.
-    const corrigidos = tela && (de === undefined || espera !== undefined) ? await corrigidosDepois(env, uid, de === undefined ? 0 : Date.now() - espera!) : [];
-    const conferido = conferirCampos(input, salvo, assinatura === undefined ? de : salvo ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
+    const marcas = tela && (de === undefined || espera !== undefined) ? await marcasDoPerfil(env, uid) : {}, desde = Date.now() - (espera ?? 0);
+    const corrigidos = Object.values(CAMPO_DO_PERFIL).filter((c) => (marcas[c] ?? -Infinity) >= (de === undefined ? 0 : desde)); // sem `de`: corrigidos alguma vez
+    const conferido = conferirCampos(espera === undefined ? input : semApagadosDepois(input, marcas, desde), salvo, assinatura === undefined ? de : salvo ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
     const { conflitos } = conferido;
     if (recusar && conflitos.length) throw new HttpError(409, "O perfil mudou em outro lugar. Recarregue a página.", "mudou");
     const { atual, data } = await perfilComPatch(env, uid, esperado, conferido.patch, mode, extra, humano);

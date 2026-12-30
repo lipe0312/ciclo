@@ -50,8 +50,10 @@ const plural = (n: number) => (n === 1 ? "1 registro" : `${n} registros`);
 export const contagem = (x: { registros: number; fora: boolean }) =>
   x.registros ? plural(x.registros) + (x.fora ? " e dados em outras partes do app" : "") : x.fora ? "só dados em outras partes do app" : "nada guardado";
 
-const Ficha = ({ f }: { f: Omit<C.FichaCategoria, "efeito"> }) => <dl class="ti-ficha small">
-  <dt>Para quê</dt><dd>{f.finalidade}</dd><dt>Base legal</dt><dd>{f.base}</dd><dt>Quem guarda</dt><dd>{f.operador}</dd><dt>Por quanto tempo</dt><dd>{f.prazo}</dd>
+const Ficha = ({ f }: { f: Omit<C.FichaCategoria, "efeito" | "base"> & { base?: string; dados?: typeof C.FICHA_SO_DA_CONTA.dados } }) => <dl class="ti-ficha small">
+  <dt>Para quê</dt><dd>{f.finalidade}</dd>{f.base && <><dt>Base legal</dt><dd>{f.base}</dd></>}
+  {f.dados && <><dt>O que fica aqui e a base legal</dt><dd><ul class="ti-lista">{f.dados.map((d) => <li key={d.nome}>{d.nome}. <span class="sub">{d.base}.</span></li>)}</ul></dd></>}
+  <dt>Quem guarda</dt><dd>{f.operador}</dd><dt>Por quanto tempo</dt><dd>{f.prazo}</dd>
 </dl>;
 
 function Guarda({ admin }: { admin: boolean }) {
@@ -158,6 +160,11 @@ function Apagar({ categoria, admin }: { categoria: C.Categoria; admin: boolean }
         {C.AVISOS_DA_CATEGORIA[categoria].length > 0 && <>
           <h3>O que pode ficar em cópias</h3>
           <ul class="ti-lista small">{C.AVISOS_DA_CATEGORIA[categoria].map((a) => <li key={a}>{a}</li>)}</ul>
+        </>}
+        {C.FICA_NO_CADASTRO[categoria] && <>
+          <h3>O que fica</h3>
+          <p class="small">{C.FICA_NO_CADASTRO[categoria]}</p>
+          <Botao v="texto" href="#conta/perfil">Abrir Nome e dados</Botao>
         </>}
         <div class="note warn"><Icon id="warn" /><span>Não tem volta nem prazo para desfazer. Sai o que existe agora; o resto fica. A cópia de segurança some em até {C.DIAS_TIME_TRAVEL} dias.</span></div>
       </Cartao>

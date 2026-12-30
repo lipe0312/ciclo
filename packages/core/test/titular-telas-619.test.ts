@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CATEGORIAS, ESTADOS_PEDIDO, FICHA_DA_CATEGORIA, FICHA_SO_DA_CONTA, TABELAS_DA_CATEGORIA, codigoEmBlocos, diaHora, filaSemCategoria,
-  rascunhosSemCategoria,
+  rascunhosSemCategoria, FICA_NO_CADASTRO, chavesDoPerfil, semApagadosDepois,
   textoDaFaixa, textoDoPedido, tituloDoPedido, voltarDe, type EstadoPedido, type PedidoNaTela,
 } from "../src/index.ts";
 
@@ -16,7 +16,7 @@ test("toda categoria tem nome, efeito, finalidade, base legal, operador e prazo;
     assert.equal(Object.keys(FICHA_DA_CATEGORIA[c]).length, 6, c);
     for (const t of TABELAS_DA_CATEGORIA[c]) assert.ok(registro.includes(`\`${t}\``), `${t} fora do registro`);
   }
-  assert.ok(FICHA_SO_DA_CONTA.nome && FICHA_SO_DA_CONTA.base && FICHA_SO_DA_CONTA.prazo);
+  assert.ok(FICHA_SO_DA_CONTA.nome && FICHA_SO_DA_CONTA.dados.length && FICHA_SO_DA_CONTA.prazo);
   for (const c of ["treinos", "comida", "dores", "exames", "medidas", "diario", "midia"] as const) assert.match(FICHA_DA_CATEGORIA[c].base, /consentimento/i, c);
 });
 
@@ -119,7 +119,9 @@ test("fichas: cada categoria diz o que o provedor de IA recebe; chaves, lembrete
   for (const c of ["conversas_ia", "academias"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /provedor da sua IA.*IA do app/, c);
   assert.match(FICHA_DA_CATEGORIA.academias.operador, /OpenStreetMap/);
   for (const c of ["treinos", "dores", "medidas"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
-  for (const c of ["diario", "exames"] as const) assert.doesNotMatch(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
+  assert.doesNotMatch(FICHA_DA_CATEGORIA.exames.operador, /IA do app/);
+  // do Diário, a IA do app só recebe as duas respostas dos Primeiros passos (registro das operações)
+  assert.match(FICHA_DA_CATEGORIA.diario.operador, /; o que atrapalha o treino e o que você quer cuidar também vão ao da IA do app/);
   const conta = `${FICHA_SO_DA_CONTA.finalidade} ${FICHA_SO_DA_CONTA.operador}`;
   for (const t of [/chaves de IA/, /lembretes/, /espelho/]) assert.match(conta, t);
 });
@@ -138,4 +140,25 @@ test("rascunhos do aparelho: sai o que é da categoria; check-in e checkout perd
   assert.deepEqual(rascunhosSemCategoria(itens, "medidas")["ck:2026-12-23"], r({ energy: { de, v: 2 } }));
   assert.ok("pesoTxt" in (itens["ck:2026-12-23"].v as object), "não muda o que recebeu");
   for (const c of CATEGORIAS) assert.deepEqual(rascunhosSemCategoria({ "novidade:1": r({}) }, c), {}, c);
+});
+
+test("Diário leva as respostas de saúde dos Primeiros passos, e a tela diz", () => {
+  assert.deepEqual(chavesDoPerfil("diario"), ["barreira", "acompanhar"]);
+  assert.match(FICHA_DA_CATEGORIA.diario.efeito, /atrapalha o treino.*quer cuidar/);
+  const fila = [{ method: "PATCH", path: "/api/profile", body: { data: { barreira: "tempo", goal: { id: "x" } } } }];
+  assert.deepEqual(filaSemCategoria(fila, "diario").map((q) => q.body), [{ data: { goal: { id: "x" } } }]);
+  const marcas = { barreira: 10, weightKg: 10 };
+  assert.deepEqual(semApagadosDepois({ barreira: "tempo", acompanhar: ["sono"], weightKg: 70 }, marcas, 10), { acompanhar: ["sono"], weightKg: 70 });
+  assert.deepEqual(semApagadosDepois({ barreira: "tempo" }, marcas, 11), { barreira: "tempo" }, "escrita depois de apagar");
+  for (const x of [null, "x", [1]]) assert.equal(semApagadosDepois(x, marcas, 0), x, "tipo errado é da validação");
+});
+
+test("Medidas diz que a idade fica e o caminho para tirar; Cadastro e acesso lista cada dado com a sua base", () => {
+  assert.match(FICA_NO_CADASTRO.medidas!, /idade.*Conta › Nome e dados.*Apagar também as cópias/s);
+  const base = (nome: RegExp) => FICHA_SO_DA_CONTA.dados.filter((d) => nome.test(d.nome)).map((d) => d.base).join("|");
+  for (const n of [/sexo/, /idade/, /e-mail/]) assert.match(base(n), /Termos \(art\. 7º, V\)/, String(n));
+  assert.match(base(/objetivo/i), /art\. 11, I/);
+  assert.match(base(/reenvia.*30 dias/), /art\. 11, I/);
+  assert.match(base(/aceites/i), /art\. 8º, § 2º/);
+  assert.doesNotMatch(JSON.stringify(FICHA_SO_DA_CONTA), /atrapalha|quer cuidar/, "saem com o Diário");
 });

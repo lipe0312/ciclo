@@ -194,7 +194,7 @@ function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: nu
   // o `perfilSemCategoria` do core feito no próprio banco: não há leitura antes da escrita para um salvamento passar no meio.
   // Perfil salvo depois da confirmação não é mexido, mas a verificação conta o que houver (não dá para saber se é novo)
   // #630 campo apagado conta como corrigido na hora da confirmação: a escrita que já esperava na fila de um aparelho não o traz de volta
-  const copiados = Object.values(CAMPO_DO_PERFIL).filter((k) => chavesDoPerfil(categoria).includes(k));
+  const copiados = categoria === "diario" ? chavesDoPerfil(categoria) : Object.values(CAMPO_DO_PERFIL).filter((k) => chavesDoPerfil(categoria).includes(k));
   if (copiados.length) apagar.push(q(`UPDATE profile SET corrigido = json_set(COALESCE(corrigido, '{}'), ${copiados.map((k) => `'$.${k}', MAX(?2, COALESCE(json_extract(corrigido, '$.${k}'), 0))`).join(", ")}) WHERE user_id = ?1`, uid, corte));
   const chaves = chavesDoPerfil(categoria).map((k) => `'$.${k}'`);
   if (chaves.length) for (const t of ["profile", "profile_history"]) {
