@@ -9,7 +9,7 @@ import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { movimento } from "../../lib/dicas/nivel.ts";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
-import { Clipe } from "../../lib/clipe/index.tsx";
+import { Clipe, MiniClipe } from "../../lib/clipe/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
@@ -289,13 +289,13 @@ function alternarApoiado() {
 }
 
 // ---------- lista da sessão ----------
-/** `vez` (#636): o exercício atual, o próximo a fazer ("vai"). */
-function Cartao({ it, idx, vez, parceiro }: { it: ItemSessao; idx: number; vez: number; parceiro?: string }) {
+/** `vez` (#636): o exercício atual, o próximo a fazer ("vai"). `coberto`: há um exercício aberto por cima da lista. */
+function Cartao({ it, idx, vez, parceiro, coberto }: { it: ItemSessao; idx: number; vez: number; parceiro?: string; coberto: boolean }) {
   const { d, n, skipped } = stat(it), feito = d >= n && n > 0, logs = ensureLogs(it), k = Math.min(Math.max(logs.findIndex((l) => !l.done), 0), logs.length - 1), v = valoresSerie(it, k);
   const selos = C.selosDoItem(it, parceiro);
   const est = feito ? <Dica estado="feito" as="span">feito</Dica> : skipped ? <Dica estado="atencao" as="span">não fiz</Dica> : idx === vez ? <SeloVai /> : null;
   return <li><CartaoBase cls={`b-card${idx === vez ? " atual" : ""}${feito ? " feito" : ""}${skipped ? " skipped" : ""}`} data-i={idx} onClick={(e) => abrir(idx, e.currentTarget as HTMLElement)} aria-label={`${it.nm}: ${d} de ${n} séries. Abrir`}>
-    <span class="b-mini"><SemFoto size={40} /></span>
+    <MiniClipe key={it.exerciseId} cls="b-mini" id={it.exerciseId} size={40} anima coberto={coberto} />
     <span class="b-txt"><b>{it.nm}</b><span class="sub small num">{d} de {n} séries{!skipped && v.kg ? ` · ${kgReps(v.kg, v.reps)}` : ""}</span>
       {(est || selos.length > 0) && <span class="b-selos">{est}{selos.map((s) => <Dica key={s.id} estado={s.estado} as="span">{s.texto}</Dica>)}</span>}</span></CartaoBase></li>;
 }
@@ -342,7 +342,7 @@ export function Timeline({ idx }: { idx: number | null }) {
     {S.ui.avisoSessao && <div class="tl-dica"><Dica estado="atencao" texto role="status">{S.ui.avisoSessao}</Dica><Botao v="texto" onClick={() => { S.ui.avisoSessao = null; commit(); }}>Entendi</Botao></div>}</>;
   const parceiroDe = (it: ItemSessao) => (it.par ? items.find((x) => x !== it && x.par?.[0] === it.par![0])?.nm : undefined);
   const vez = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado })), s.logs, s.skipped, cur);
-  const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} />)}</ol>;
+  const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} coberto={aberto != null && !desk} />)}</ol>;
   // #429 (decisão do dono): sem o botão fixo "Abrir <exercício>"; o cartão "agora" é o alvo. Com série em andamento, só um "Continuar ·
   // série N" curto; tudo feito, o Terminar.
   const logsCur = items[cur] ? ensureLogs(items[cur]) : [], feitasCur = logsCur.filter((l) => l.done).length, nCur = logsCur.findIndex((l) => !l.done) + 1;

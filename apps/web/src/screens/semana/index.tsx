@@ -26,6 +26,7 @@ import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { FaixaAneis } from "../../lib/aneis/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import { MiniClipe } from "../../lib/clipe/index.tsx";
 import { cascata } from "../../lib/dicas/index.ts";
 import { Volume } from "./volume.tsx";
 import { AbasTreino } from "../../lib/abas-treino/index.tsx";
@@ -172,7 +173,8 @@ function Detalhe({ date }: { date: string }) {
 function Exercicio({ it }: { it: C.PlanItem }) {
   const cat = C.CATALOG_BY_ID[it.exerciseId];
   const corpo = <div style="min-width:0"><h3>{it.nm}</h3><p class="tiny sub num">{it.prehab ? "fortalecimento · " : ""}{mName(it.muscle)} · {it.sets} × {it.reps[0]}–{it.reps[1]} · descanso {it.rest}s</p></div>;
-  return cat ? <a class="sem-ex" href={href("treino", ["exercicio", it.exerciseId])}>{corpo}<Lucide nome="info" /></a> : <div class="sem-ex">{corpo}</div>;
+  const figura = <MiniClipe key={it.exerciseId} id={it.exerciseId} size={48} anima />;
+  return cat ? <a class="sem-ex" href={href("treino", ["exercicio", it.exerciseId])}>{figura}{corpo}<Lucide nome="info" /></a> : <div class="sem-ex">{figura}{corpo}</div>;
 }
 
 export default function Tela({ route }: { route: Route }) {

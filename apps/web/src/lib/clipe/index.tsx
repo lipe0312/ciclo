@@ -1,10 +1,12 @@
 // #679 Clipe do exercício: o único lugar que desenha o movimento. Recebe o ID e resolve tema, formato (WebM, MP4 de reserva) e capa.
 // Só baixa e toca quando está visível; com "reduzir movimento" fica a capa com um botão. Sem clipe, sai a `reserva` de quem chamou.
+// `MiniClipe` é a mesma figura em miniatura, nas listas, antes de abrir o exercício.
 import * as C from "@ciclo/core";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { BotaoIcone } from "../ui/botao.tsx";
 import { DEFAULT_SUB } from "../mapa-musculos/index.tsx";
+import { SemFoto } from "../sem-foto/index.tsx";
 import { useArquivos, type Arquivos, type Tema } from "./dados.ts";
 import "./clipe.css";
 
@@ -62,7 +64,10 @@ export function descricaoDoClipe(id: string) {
 /** #677 A frase que separa as variações parecidas, junto do "como fazer". */
 export const OQueMuda = ({ frase }: { frase?: string }) => (frase ? <p class="small clipe-muda"><b>O que muda:</b> {frase}</p> : null);
 
-export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
+/** Na miniatura não há botão nem descrição: o toque é da linha e o nome já está ao lado. */
+type Mini = { anima: boolean; coberto: boolean };
+
+export function Clipe({ id, tardio = false, legenda = false, reserva = null, mini }: {
   id: string;
   /** o lugar tem tamanho fixo: o clipe pode chegar depois sem empurrar nada */
   tardio?: boolean;
@@ -70,24 +75,34 @@ export function Clipe({ id, tardio = false, legenda = false, reserva = null }: {
   legenda?: boolean;
   /** o que fica quando não há clipe */
   reserva?: ComponentChildren;
+  /** só o `MiniClipe` usa */
+  mini?: Mini;
 }) {
   const a = useArquivos(id, useDoHtml(temaDaTela, "data-modo"), tardio), chave = a?.webm ?? a?.mp4 ?? a?.webp;
   const [quebrado, setQuebrado] = useState<string>();
   if (!a || !chave || chave === quebrado) return <>{reserva}</>;
-  return <Tela key={chave} a={a} alt={descricaoDoClipe(id)} legenda={legenda} onErro={() => setQuebrado(chave)} />;
+  return <Tela key={chave} a={a} alt={descricaoDoClipe(id)} legenda={legenda} mini={mini} onErro={() => setQuebrado(chave)} />;
 }
 
-function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: boolean; onErro: () => void }) {
+/** O clipe na lista, antes de abrir o exercício. O lugar tem tamanho fixo (`size`, ou a classe `cls`): sem clipe fica o ícone.
+ *  `anima` só em lista curta, como a do treino; lista longa mostra a capa (3 KB, contra 36 KB do vídeo). `coberto`: há um cartão na frente. */
+export function MiniClipe({ id, cls, size = 56, icon, anima = false, coberto = false }: { id: string; cls?: string; size?: number; icon?: string; anima?: boolean; coberto?: boolean }) {
+  return <span class={`clipe-mini${cls ? ` ${cls}` : ""}`} style={cls ? undefined : `width:${size}px;height:${size}px`} aria-hidden="true">
+    <Clipe id={id} tardio mini={{ anima, coberto }} reserva={<SemFoto size={size} icon={icon} />} /></span>;
+}
+
+function Tela({ a, alt, legenda, mini, onErro }: { a: Arquivos; alt: string; legenda: boolean; mini?: Mini; onErro: () => void }) {
   const caixa = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null);
   const reduz = useReduzir(), folha = useDoHtml(folhaAberta, "class"), naFrente = useNaFrente();
+  const parada = !!mini && (!mini.anima || reduz || document.documentElement.getAttribute("data-graf") === "eco"); // miniatura só com a capa
   const fontes = ([[a.webm, "video/webm"], [a.mp4, "video/mp4"]] as const).filter(([src]) => src);
   // capa e vídeo falham cada um por si: a reserva só entra quando não sobrou nenhum
   const [semCapa, setSemCapa] = useState(!a.webp), [semVideo, setSemVideo] = useState(!fontes.length);
   const [naTela, setNaTela] = useState(false), [visto, setVisto] = useState(false), [comQuadro, setComQuadro] = useState(false);
   /** a escolha no botão (null = o padrão) e a recusa do aparelho em tocar sozinho (economia de energia) */
   const [escolha, setEscolha] = useState<boolean | null>(null), [recusou, setRecusou] = useState(false);
-  const toca = escolha ?? (!reduz && !recusou);
-  useEffect(() => { if (semCapa && semVideo) onErro(); }, [semCapa, semVideo]);
+  const toca = !parada && !mini?.coberto && (escolha ?? (!reduz && !recusou));
+  useEffect(() => { if (semCapa && (semVideo || parada)) onErro(); }, [semCapa, semVideo, parada]);
 
   useEffect(() => {
     const ver = (v: boolean) => { setNaTela(v); if (v) setVisto(true); };
@@ -105,14 +120,14 @@ function Tela({ a, alt, legenda, onErro }: { a: Arquivos; alt: string; legenda: 
 
   return <div class="clipe">
     <div class="clipe-tela" ref={caixa}>
-      <div class="clipe-img" role="img" aria-label={alt}>
+      <div class="clipe-img" {...(mini ? {} : { role: "img", "aria-label": alt })}>
         {visto && !semCapa && <img src={a.webp} alt="" decoding="async" onError={() => setSemCapa(true)} />}
-        {visto && !semVideo && <video ref={video} class={comQuadro ? "on" : ""} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" onPlaying={() => setComQuadro(true)}>
+        {visto && !semVideo && !parada && <video ref={video} class={comQuadro ? "on" : ""} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" onPlaying={() => setComQuadro(true)}>
           {/* só o erro da última fonte conta: antes dele o navegador ainda tenta a seguinte */}
           {fontes.map(([src, type], i) => <source key={src} src={src} type={type} onError={i === fontes.length - 1 ? () => setSemVideo(true) : undefined} />)}
         </video>}
       </div>
-      {(reduz || recusou || escolha !== null) && !semVideo && <BotaoIcone cls="clipe-tocar" rotulo={toca ? "Pausar o clipe" : "Tocar o clipe"} icone={toca ? "pause" : "play"} onClick={alternar} />}
+      {!mini && (reduz || recusou || escolha !== null) && !semVideo && <BotaoIcone cls="clipe-tocar" rotulo={toca ? "Pausar o clipe" : "Tocar o clipe"} icone={toca ? "pause" : "play"} onClick={alternar} />}
     </div>
     {legenda && <p class="tiny sub clipe-aviso">Mostra a ideia geral do movimento.</p>}
   </div>;
