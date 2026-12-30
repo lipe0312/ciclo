@@ -199,7 +199,8 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
   const refeicoes: RefeicaoPorcao[] = [];
   for (const r of c0.refeicoes) {
     // #763 número escrito pela pessoa (ou alimento que ela cadastrou) fica na regra: a IA somaria o mesmo alimento de novo
-    if (r.itens.some((i) => i.origem === "informado")) { refeicoes.push(r); continue; }
+    // e texto com número que ficou de fora (gasto, meta, total) também: a IA não pode somá-lo de volta
+    if (r.avisos?.length || r.itens.some((i) => i.origem === "informado")) { refeicoes.push(r); continue; }
     const chave = await sha256Hex(chaveCachePorcao(r.texto));
     let itens: ItemPorcao[] | null = null;
     const hit = await env.DB.prepare("SELECT itens FROM porcao_cache WHERE user_id = ?1 AND chave = ?2 AND created_at >= ?3").bind(uid, chave, now - CACHE_PORCAO_DIAS * DIA).first<{ itens: string }>();
@@ -238,7 +239,8 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
   const restam = new Set(refeicoes.flatMap((r) => r.itens.filter((i) => !i.key && i.conferir).map((i) => i.nome)));
   const doTeto = duvidasDoTeto(refeicoes);
   const outras = c0.duvidas.filter((d) => !d.startsWith("⚠") && (!d.startsWith("Não reconheci") || [...restam].some((n) => d.includes(`"${n}"`))));
-  const duvidas = [...doTeto, ...outras].slice(0, MAX_DUVIDAS);
+  const avisos = refeicoes.flatMap((r) => (r.avisos ?? []).map((a) => `⚠ conferir: ${a}`));
+  const duvidas = [...doTeto, ...avisos, ...outras].slice(0, MAX_DUVIDAS);
   const supIA = refeicoes.flatMap((r) => r.itens.filter((i) => i.origem === "ia").flatMap((i) => i.suposicoes));
   const total = { kcal: refeicoes.reduce((s, r) => s + r.kcal, 0), prot: r1(refeicoes.reduce((s, r) => s + r.prot, 0)) };
   const pior: InterpretacaoIA["confianca"] = refeicoes.some((r) => r.confianca === "baixa") || temConferir({ refeicoes }) ? "baixa" : refeicoes.some((r) => r.confianca === "media") || duvidas.length ? "media" : "alta";

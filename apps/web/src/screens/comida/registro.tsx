@@ -13,7 +13,7 @@ import type { RegistroRefeicao } from "@ciclo/core/comida-repetir";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
 import { apagarTemplateComDesfazer } from "../../lib/store/template-adiado.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, semIdDoServidor, editarBebida, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, semIdDoServidor, editarBebida, estimarTexto, kcalDe, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
 import { diaMedias, naoComi } from "./medias.ts";
 import { SERVER, perfilDaConta, send } from "../../lib/api/index.ts";
@@ -32,7 +32,7 @@ import { aoPararRolagemAoFim, rolarAoFim } from "./rolagem.ts";
 import { apagarFolhaSalvar, falasGuardadas, folhaSalvar, guardarFalas, guardarFolhaSalvar, guardarPendente, guardarTexto, marcarSemNome, soltarPendente, textoGuardado, jaRegistrado } from "./rascunho-comida.ts";
 import { lerRascunho, migrarRascunho } from "../../lib/store/rascunhos.ts";
 import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
-import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
+import { CartaoRefeicao, PESSOAIS, PORC, DE_QUEM, carregarPorcoes, frase, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import { mostrarMacros } from "./macros.tsx";
 import { abrirProprio } from "./base.tsx";
@@ -43,10 +43,10 @@ const MEAL_NM_NAO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "N
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 // #81 entrada vinda da IA conectada: "via Chat, 12:40 · ≈ estimativa" (editar no app vence sempre)
-// #763 número que a pessoa informou (ou ajustou) aparece como dela, nunca "≈ estimativa"
-const origem = (f: FoodRow, itens: readonly { origem: string; kcal: number }[]): [EstadoDica, string] => {
+// #763 número que a pessoa informou (ou ajustou) aparece como dela, nunca "≈ estimativa"; o que o app completou é dito
+const origem = (f: FoodRow, itens: readonly { origem: string; kcal: number; estimado?: string }[]): [EstadoDica, string] => {
   const de = origemDoRegistro(f, itens), onde = `${f.via === "mcp" ? "via Chat" : "no app"}${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""}`;
-  if (de !== "estimativa") return ["feito", `${onde} · ${de === "ajuste" ? "ajuste seu" : "informado por você"}`];
+  if (de !== "estimativa") return ["feito", `${onde} · ${DE_QUEM[de]}`];
   if (f.via !== "mcp" && f.source === "claude") return ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`];
   return ["falta", `${onde} · ≈ estimativa`]; // #529 a mesma forma do "via Chat, 12:40 · ≈ estimativa" do preview
 };
@@ -107,7 +107,7 @@ const PEND_PREFIXO = "pend-";
 const ehPendente = (f: FoodRow) => f.id.startsWith(PEND_PREFIXO);
 function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string; over?: { kcal: number | null; prot: number | null }; aviso: string; aposEntrar: (row: FoodRow) => void; aposDesfazer?: () => void }) {
   const meal = a.meal ?? guessMeal(a.texto, hourNow()), e = estimarTexto(a.texto);
-  const kcal = a.over ? a.over.kcal : e.kcal || null, prot = a.over ? a.over.prot : e.prot || null;
+  const kcal = a.over ? a.over.kcal : kcalDe(e), prot = a.over ? a.over.prot : e.prot || null;
   const id = `${PEND_PREFIXO}${Math.random().toString(36).slice(2)}`, conta = perfilDaConta.atual();
   const row: FoodRow = { id, date: a.dia, text: a.texto, kcal, prot, meal, source: "local", confidence: null, carb: a.over ? null : e.carb, gord: a.over ? null : e.gord };
   S.food.push(row); a.aposEntrar(row);
@@ -276,11 +276,14 @@ export function Conversa({ dia }: { dia: string }) {
     await carregarPorcoes(() => redesenha((x) => x + 1)).catch(() => {});
     const est = PORC ? PORC.estimarItens(texto, FOODBASE.itens, PESSOAIS) : null;
     const antigo = est ? null : estimarTexto(texto);
-    const dec = decidirConversa({ texto, itens: est ? est.itens : antigo?.kcal ? [{ conf: 0.9, conferir: false }] : [], naoReconhecidos: est?.naoReconhecidos ?? [], pedeConfirmacao: !!est?.sugestoes.length, aprovacao: DIET.loaded ? DIET.aprovacao : "so_duvidas" });
+    const dec = decidirConversa({ texto, itens: est ? est.itens : antigo?.kcal ? [{ conf: 0.9, conferir: false }] : [], naoReconhecidos: est?.naoReconhecidos ?? [], pedeConfirmacao: !!est?.sugestoes.length || !!(est ?? antigo)?.avisos.length, aprovacao: DIET.loaded ? DIET.aprovacao : "so_duvidas" });
     limpar();
     if (dec.acao === "nao_comi" && dec.meal) { dizer(texto); return naoComiMsg(dec.meal, dec.dia); }
     if (dec.acao === "nao_reconheci") {
       dizer(texto);
+      // #763 havia número, mas ele não vale (gasto, meta, faixa…): diz o porquê e não oferece gravar assim mesmo
+      const avisos = (est ?? antigo)?.avisos ?? [];
+      if (avisos.length) { falar({ titulo: "Não somei esse número", texto: avisos.map(frase).join(" "), acoes: [{ rotulo: "Editar o texto", fn: () => { porTexto(texto); setTem(true); commit(); setFoco((n) => n + 1); } }] }); return descer(); }
       const nao = est?.naoReconhecidos.length ? est.naoReconhecidos.join(", ") : texto;
       const idFala = novoId();
       setFalas((l) => [...l, falaSemNome(idFala, texto, nao)]);
@@ -386,10 +389,14 @@ export function Conversa({ dia }: { dia: string }) {
   const baseDe = (t: string) => { const e = PORC ? PORC.estimarItens(t, FOODBASE.itens, PESSOAIS) : null; return e?.itens.length ? somaItens(e.itens) : { kcal: estimarTexto(t).kcal || null, prot: estimarTexto(t).prot || null }; };
   const cartaoPrevia = (fa: Extract<Fala, { k: "previa" }>) => {
     const est = PORC && !fa.produto ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
-    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos} foraAcoes={fa.produto ? undefined : resolver(fa.id, fa.texto)}
+    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} avisos={est?.avisos} fora={est?.naoReconhecidos} foraAcoes={fa.produto ? undefined : resolver(fa.id, fa.texto)}
       onSalvar={(r) => {
         quitar(fa.id);
         const texto = r.text.trim(), mudou = texto !== fa.texto.trim();
+        // #763 texto novo com número de fora (ou que não dá para gravar direto): mostra a conta de novo antes
+        if (mudou && r.kcal === undefined && r.prot === undefined && (PORC?.estimarItens(texto, FOODBASE.itens, PESSOAIS) ?? estimarTexto(texto)).avisos.length) {
+          setFalas((l) => [...l, { k: "previa", id: novoId(), texto }]); return descer();
+        }
         // o que a pessoa não informou vem do texto que vai ser registrado (nunca da soma dos itens do texto antigo)
         const b = mudou && (r.kcal !== undefined || r.prot !== undefined) ? baseDe(texto) : null;
         registrar(texto, r.meal, r.kcal !== undefined || r.prot !== undefined ? { kcal: r.kcal ?? b?.kcal ?? null, prot: r.prot ?? b?.prot ?? null } : undefined);

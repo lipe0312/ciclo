@@ -117,7 +117,7 @@ test("'leite ninho' e 'iogurte danone grego': diz que contou o alimento comum", 
 // ---------- 6. origem do número ----------
 test("origem: valor informado pela pessoa é dela, não '≈ estimativa'", () => {
   const f = { via: null, source: "local" as const, manual: false, text: "coxinha 250 kcal", kcal: 250 };
-  assert.equal(origemDoRegistro(f, ler(f.text).itens), "informado");
+  assert.equal(origemDoRegistro(f, ler(f.text).itens), "informado-sem-prot", "a proteína não foi escrita");
   assert.equal(origemDoRegistro({ ...f, text: "coxinha", kcal: 260 }, ler("coxinha", [COXINHA()]).itens), "informado");
   assert.equal(origemDoRegistro({ ...f, manual: true, text: "arroz", kcal: 500 }, []), "ajuste");
   assert.equal(origemDoRegistro({ ...f, text: "arroz", kcal: 192 }, ler("arroz").itens), "estimativa");

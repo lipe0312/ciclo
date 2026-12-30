@@ -35,12 +35,17 @@ export function trocarPalavra(texto: string, de: string, para: string): string {
 }
 
 // ---------- origem do número ----------
+export type OrigemRegistro = "ajuste" | "informado" | "informado-kcal" | "informado-prot" | "informado-sem-kcal" | "informado-sem-prot" | "estimativa";
 /**
  * De quem é o número do registro: "ajuste" = a pessoa mexeu à mão; "informado" = todos os itens vieram dela (escritos no
  * texto ou do alimento que ela cadastrou) e o total gravado é o deles; o resto é estimativa.
  */
-export function origemDoRegistro(f: { manual?: boolean; kcal: number | null; via?: string | null; source?: string; text?: string }, itens: readonly { origem: string; kcal: number }[]): "ajuste" | "informado" | "estimativa" {
+export function origemDoRegistro(f: { manual?: boolean; kcal: number | null; via?: string | null; source?: string; text?: string }, itens: readonly { origem: string; kcal: number; estimado?: string }[]): OrigemRegistro {
   if (f.manual) return "ajuste";
   const soma = itens.reduce((s, i) => s + i.kcal, 0);
-  return itens.length && itens.every((i) => i.origem === "informado") && Math.abs(soma - (f.kcal ?? 0)) <= Math.max(2, soma * 0.01) ? "informado" : "estimativa";
+  if (!itens.length || !itens.every((i) => i.origem === "informado") || Math.abs(soma - (f.kcal ?? 0)) > Math.max(2, soma * 0.01)) return "estimativa";
+  const falta = new Set(itens.map((i) => i.estimado));
+  if (falta.has("kcal") && falta.has("prot")) return "estimativa";
+  // #763 só o que a pessoa escreveu é dela
+  return falta.has("prot") ? "informado-kcal" : falta.has("kcal") ? "informado-prot" : falta.has("sem-prot") ? "informado-sem-prot" : falta.has("sem-kcal") ? "informado-sem-kcal" : "informado";
 }

@@ -64,6 +64,18 @@ const itemToAlimento = (r: ItemRow): Alimento | null => {
   if (!base) return null;
   return { ...base, nome: r.name, kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, unidades, fonte: r.source };
 };
+const ACIMA_DO_TETO = "o texto soma mais de 20000 kcal ou 1000 g de proteína: confira os números ou divida em registros";
+/**
+ * #763 A estimativa do texto para gravar. Sem número no corpo (`dados`), faixa, negativo, absurdo e soma acima do teto do
+ * banco viram 400 com o conserto, nunca um erro genérico. "0 kcal" escrito é zero; sem nada, "sem dado".
+ */
+function estimativaDoTexto(text: string, base: Parameters<typeof estimarComBase>[1], dados: boolean) {
+  const est = estimarComBase(text, base), passou = est.kcal > 20000 || est.prot > 1000;
+  if (!dados && est.invalidos.length) throw new HttpError(400, `${est.invalidos[0]}. Escreva um número só.`);
+  if (!dados && passou) throw new HttpError(400, ACIMA_DO_TETO);
+  return { ...est, kcalTexto: passou ? null : est.informado ? est.kcal : est.kcal || null, protTexto: passou ? null : est.prot || null };
+}
+
 /** A base pessoal da conta, mais usados primeiro (é a ordem das sugestões do "o que falta"). */
 export async function basePessoal(env: Env, uid: string): Promise<(Alimento & { usos: number })[]> {
   const { results } = await env.DB.prepare(`SELECT ${ITEM_COLS} FROM food_item WHERE user_id = ?1 ORDER BY uses DESC, last_used_at DESC, key LIMIT ?2`)
@@ -176,15 +188,15 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       return json({ id: fid, meal, kcal, prot: 0, bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado: false }, 201);
     }
     const given = { kcal: num(b.kcal, "kcal", 0, 20000, false), prot: num(b.protein, "protein", 0, 1000, false) };
-    const est = estimarComBase(text, await basePessoal(env, u.id)), now = Date.now();
-    const kcal = given.kcal ?? (est.kcal || null), prot = given.prot ?? (est.prot || null);
+    const est = estimativaDoTexto(text, await basePessoal(env, u.id), given.kcal != null || given.prot != null), now = Date.now();
+    const kcal = given.kcal ?? est.kcalTexto, prot = given.prot ?? est.protTexto;
     // #573 carb/gordura: só leitura a mais. Com kcal/proteína dados pelo app (refeição salva, repetição) a estimativa do texto pode
     // não ser o prato: fica o que veio no corpo, senão sem o dado (nunca um zero falso)
     const { carb, gord } = macrosIn(b, given.kcal != null || given.prot != null ? { carb: null, gord: null } : est);
     await env.DB.batch([
       ...lembrar(env, u.id, est.partes, now),
       env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at, carb, fat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10, ?11, ?12)")
-        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now(), carb, gord),
+        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcalTexto, est.protTexto, Date.now(), carb, gord),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
       ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
       ...marcarEnvio(env, u.id, u.envio, fid),
@@ -232,8 +244,8 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     let carb = cur.carb ?? null, gord = cur.fat ?? null;
     if (kcalIn != null || protIn != null) { kcal = kcalIn ?? kcal; protein = protIn ?? protein; source = "local"; confidence = null; manual = 1; } // ajuste manual do dono: o Claude não sobrescreve
     else if (cur.bebida || text !== cur.raw_text) {
-      const est = estimarComBase(text, await basePessoal(env, u.id));
-      kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
+      const est = estimativaDoTexto(text, await basePessoal(env, u.id), false);
+      kcal = kcal_est = est.kcalTexto; protein = protein_est = est.protTexto; source = "local"; confidence = null; manual = 0;
       carb = est.carb; gord = est.gord;
     }
     ({ carb, gord } = macrosIn(b, { carb, gord }));
@@ -331,6 +343,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const name = lp.texto(str(b.name, "name", 40)!, 40), text = lp.texto(str(b.text, "text", 2000)!, 2000), meal = mealOrNull(b.meal);
     const est = estimateFood(text);
     const kcal = num(b.kcal, "kcal", 0, 20000, false) ?? (est.kcal || null), prot = num(b.protein, "protein", 0, 1000, false) ?? (est.prot || null);
+    if ((kcal ?? 0) > 20000 || (prot ?? 0) > 1000) throw new HttpError(400, ACIMA_DO_TETO);
     const tid = id();
     // o teto de 20 é checado no mesmo comando (atômico)
     const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)

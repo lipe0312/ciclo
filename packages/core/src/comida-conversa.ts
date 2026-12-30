@@ -2,10 +2,10 @@
 // dúvidas) → aprovação → gravação. Três jeitos: uma refeição, várias etapas no dia (sem duplicar) e o dia inteiro de uma vez.
 // `interpretarComida` é a interface que a #80 (camadas regra → parser → IA de porção) vai trocar por trás; hoje usa a base
 // de alimentos (#43, TACO) e a estimativa local. Puro, sem dependências. Texto do usuário é dado: nada aqui o executa.
-import { MEALS, MEAL_NM, guessMeal, lerQuantidades } from "./comida.ts";
+import { MEALS, MEAL_NM, guessMeal } from "./comida.ts";
 import type { Meal } from "./comida.ts";
-import { reconhecerAlimentos, prepararTexto, ALIMENTO_BY_KEY } from "./alimentos.ts";
-import { juntarValores } from "./comida-texto.ts";
+import { ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { lerComBase, reconhecerTrecho } from "./alimentos-estimar.ts";
 import type { Alimento } from "./alimentos.ts";
 import { macrosDosItens } from "./comida-macros.ts";
 
@@ -48,7 +48,6 @@ const MEAL_RES: [Meal, RegExp][] = [
   ["ceia", /(?:^|[^a-z])(ceia|de madrugada)(?![a-z])/g],
 ];
 const STOP = /\b(hoje|ontem|anteontem|eu|comi|tomei|bebi|almocei|jantei|lanchei|no|na|o|a|os|as|um|uma|de|do|da|manha|tarde|noite|madrugada|pela|cafe da manha|almoco|almocar|jantar|janta|lanche|ceia|desjejum|depois|mais|tambem|so|só)\b/g;
-const SPLIT = /[,;\n+·]|\be\b|\bcom\b/;
 const ZERO = /\b(cafe preto|cafezinho|cafe|agua|cha)\b/;
 const POUCO = /\b(um pouco|pouco|pouquinho|meia porcao)\b/, MUITO = /\b(muito|bastante|prato cheio|cheio|dois pratos)\b/;
 const PREPARO = /grelhad|assad|cozid|frit|empanad|milanesa|refogad|ensopad/;
@@ -112,11 +111,12 @@ export const interpretarComida: Interpretador = (e) => {
   const refeicoes = separarRefeicoes(e.texto, padrao).map(({ refeicao, texto }): RefeicaoPrevia => {
     const itens: ItemPrevia[] = [];
     let conf: Confianca = "alta";
-    const marcado = prepararTexto(normTexto(texto), e.base ?? []);
-    for (const bruto of juntarValores(lerQuantidades(marcado.texto)).split(SPLIT)) {
-      const parte = bruto.trim(), limpa = parte.replace(STOP, " ").replace(/[^a-z0-9 ,.]/g, " ").replace(/\s+/g, " ").trim();
+    const lido = lerComBase(normTexto(texto), e.base ?? []);
+    if (lido.avisos.length) { conf = "baixa"; for (const a of lido.avisos) candidatas.push({ texto: `⚠ conferir: ${a}`, peso: 5e5, senao: a }); }
+    for (const trecho of lido.trechos) {
+      const parte = trecho.parte, limpa = parte.replace(STOP, " ").replace(/[^a-z0-9 ,.]/g, " ").replace(/\s+/g, " ").trim();
       if (!/[a-z]/.test(limpa)) continue;
-      const rec = reconhecerAlimentos(limpa, marcado.pessoal);
+      const rec = reconhecerTrecho(trecho, lido.base, lido.mine, lido.tamanhos, limpa);
       if (!rec.length) {
         if (ZERO.test(limpa)) {
           const nome = /agua/.test(limpa) ? "Água" : /cha/.test(limpa) ? "Chá" : "Café";
@@ -125,7 +125,8 @@ export const interpretarComida: Interpretador = (e) => {
           continue;
         }
         conf = "baixa";
-        candidatas.push({ texto: `Não reconheci "${limpa}": o que era e quanto?`, peso: 300, senao: `ignorei "${limpa}" (não reconheci)` });
+        const dito = lido.volta(limpa);
+        candidatas.push({ texto: `Não reconheci "${dito}": o que era e quanto?`, peso: 300, senao: `ignorei "${dito}" (não reconheci)` });
         continue;
       }
       for (const p of rec) {

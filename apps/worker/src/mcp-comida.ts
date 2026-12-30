@@ -3,7 +3,7 @@
 // app nunca é sobrescrita. Todo SQL com bind e filtrado por user_id; nada de texto de comida em log.
 import {
   CONF_SUBSTITUIDA, COMIDA_APROVACAO, DIAS_PARA_TRAS, ehEstimativa, kcalEstimativasDaRefeicao, registrosQueContam, FONTES_ITEM, LIMITE_ITEM, MAX_DUVIDAS, MEALS, MEAL_NM, aplicarItensInformados, corrigirValores, dentroDoLimite,
-  LOTE_FORA, loteDoRegistro, mexidaForaDoChat, interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, somarMacros, foraDoTetoMacros, validarItem,
+  LOTE_FORA, loteDoRegistro, mexidaForaDoChat, interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, estimarComBase, resumoRefeicao, separarDias, somarMacros, foraDoTetoMacros, validarItem,
 } from "@ciclo/core";
 // #498 o aprovado é a fonte da verdade: valores informados, divergência, teto e assinatura prévia = gravado
 import { VALORES, aplicarTeto, caberNoOrcamento, paraToken, assinaturaGravacao, divergenciasMisto, interpretacaoInformada, linhasDaPrevia } from "@ciclo/core/comida-fiel";
@@ -385,10 +385,14 @@ async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
       const i = interpretarComida({ texto: p.mudanca.texto, hoje: r.date, hora: 12, refeicao: r.meal, data: r.date, base });
       const erro = foraDoTetoMacros(i.total, r.meal ? MEAL_NM[r.meal] : undefined); // #573 o CHECK do banco, recusado com o conserto escrito
       if (erro) throw new HttpError(400, erro);
-      return { r, ok: true as const, kcal: i.total.kcal, prot: i.total.prot, carb: i.total.carb ?? null, gord: i.total.gord ?? null, texto: p.mudanca.texto };
+      // #763 as mesmas regras do registro: faixa, negativo e absurdo não entram; o resto que ficou de fora pede o "sim"
+      const lido = estimarComBase(p.mudanca.texto, base);
+      if (lido.invalidos.length) throw new HttpError(400, `texto: ${lido.invalidos[0]}. Escreva um número só.`);
+      if (lido.avisos.length && !i.refeicoes.some((x) => x.itens.length)) throw new HttpError(400, `texto: ${lido.avisos[0]}`);
+      return { r, ok: true as const, kcal: i.total.kcal, prot: i.total.prot, carb: i.total.carb ?? null, gord: i.total.gord ?? null, texto: p.mudanca.texto, avisos: lido.avisos };
     }
     const c = corrigirValores({ kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, manual: !!r.manual }, p.mudanca, p.forcar);
-    return c.ok ? { r, ok: true as const, kcal: c.kcal, prot: c.prot, carb: c.carb, gord: c.gord, texto: undefined } : { r, ok: false as const, motivo: c.motivo };
+    return c.ok ? { r, ok: true as const, kcal: c.kcal, prot: c.prot, carb: c.carb, gord: c.gord, texto: undefined, avisos: undefined } : { r, ok: false as const, motivo: c.motivo };
   });
 }
 async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
@@ -454,10 +458,11 @@ async function corrigir(a: Args, env: Env, uid: string) {
   const calc = await calcularCorrecao(env, uid, p);
   if (!calc.length) throw new HttpError(404, "registro não encontrado");
   const pref = await aprovacaoDe(env, uid);
-  if (a.simular === true || pref !== "nunca") {
+  const duvidas = [...new Set(calc.flatMap((c) => (c.ok ? c.avisos ?? [] : [])))];
+  if (a.simular === true || pref !== "nunca" || duvidas.length) {
     const token = await criarPrevia(env, uid, "comida_corrigir", { ...p, trava: await travaDaPrevia(calc.map((c) => c.r)) } satisfies PayloadCorrecao);
     return {
-      previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO,
+      previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO, ...(duvidas.length ? { duvidas } : {}),
       mudancas: calc.map((c) => c.ok
         ? { id: c.r.id, refeicao: c.r.meal, ...dado(c.r.raw_text), antes: { kcal: c.r.kcal, proteina: c.r.protein, carb: c.r.carb, fat: c.r.fat }, depois: { kcal: c.kcal, proteina: c.prot, carb: c.carb, fat: c.gord, texto: c.texto } }
         : { id: c.r.id, refeicao: c.r.meal, ...dado(c.r.raw_text), recusado: "editado à mão pela pessoa: não mexo (só com forcar, se ela pedir)" }),

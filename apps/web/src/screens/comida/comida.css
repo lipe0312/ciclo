@@ -107,6 +107,8 @@
 .cm-pr-nota{margin:var(--sp-2) 0}
 .cm-pr-campos{margin-top:var(--sp-3);gap:var(--sp-3)}
 .cm-pr-acoes{margin-top:var(--sp-4);gap:var(--sp-2)}
+.cm-pr-erro{margin:var(--sp-1b) 0 0;color:var(--bad)}
+.input[aria-invalid]{border-color:var(--bad)}
 .cm-seg{display:flex;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r-chip);padding:2px;min-width:0}
 .cm-seg button{flex:1 1 0;min-width:var(--alvo);min-height:var(--alvo);border:0;background:none;border-radius:var(--r-chip);font-size:15px;font-weight:600;color:var(--sub);padding:0 4px;white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
 .cm-seg button[aria-pressed="true"]{background:var(--sup-3);color:var(--txt)}

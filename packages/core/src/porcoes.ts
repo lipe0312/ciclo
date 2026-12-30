@@ -3,11 +3,12 @@
 // e teto de sanidade. Sem número = 1 porção média, com a suposição escrita; o número só vale para o alimento que acompanha.
 // Saída no formato da prévia da #81 (`interpretarComida`), com confiança 0..1, origem e suposições por item.
 // Fontes das medidas: docs/comida-medidas-caseiras.md. Puro, sem dependências; o texto do usuário é dado, nunca instrução.
-import { guessMeal, lerQuantidades } from "./comida.ts";
-import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY, baseAlimentos, ehProprio, escRe, prepararTexto } from "./alimentos.ts";
-import { aplicarValores, juntarValores, lerValores, nomeInformado } from "./comida-texto.ts";
+import { guessMeal } from "./comida.ts";
+import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY, baseAlimentos, ehProprio, escRe } from "./alimentos.ts";
+import { meuVence, prepararTexto } from "./alimentos-estimar.ts";
+import { aplicarValores, lerTexto, nomeInformado } from "./comida-texto.ts";
 import { parecido, trocarPalavra } from "./comida-sugestao.ts";
-import type { Valores } from "./comida-texto.ts";
+import type { Trecho, Valores, ValoresLidos } from "./comida-texto.ts";
 import type { Alimento } from "./alimentos.ts";
 import { HORA_REFEICAO, MAX_DUVIDAS, normTexto, resolverData, separarRefeicoes } from "./comida-conversa.ts";
 import type { Confianca, InterpretacaoComida, InterpretarEntrada, ItemPrevia, RefeicaoPrevia } from "./comida-conversa.ts";
@@ -125,6 +126,7 @@ export interface ItemPorcao {
   g: number | null; faixa: [number, number] | null; kcal: number; prot: number;
   /** 0..1 */ conf: number; confianca: Confianca; origem: Origem; suposicoes: string[]; /** fora do plausível: pede confirmação */ conferir: boolean;
   /** #763 palavras (marca, tipo) que não entraram na conta: contei o alimento comum */ ignorado?: string; /** #763 quantidade acima do limite */ acima?: boolean;
+  /** #763 a pessoa escreveu um dos valores: o outro é estimativa ("kcal"/"prot") ou não existe ("sem-…") */ estimado?: "kcal" | "prot" | "sem-kcal" | "sem-prot";
 }
 /** Gramas finais de um item depois do ajuste da pessoa (gramas ou fator de porção); null se não há ajuste ou o item não tem gramas. Guardar isto (e não o fator) evita reaplicar o fator sobre uma porção já aprendida (2× salvo duas vezes = 4×). */
 export function gramasFinais(i: Pick<ItemPorcao, "g">, a?: { fator?: number; g?: number }): number | null {
@@ -147,14 +149,27 @@ const nmMedida = (m: string, n: number) => (MEDIDA_NM[m] ?? [m, m])[n > 1 ? 1 : 
 const fmtMil = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
 type Achado = { tipo: "prato"; p: Prato } | { tipo: "base"; a: Alimento };
-/** O alimento do trecho: o prato vence o ingrediente; entre os da base, o termo mais longo vence. */
-function achar(s: string, base: readonly Alimento[]): Achado | null {
-  let bp: Prato | null = null, lp = 0;
-  for (const p of PRATOS) for (const t of p.termos) if (t.length > lp && casa(t, s)) { bp = p; lp = t.length; }
+/**
+ * O alimento do trecho: o prato vence o ingrediente; entre os da base, o termo mais longo vence. #763 o alimento que a
+ * pessoa cadastrou disputa pelo tamanho do nome dela e pela ordem no trecho (`cru` = o trecho com as preposições).
+ */
+function achar(s: string, base: readonly Alimento[], cru: string, tamanhos: ReadonlyMap<string, number>): Achado | null {
+  let bp: Prato | null = null, lp = 0, tp = "";
+  for (const p of PRATOS) for (const t of p.termos) if (t.length > lp && casa(t, s)) { bp = p; lp = t.length; tp = t; }
   // bebidas "extras" (suco, refri) só vencem quando nenhum alimento da base aparece ("suco de laranja" não é laranja; "leite" vence "coca")
-  let ba: Alimento | null = null, la = 0;
-  for (const a of base) for (const t of ALIMENTO_BY_KEY[a.key]?.termos ?? (ehProprio(a.key) ? a.termos : [a.curto])) if (t.length > la && casa(t, s)) { ba = a; la = t.length; }
-  if (bp && (bp.key !== "suco" && bp.key !== "refri" || !ba)) return { tipo: "prato", p: bp };
+  let ba: Alimento | null = null, la = 0, ta = "", meu: Alimento | null = null, lm = 0;
+  for (const a of base) {
+    const proprio = ehProprio(a.key);
+    for (const t of ALIMENTO_BY_KEY[a.key]?.termos ?? (proprio ? a.termos : [a.curto])) {
+      if (!casa(t, s)) continue;
+      const n = proprio ? (tamanhos.get(t) ?? t.length) : t.length;
+      if (proprio) { if (n > lm) { meu = a; lm = n; } } else if (n > la) { ba = a; la = n; ta = t; }
+    }
+  }
+  const prato = !!bp && (bp.key !== "suco" && bp.key !== "refri" || !ba && !meu);
+  const comum = prato ? tp : ta;
+  if (meu && (!comum || meuVence(cru, meu.termos[0], lm, comum))) return { tipo: "base", a: meu };
+  if (prato) return { tipo: "prato", p: bp! };
   return ba ? { tipo: "base", a: ba } : null;
 }
 const acharMedida = (s: string): string | null => { for (const [re, m] of MEDIDA_TERMOS) if (re.test(s)) return m; return null; };
@@ -181,22 +196,22 @@ function ignoradas(parte: string): string | undefined {
 }
 
 // ---------- #763 números da pessoa ----------
-const supNumeros = (v: Valores, curto: string, kcal: number, prot: number, qtd: number) => [
+const supNumeros = (v: ValoresLidos, curto: string, kcal: number, prot: number, qtd: number) => [
   ...(v.kcal === undefined ? [`calorias de ${curto} estimadas (~${kcal})`] : []),
   ...(v.prot === undefined ? [`proteína de ${curto} estimada (~${fmtN(prot)} g)`] : []),
-  ...(qtd > 1 ? [`contei os valores escritos como o total de ${curto}`] : []),
+  ...(v.meio ? [`${curto}: usei o meio da faixa que você escreveu`] : qtd > 1 ? [`contei os valores escritos como o total de ${curto}`] : []),
 ];
 /** Alimento que a base não conhece, com os números que a pessoa escreveu. */
-function itemInformado(parte: string, v: Valores, qtd: number, g: number | null): ItemPorcao {
+function itemInformado(parte: string, v: ValoresLidos, qtd: number, g: number | null): ItemPorcao {
   const nome = nomeInformado(parte), kcal = Math.round(v.kcal ?? 0), prot = r1(v.prot ?? 0);
-  const solto = nome === "Refeição" || /\btotal\b/i.test(nome); // um número sem alimento não se soma calado
-  return { key: null, nome, texto: nome.toLowerCase(), qtd, medida: "porcao", g, faixa: null, kcal, prot, conf: 0.95, confianca: "alta", origem: "informado",
-    suposicoes: v.kcal === undefined ? [`sem as calorias de ${nome.toLowerCase()}: ficou só a proteína`] : [], conferir: solto || prot > TETO.protItem || kcal > TETO.kcalItem };
+  const falta = v.kcal === undefined ? "sem-kcal" : v.prot === undefined ? "sem-prot" : undefined;
+  return { key: null, nome, texto: nome.toLowerCase(), qtd, medida: "porcao", g, faixa: null, kcal, prot, conf: 0.95, confianca: "alta", origem: v.meio ? "regra" : "informado",
+    suposicoes: v.kcal === undefined ? [`sem as calorias de ${nome.toLowerCase()}: ficou só a proteína`] : [], conferir: !!v.meio || prot > TETO.protItem || kcal > TETO.kcalItem, ...(falta ? { estimado: falta } : {}) };
 }
 
 /** Um trecho ("3 fatias de pizza de frango") → um item. null = não achei alimento. */
-function estimarParte(parte: string, limpa: string, base: readonly Alimento[], pessoais: readonly PorcaoPessoal[], v: Valores & { temValor: boolean }): ItemPorcao | null {
-  const ach = achar(limpa, base);
+function estimarParte({ parte, v }: Trecho, limpa: string, base: readonly Alimento[], pessoais: readonly PorcaoPessoal[], tamanhos: ReadonlyMap<string, number>): ItemPorcao | null {
+  const ach = achar(limpa, base, parte, tamanhos);
   if (!ach) {
     if (!v.temValor) return null;
     const gr = parte.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grs|gramas?|ml)\b/), n = parte.match(/(\d+(?:[.,]\d+)?)/);
@@ -217,7 +232,6 @@ function estimarParte(parte: string, limpa: string, base: readonly Alimento[], p
   const temNum = !gm && (!!d || !!w);
   let qtd = gm ? 1 : d ? Number(d[1].replace(",", ".")) : w ? NUM_W[w[1]] : 1;
   qtd = Math.max(0, Math.min(999, qtd)); // #763 sem corte calado: acima de MAX_QTD pede conferência
-  if (v.temValor && /\bcada\b/.test(parte)) v = { ...v, ...(v.kcal === undefined ? {} : { kcal: v.kcal * qtd }), ...(v.prot === undefined ? {} : { prot: v.prot * qtd }) };
   // gramas de UMA unidade/medida
   let un: number, unNome: string, conf: number, larg: [number, number], origem: Origem = "regra";
   const pess = pessoais.find((x) => x.alimento === key && x.medida === (medida ?? "porcao"));
@@ -273,7 +287,7 @@ function estimarParte(parte: string, limpa: string, base: readonly Alimento[], p
     const n = aplicarValores(per100, v, g, temQtd || !!meu);
     kcal = Math.round(n.kcal); prot = r1(n.prot); conf = 0.95; intervalo = null;
     if (!temQtd) { texto = curto; gramas = null; sup.length = 0; }
-    if (v.kcal !== undefined) origem = "informado";
+    if (!v.meio) origem = "informado";
     sup.push(...supNumeros(v, curto, kcal, prot, qtd));
   }
   const acima = !v.temValor && (qtd > MAX_QTD && medida !== "g" || cortou);
@@ -287,10 +301,10 @@ function estimarParte(parte: string, limpa: string, base: readonly Alimento[], p
   return {
     key, nome, texto, qtd, medida: medida ?? "porcao", g: gramas, faixa: intervalo,
     kcal, prot, conf, confianca: rotuloConfianca(conf), origem, suposicoes: sup, conferir, ...(ignorado ? { ignorado } : {}), ...(acima ? { acima: true } : {}),
+    ...(v.temValor && !meu && (v.kcal === undefined) !== (v.prot === undefined) ? { estimado: v.kcal === undefined ? "kcal" as const : "prot" as const } : {}),
   };
 }
 
-const SPLIT = /[,;\n+·]|\be\b|\bcom\b|\bmais\b/;
 const STOP = /\b(hoje|ontem|anteontem|eu|comi|tomei|bebi|almocei|jantei|lanchei|no|na|o|a|os|as|um|uma|de|do|da|manha|tarde|noite|madrugada|pela|cafe da manha|almoco|almocar|jantar|janta|lanche|ceia|desjejum|depois|tambem|so)\b/g;
 const ZERO = /\b(cafe preto|cafezinho|cafe|agua|cha)\b/;
 const PREPARO = /grelhad|assad|cozid|frit|empanad|milanesa|refogad|ensopad/;
@@ -313,39 +327,44 @@ function sugerir(texto: string, trecho: string, termos: Map<string, string>): Su
   }
   return null;
 }
-/** Um trecho já sem acento → o item (ou o que ficou sem reconhecer), com os números que a pessoa escreveu. */
+/** Um texto lido → os trechos (com os números que a pessoa escreveu), a base em vigor e o que precisa conferir. */
 function partes(texto: string, pessoal: readonly Alimento[]) {
-  const m = prepararTexto(normTexto(texto), pessoal);
+  const m = prepararTexto(normTexto(texto), pessoal, PRATOS.flatMap((p) => p.termos));
+  const l = lerTexto(m.texto);
   return {
-    base: baseAlimentos(m.pessoal),
-    trechos: juntarValores(lerQuantidades(m.texto)).split(SPLIT).flatMap((bruto) => {
-      const v = lerValores(bruto.trim()), parte = v.resto.trim(), limpa = limpar(parte);
-      return /[a-z]/.test(limpa) || v.temValor ? [{ v, parte, limpa }] : [];
+    base: baseAlimentos(m.pessoal), tamanhos: m.tamanhos, volta: m.volta, avisos: l.avisos.map(m.volta),
+    trechos: l.trechos.flatMap((t) => {
+      const limpa = limpar(t.parte);
+      return /[a-z]/.test(limpa) || t.v.temValor ? [{ t, limpa }] : [];
     }),
   };
 }
+/** #763 A marca interna do nome cadastrado nunca sai daqui. */
+const semMarca = (i: ItemPorcao, volta: (s: string) => string): ItemPorcao =>
+  (i.ignorado || !i.key ? { ...i, nome: volta(i.nome), texto: volta(i.texto), suposicoes: i.suposicoes.map(volta), ...(i.ignorado ? { ignorado: volta(i.ignorado) } : {}) } : i);
 
 /** Estimativa de um texto (sem separar refeições): o que a tela mostra enquanto a pessoa fala. */
-export function estimarItens(texto: string, pessoal: readonly Alimento[], pessoais: readonly PorcaoPessoal[]): { itens: ItemPorcao[]; kcal: number; prot: number; naoReconhecidos: string[]; /** #763 */ sugestoes: SugestaoTexto[]; /** nomes prontos para cadastrar */ paraCadastrar: string[] } {
+export function estimarItens(texto: string, pessoal: readonly Alimento[], pessoais: readonly PorcaoPessoal[]): { itens: ItemPorcao[]; kcal: number; prot: number; naoReconhecidos: string[]; /** #763 */ sugestoes: SugestaoTexto[]; /** nomes prontos para cadastrar */ paraCadastrar: string[]; /** o que conferir antes de gravar */ avisos: string[] } {
   const t = String(texto ?? "").slice(0, 2000), itens: ItemPorcao[] = [], nao: string[] = [], sugestoes: SugestaoTexto[] = [], cadastrar: string[] = [];
-  const { base, trechos } = partes(t, pessoal);
+  const { base, trechos, tamanhos, volta, avisos } = partes(t, pessoal);
   const termos = termosConhecidos(base);
-  for (const { v, parte, limpa } of trechos) {
-    const it = estimarParte(parte, limpa, base, pessoais, v);
-    if (it) itens.push(it);
+  for (const { t: trecho, limpa } of trechos) {
+    const it = estimarParte(trecho, limpa, base, pessoais, tamanhos);
+    if (it) itens.push(semMarca(it, volta));
     else if (!ZERO.test(limpa)) {
-      nao.push(limpa.slice(0, 60));
-      const s = sugerir(t, limpa, termos), nome = nomeInformado(parte);
+      const dito = volta(limpa);
+      nao.push(dito.slice(0, 60));
+      const s = sugerir(t, dito, termos), nome = nomeInformado(volta(trecho.parte));
       if (s) sugestoes.push(s);
       if (nome !== "Refeição") cadastrar.push(nome);
     }
   }
-  return { itens, kcal: itens.reduce((s, i) => s + i.kcal, 0), prot: r1(itens.reduce((s, i) => s + i.prot, 0)), naoReconhecidos: nao, sugestoes, paraCadastrar: cadastrar };
+  return { itens, kcal: itens.reduce((s, i) => s + i.kcal, 0), prot: r1(itens.reduce((s, i) => s + i.prot, 0)), naoReconhecidos: nao, sugestoes, paraCadastrar: cadastrar, avisos };
 }
 
 // ---------- prévia por refeição (mesma forma da #81) ----------
 export type ItemPorcaoPrevia = ItemPrevia & Pick<ItemPorcao, "conf" | "origem" | "suposicoes" | "conferir" | "qtd" | "medida" | "acima">;
-export type RefeicaoPorcao = Omit<RefeicaoPrevia, "itens"> & { itens: ItemPorcaoPrevia[]; conferir: boolean };
+export type RefeicaoPorcao = Omit<RefeicaoPrevia, "itens"> & { itens: ItemPorcaoPrevia[]; conferir: boolean; /** #763 número que ficou de fora ou pode não ser o que parece */ avisos?: string[] };
 export type InterpretacaoPorcoes = Omit<InterpretacaoComida, "refeicoes"> & { refeicoes: RefeicaoPorcao[] };
 export type EntradaPorcoes = InterpretarEntrada & { pessoais?: readonly PorcaoPessoal[] };
 
@@ -355,12 +374,12 @@ export const paraPrevia = (i: ItemPorcao): ItemPorcaoPrevia => ({
   conf: i.conf, origem: i.origem, suposicoes: i.suposicoes, conferir: i.conferir, qtd: i.qtd, medida: i.medida, ...(i.acima ? { acima: true } : {}),
 });
 /** Fecha uma refeição: totais, teto de sanidade da refeição e confiança. */
-export function fecharRefeicao(r: { refeicao: RefeicaoPrevia["refeicao"]; texto: string; itens: ItemPorcaoPrevia[] }): RefeicaoPorcao {
+export function fecharRefeicao(r: { refeicao: RefeicaoPrevia["refeicao"]; texto: string; itens: ItemPorcaoPrevia[]; avisos?: string[] }): RefeicaoPorcao {
   const kcal = Math.round(r.itens.reduce((s, i) => s + i.kcal, 0)), prot = r1(r.itens.reduce((s, i) => s + i.prot, 0));
-  const conferir = kcal > TETO.kcalRefeicao || prot > TETO.protRefeicao || r.itens.some((i) => i.conferir);
+  const conferir = kcal > TETO.kcalRefeicao || prot > TETO.protRefeicao || !!r.avisos?.length || r.itens.some((i) => i.conferir);
   let conf: Confianca = r.itens.length ? "alta" : "baixa";
   for (const i of r.itens) conf = pior(conf, i.confianca);
-  return { refeicao: r.refeicao, hora: HORA_REFEICAO[r.refeicao], texto: r.texto, itens: r.itens, kcal, prot, confianca: conferir ? "baixa" : conf, conferir };
+  return { refeicao: r.refeicao, hora: HORA_REFEICAO[r.refeicao], texto: r.texto, itens: r.itens, kcal, prot, confianca: conferir ? "baixa" : conf, conferir, ...(r.avisos?.length ? { avisos: r.avisos } : {}) };
 }
 export const temConferir = (i: { refeicoes: readonly { conferir?: boolean; itens: readonly { conferir?: boolean }[] }[] }) =>
   i.refeicoes.some((r) => r.conferir || r.itens.some((x) => x.conferir));
@@ -384,9 +403,10 @@ export function interpretarPorcoes(e: EntradaPorcoes): InterpretacaoPorcoes {
   let zeroDito = false;
   const refeicoes = separarRefeicoes(e.texto, padrao).map(({ refeicao, texto }) => {
     const itens: ItemPorcaoPrevia[] = [];
-    const { base, trechos } = partes(texto, e.base ?? []);
-    for (const { v, parte, limpa } of trechos) {
-      const it = estimarParte(parte, limpa, base, pessoais, v);
+    const { base, trechos, tamanhos, volta, avisos } = partes(texto, e.base ?? []);
+    for (const a of avisos) candidatas.push({ texto: `⚠ conferir: ${a}`, peso: 5e5, senao: a });
+    for (const { t: trecho, limpa } of trechos) {
+      const parte = trecho.parte, bruto = estimarParte(trecho, limpa, base, pessoais, tamanhos), it = bruto && semMarca(bruto, volta);
       if (!it) {
         if (ZERO.test(limpa)) {
           const nome = /agua/.test(limpa) ? "Água" : /cha/.test(limpa) ? "Chá" : "Café";
@@ -395,7 +415,7 @@ export function interpretarPorcoes(e: EntradaPorcoes): InterpretacaoPorcoes {
           continue;
         }
         // nunca some: vira item marcado (0 kcal até alguém dizer o que era) e dúvida
-        const nm = limpa.slice(0, 60);
+        const nm = volta(limpa).slice(0, 60);
         itens.push({ nome: nm, texto: nm, key: null, g: null, faixa: null, kcal: 0, prot: 0, confianca: "baixa", conf: 0, origem: "regra", suposicoes: [], conferir: true, qtd: 1, medida: "porcao" });
         const s = sugerir(texto, nm, termosConhecidos(base));
         candidatas.push({ texto: `Não reconheci "${nm}": o que era e quanto?${s ? ` Ou você quis dizer "${s.para}"?` : ""}`, peso: 300, senao: `"${nm}" ficou com 0 kcal (não reconheci)` });
@@ -408,7 +428,7 @@ export function interpretarPorcoes(e: EntradaPorcoes): InterpretacaoPorcoes {
       }
       itens.push(paraPrevia(it));
     }
-    return fecharRefeicao({ refeicao, texto, itens });
+    return fecharRefeicao({ refeicao, texto, itens, avisos });
   });
   const teto = duvidasDoTeto(refeicoes).map((t) => ({ texto: t, peso: 1e6, senao: t }));
   const todas = [...teto, ...candidatas.sort((a, b) => b.peso - a.peso)];
