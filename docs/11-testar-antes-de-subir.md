@@ -81,7 +81,7 @@ Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no consol
   | health fora do ar, sem commit válido ou staging nunca publicado | publica, com aviso |
   | fora do histórico ou de outra linha (branch) | publica, com aviso |
 
-  Para publicar uma versão antiga de propósito, use o disparo manual (seção Rollback). "Re-run" de um run antigo de push também é recusado.
+  Para publicar uma versão antiga de propósito, use o disparo manual (seção Rollback). "Re-run" de um run de push também é recusado se o commit dele for mais antigo que o publicado.
 - **Os jobs de deploy só rodam em `lipe0312/ciclo`** (fork não publica nada) e nunca cancelam um deploy em andamento. O CI nunca usa `pull_request_target`: PR de fork roda sem segredo.
 
 ### O que cada environment do GitHub precisa (Settings → Environments; ligar é a #167)
@@ -140,7 +140,7 @@ Regras:
 
 ## Rollback
 - **Código:** `npx wrangler rollback --config apps/worker/wrangler.jsonc` (produção) ou `--env staging` (staging) volta para a versão anterior; `npx wrangler deployments list` mostra as últimas (até 100). O rollback não mexe no banco.
-- **Staging, voltar para um commit:** Actions → deploy → **Run workflow** → `ambiente: staging` e `ref` = commit, tag ou branch **já na main**. Roda o `check`, as migrations que faltarem, o deploy e o smoke, sem a conferência de commit mais antigo. O próximo merge publica o mais novo de novo. O `ambiente` padrão é `production` (que continua pedindo a aprovação): confira antes de rodar.
+- **Staging, voltar para um commit:** Actions → deploy → **Run workflow** → `ambiente: staging` e `ref` = commit, tag ou branch **já na main**. Roda o `check`, as migrations que faltarem, o deploy e o smoke, sem a conferência de commit mais antigo. Antes, cancele os runs de push ainda pendentes (e não use "Re-run" neles): um commit mais novo que o `ref` escolhido conta como avanço e publica de novo o que você tirou. O próximo merge também publica o mais novo. O `ambiente` padrão é `production` (que continua pedindo a aprovação): confira antes de rodar.
 - **Dados:** o job de produção anota no resumo (Actions → o run → Summary) o **ponto de restauração do D1** de antes das migrations. Para voltar: `npx wrangler d1 time-travel restore ciclo-db --bookmark=<o anotado>` (até 7 dias no plano grátis). Restaurar apaga o que foi escrito depois desse ponto: avise os convidados antes.
 - **Migrações no padrão "expandir e depois contrair":** numa entrega, só acrescente (tabela, coluna, índice). `DROP` ou `RENAME` só numa entrega **seguinte**, quando nenhum código no ar usa mais o que sai. Assim o rollback do código nunca encontra um banco que ele não entende. Migração aplicada nunca é editada: corrige-se com outra.
 
