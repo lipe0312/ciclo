@@ -144,7 +144,7 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 // ---------- comida (#28) ----------
 // A estimativa local é a do core (a mesma do servidor); o Claude confere com a TACO depois (fonte "claude").
 export const estimateFood = C.estimateFood;
-export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
+export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; /** número ajustado à mão */ manual?: boolean; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
   /** #573 carboidrato e gordura (g): só leitura a mais; null/ausente = sem o dado ("—"). O kcal nunca sai deles. */ carb?: number | null; gord?: number | null }
 export interface ValoresRefeicao { kcal?: number; prot?: number }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
@@ -218,7 +218,7 @@ export type ItemBase = C.Alimento & { usos: number };
 /** A base pessoal (mais usados primeiro). Vence a base comum nos próximos registros. */
 export const FOODBASE = { itens: [] as ItemBase[] };
 const fromItem = (i: any): ItemBase | null => {
-  const b = C.ALIMENTO_BY_KEY[i?.key]; if (!b) return null;
+  const b = C.ALIMENTO_BY_KEY[i?.key] ?? C.proprioGravado(i ?? {}); if (!b) return null; // #763 alimento próprio
   return { ...b, nome: i.nome, kcal: i.kcal, prot: i.prot, carb: i.carb, gord: i.gord, unidades: i.unidades, fonte: i.fonte, usos: i.usos ?? 0 };
 };
 const sortBase = () => FOODBASE.itens.sort((a, b) => b.usos - a.usos);
@@ -348,7 +348,7 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
   if ((patch.kcal !== undefined && patch.kcal !== row.kcal) || (patch.prot !== undefined && patch.prot !== row.prot)) {
     if (patch.kcal != null) { row.kcal = patch.kcal; body.kcal = patch.kcal; }
     if (patch.prot != null) { row.prot = patch.prot; body.protein = patch.prot; }
-    row.source = "local"; row.confidence = null;
+    row.source = "local"; row.confidence = null; row.manual = true;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
   const desfazer = () => { Object.assign(row, antes, { id: row.id }); commit(); }; // o id pode ter chegado depois de `antes`

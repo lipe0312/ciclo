@@ -3,10 +3,12 @@ import type { AlcoolDia } from "./alcool.ts";
 // Comida 3.0 (#43): base de alimentos (30 comuns com unidade caseira, TACO como semente), base pessoal que vence a comum,
 // reconhecimento "3 ovos e 2 pães", o que falta hoje com 2 sugestões e o resumo da semana. Funções puras, sem dependências.
 import { foodParts, lerQuantidades, registrosQueContam } from "./comida.ts";
+import { aplicarValores, juntarValores, lerValores, nomeInformado, protegerNomes } from "./comida-texto.ts";
 import type { FoodEntry } from "./comida.ts";
 import { macrosDosItens } from "./comida-macros.ts";
 
-export interface Unidade { nome: string; g: number; /** plural, quando não é nome + "s" */ pl?: string }
+export interface Unidade { nome: string; g: number; /** plural, quando não é nome + "s" */ pl?: string;
+  /** #763 alimento próprio: o que o rótulo não disse (peso da porção, carboidrato, gordura) */ semPeso?: boolean; semCarb?: boolean; semGord?: boolean }
 /** Macros por 100 g (ou 100 ml). `unidades[0]` é a porção padrão (quando o texto não diz a unidade). */
 export interface Alimento {
   key: string; nome: string; /** como aparece numa frase ("de whey") */ curto: string;
@@ -81,39 +83,63 @@ export function baseAlimentos(pessoal: readonly Alimento[]): Alimento[] {
 export interface ParteReconhecida {
   key: string | null; nome: string; qtd: number; unidade: string; g: number; /** "3 ovos", "2 colheres de arroz", "200 g de frango" */ texto: string;
   kcal: number; prot: number; carb: number; gord: number; fonte: "pessoal" | "comum" | "estimativa";
+  /** #763 sem o dado (nunca um zero falso) */ semCarb?: boolean; semGord?: boolean; /** quantidade acima do limite: pede conferência */ acima?: boolean;
 }
 const NUM_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, meio: 0.5, meia: 0.5 };
-const MAX_UN = 12, MAX_G = 2000;
+const MAX_QTD_VISIVEL = 12, MAX_UN = 999, MAX_G = 2000;
 const SPLIT = /[,;\n+·]|\be\b|\bcom\b/;
 
 /** Termos de um item: os da base comum (pela chave) mais o nome curto. A pessoa edita valores, não os termos. */
-const termosDe = (a: Alimento) => ALIMENTO_BY_KEY[a.key]?.termos ?? [norm(a.curto)];
+const termosDe = (a: Alimento) => ALIMENTO_BY_KEY[a.key]?.termos ?? (ehProprio(a.key) ? a.termos : [norm(a.curto)]);
+
+/** #763 Chave de alimento que a pessoa cadastrou (os da base comum nunca começam com "meu-"). */
+export const ehProprio = (key: string | null | undefined): boolean => !!key && /^meu-[a-z0-9]{2,32}$/.test(key);
+/** A linha gravada na base pessoal de volta a alimento (null = não é alimento próprio). */
+export function proprioGravado(r: { key: string; nome: string; kcal: number; prot: number; carb: number; gord: number; unidades: Unidade[] }): Alimento | null {
+  if (!ehProprio(r.key) || !r.unidades?.length) return null;
+  return { key: r.key, nome: r.nome, curto: r.nome, termos: [norm(r.nome)], kcal: r.kcal, prot: r.prot, carb: r.carb, gord: r.gord, unidades: r.unidades, fonte: "usuario" };
+}
+/** Marca os nomes próprios no texto (sem acento) para a quantidade e a separação de itens não partirem o nome. */
+export function prepararTexto(texto: string, pessoal: readonly Alimento[]): { texto: string; pessoal: readonly Alimento[] } {
+  const meus = pessoal.filter((a) => ehProprio(a.key));
+  if (!meus.length) return { texto, pessoal };
+  const r = protegerNomes(texto, meus.map((a) => ({ chave: a.key, nome: a.nome })));
+  return { texto: r.texto, pessoal: pessoal.map((a) => (ehProprio(a.key) ? { ...a, termos: [r.marcas.get(a.key) ?? a.key] } : a)) };
+}
 
 /** Cada trecho do texto vira no máximo um alimento: base pessoal, depois a comum, depois a estimativa antiga (sem chave). */
-export function reconhecerAlimentos(text: string, pessoal: readonly Alimento[]): ParteReconhecida[] {
+export function reconhecerAlimentos(text: string, pessoalDado: readonly Alimento[]): ParteReconhecida[] {
+  const { texto: marcado, pessoal } = prepararTexto(norm(text).slice(0, 2000), pessoalDado);
   const base = baseAlimentos(pessoal), mine = new Set(pessoal.map((a) => a.key));
   const out: ParteReconhecida[] = [];
-  for (const raw of lerQuantidades(norm(text).slice(0, 2000)).split(SPLIT)) {
-    const part = raw.trim();
-    if (!part) continue;
+  for (const raw of juntarValores(lerQuantidades(marcado)).split(SPLIT)) {
+    const v = lerValores(raw.trim()), part = v.resto.trim(); // #763 "250 kcal", "8 g de proteína": o número é o da pessoa
+    if (!part && !v.temValor) continue;
     let best: Alimento | null = null, bestLen = 0;
     for (const a of base) for (const t of termosDe(a)) if (t.length > bestLen && re(t).test(part)) { best = a; bestLen = t.length; }
     if (!best) {
-      for (const p of foodParts(part)) out.push({ key: null, nome: p.label, qtd: 1, unidade: "porção", g: 0, texto: p.label.toLowerCase(), kcal: p.kcal, prot: p.prot, carb: 0, gord: 0, fonte: "estimativa" });
+      if (v.temValor) {
+        const nome = nomeInformado(part);
+        out.push({ key: null, nome, qtd: 1, unidade: "porção", g: 0, texto: nome.toLowerCase(), kcal: v.kcal ?? 0, prot: v.prot ?? 0, carb: 0, gord: 0, fonte: "estimativa" });
+      } else for (const p of foodParts(part)) out.push({ key: null, nome: p.label, qtd: 1, unidade: "porção", g: 0, texto: p.label.toLowerCase(), kcal: p.kcal, prot: p.prot, carb: 0, gord: 0, fonte: "estimativa" });
       continue;
     }
     const gm = part.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grs|gramas?|ml)\b/);
-    let qtd: number, unidade: string, g: number, texto: string;
-    if (gm) { g = Math.min(MAX_G, Number(gm[1].replace(",", "."))); qtd = g; unidade = "g"; texto = `${String(g).replace(".", ",")} g de ${best.curto}`; }
-    else {
-      const d = part.match(/(\d+(?:[.,]\d+)?)/), w = part.match(/\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|meio|meia)\b/);
-      qtd = d ? Number(d[1].replace(",", ".")) : w ? NUM_WORDS[w[1]] : 1;
+    const d = part.match(/(\d+(?:[.,]\d+)?)/), w = part.match(/\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|meio|meia)\b/);
+    let qtd: number, unidade: string, g: number, texto: string, acima: boolean;
+    if (gm && !best.unidades[0].semPeso) {
+      const bruto = Number(gm[1].replace(",", "."));
+      g = Math.min(MAX_G, bruto); acima = bruto > MAX_G; qtd = g; unidade = "g"; texto = `${String(g).replace(".", ",")} g de ${best.curto}`;
+    } else {
+      qtd = gm ? 1 : d ? Number(d[1].replace(",", ".")) : w ? NUM_WORDS[w[1]] : 1;
       qtd = Math.max(0, Math.min(MAX_UN, qtd));
       const u = best.unidades.find((x) => re(norm(x.nome)).test(part) || (x.pl && re(norm(x.pl)).test(part))) ?? best.unidades[0];
-      unidade = u.nome; g = qtd * u.g; texto = rotulo(best, u, qtd);
+      unidade = u.nome; g = qtd * u.g; acima = qtd > MAX_QTD_VISIVEL || g > MAX_G; g = Math.min(MAX_G, g); texto = rotulo(best, u, qtd);
     }
-    const f = g / 100;
-    out.push({ key: best.key, nome: best.nome, qtd, unidade, g, texto, kcal: best.kcal * f, prot: best.prot * f, carb: best.carb * f, gord: best.gord * f, fonte: mine.has(best.key) ? "pessoal" : "comum" });
+    const u0 = best.unidades[0], meu = ehProprio(best.key);
+    const n = aplicarValores(best, v, g, !!(gm || d || w));
+    out.push({ key: best.key, nome: best.nome, qtd, unidade, g: n.g, texto, kcal: n.kcal, prot: n.prot, carb: (best.carb * n.g) / 100, gord: (best.gord * n.g) / 100,
+      fonte: mine.has(best.key) ? "pessoal" : "comum", ...(v.temValor || (meu && u0.semCarb) ? { semCarb: true } : {}), ...(v.temValor || (meu && u0.semGord) ? { semGord: true } : {}), ...(acima && !v.temValor ? { acima: true } : {}) });
   }
   return out;
 }
@@ -121,7 +147,7 @@ export function reconhecerAlimentos(text: string, pessoal: readonly Alimento[]):
 /** #573 carb/gord: só leitura a mais (o kcal é o da base, nunca recalculado); parte da estimativa antiga não tem o dado → null. */
 export function estimarComBase(text: string, pessoal: readonly Alimento[]): { kcal: number; prot: number; carb: number | null; gord: number | null; partes: ParteReconhecida[] } {
   const partes = reconhecerAlimentos(text, pessoal);
-  const m = macrosDosItens(partes.map((p) => (p.fonte === "estimativa" ? {} : p)));
+  const m = macrosDosItens(partes.map((p) => (p.fonte === "estimativa" ? {} : { carb: p.semCarb ? null : p.carb, gord: p.semGord ? null : p.gord })));
   return { kcal: Math.round(partes.reduce((s, p) => s + p.kcal, 0)), prot: r1(partes.reduce((s, p) => s + p.prot, 0)), carb: m.carb, gord: m.gord, partes };
 }
 
@@ -157,7 +183,7 @@ export function faltaHoje(meta: { kcal: number; protein: number }, totais: { kca
   const kcal = Math.max(0, Math.round((meta.kcal - totais.kcal) / 10) * 10);
   if (totais.prot >= meta.protein * 0.95 || prot <= 0) return { prot, kcal, sugestoes: [] };
   const proteico = (a: Alimento) => a.prot * a.unidades[0].g / 100 >= MIN_PROT_UN && a.prot >= 8;
-  let cand = base.filter(proteico);
+  let cand = base.filter((a) => proteico(a) && !ehProprio(a.key)); // #763 sugestão só com a base (o MCP nomeia pela chave)
   if (cand.length < 2) {
     const tem = new Set(cand.map((a) => a.key));
     const extra = ALIMENTOS_COMUNS.filter((a) => proteico(a) && !tem.has(a.key)).sort((a, b) => b.prot * b.unidades[0].g - a.prot * a.unidades[0].g);

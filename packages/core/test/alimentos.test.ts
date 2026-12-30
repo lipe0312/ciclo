@@ -58,7 +58,7 @@ test("o que a base não conhece cai na estimativa antiga; texto hostil não queb
   const x = estimarComBase("x'; DROP TABLE food_log;-- <script>alert(1)</script>", []);
   assert.deepEqual([x.kcal, x.prot, x.partes.length], [0, 0, 0]);
   const muito = reconhecerAlimentos("99 ovos", []);
-  assert.equal(muito[0].qtd, 12, "teto de 12 unidades");
+  assert.deepEqual([muito[0].qtd, muito[0].g, muito[0].acima], [99, 2000, true], "#763 nada de corte calado em 12: o teto de gramas vale e pede conferência");
 });
 
 test("porUnidade/dePorUnidade: ida e volta", () => {

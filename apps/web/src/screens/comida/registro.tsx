@@ -3,7 +3,7 @@
 // prévia com Registrar e Ajustar; "não lanchei" conta 0. Editar um cartão acontece dentro dele (um foco por vez: composer e
 // sugestões saem). A regra do que fazer com cada mensagem é do core (`decidirConversa`, `sugestoesConversa`).
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { MEALS, MEAL_NM, decidirConversa, guessMeal, sugestoesConversa } from "@ciclo/core";
+import { MEALS, MEAL_NM, decidirConversa, guessMeal, origemDoRegistro, sugestoesConversa } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
 import { MEAL_FIM } from "@ciclo/core/comida-medias";
 import { combinacoesFrequentes, igualAOntem, maisFrequente, sugerirSalvar } from "@ciclo/core/comida-repetir";
@@ -35,6 +35,7 @@ import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import { mostrarMacros } from "./macros.tsx";
+import { abrirProprio } from "./base.tsx";
 import "./comida.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
@@ -42,9 +43,13 @@ const MEAL_NM_NAO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "N
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 // #81 entrada vinda da IA conectada: "via Chat, 12:40 · ≈ estimativa" (editar no app vence sempre)
-const origem = (f: FoodRow): [EstadoDica, string] => f.via === "mcp" ? ["falta", `via Chat${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]
-  : f.source === "claude" ? ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`]
-  : ["falta", `no app${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]; // #529 a mesma forma do "via Chat, 12:40 · ≈ estimativa" do preview
+// #763 número que a pessoa informou (ou ajustou) aparece como dela, nunca "≈ estimativa"
+const origem = (f: FoodRow, itens: readonly { origem: string; kcal: number }[]): [EstadoDica, string] => {
+  const de = origemDoRegistro(f, itens), onde = `${f.via === "mcp" ? "via Chat" : "no app"}${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""}`;
+  if (de !== "estimativa") return ["feito", `${onde} · ${de === "ajuste" ? "ajuste seu" : "informado por você"}`];
+  if (f.via !== "mcp" && f.source === "claude") return ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`];
+  return ["falta", `${onde} · ≈ estimativa`]; // #529 a mesma forma do "via Chat, 12:40 · ≈ estimativa" do preview
+};
 const metaBebida = (f: FoodRow) => {
   const detalhes = detalheBebida({ ml: f.ml ?? null, kcal: f.kcal, estimado: !!f.estimado });
   return ["Bebida alcoólica", detalhes || (f.estimado ? "estimativa" : "")].filter(Boolean).join(" · ");
@@ -156,7 +161,7 @@ function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
 }
 
 // ---------- a conversa ----------
-type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** #739 recuperada de um envio sem resposta: quando foi feito */ desde?: number; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean; /** #572 produto do código de barras: os valores são do rótulo (sem itens estimados nem "não reconheci") */ produto?: boolean };
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; /** #763 o envio não reconhecido: dá para corrigir a palavra ou cadastrar */ semNome?: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** #739 recuperada de um envio sem resposta: quando foi feito */ desde?: number; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean; /** #572 produto do código de barras: os valores são do rótulo (sem itens estimados nem "não reconheci") */ produto?: boolean };
 /** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
 const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 // #739 o id provisório vira o definitivo quando o servidor responde: o cartão (e o editor aberto) não remonta e o rascunho vai junto
@@ -240,7 +245,7 @@ export function Conversa({ dia }: { dia: string }) {
   const marcarUsada = (id: string, rotulo: string, usada: boolean) => setFalas((l) => l.map((x) => x.id === id && x.k === "txt" ? { ...x, usadas: usada ? [...(x.usadas ?? []), rotulo] : (x.usadas ?? []).filter((r) => r !== rotulo) } : x));
   function falaSemNome(idFala: string, texto: string, nao: string): Fala {
     marcarSemNome(idFala, texto, nao);
-    return { k: "txt", id: idFala, texto: `Não reconheci: ${nao}. Registrar assim mesmo?`, acoes: [
+    return { k: "txt", id: idFala, semNome: texto, texto: `Não reconheci: ${nao}. Registrar assim mesmo?`, acoes: [
       // consome no 1º toque (não registra a mesma mensagem várias vezes); volta a valer se o registro for desfeito
       { rotulo: "Registrar assim mesmo", fn: () => { marcarUsada(idFala, "Registrar assim mesmo", true); registrar(texto, null, undefined, () => marcarUsada(idFala, "Registrar assim mesmo", false)); } },
       { rotulo: "Editar o texto", fn: () => { porTexto(texto); setTem(true); commit(); setFoco((n) => n + 1); } },
@@ -271,7 +276,7 @@ export function Conversa({ dia }: { dia: string }) {
     await carregarPorcoes(() => redesenha((x) => x + 1)).catch(() => {});
     const est = PORC ? PORC.estimarItens(texto, FOODBASE.itens, PESSOAIS) : null;
     const antigo = est ? null : estimarTexto(texto);
-    const dec = decidirConversa({ texto, itens: est ? est.itens : antigo?.kcal ? [{ conf: 0.9, conferir: false }] : [], naoReconhecidos: est?.naoReconhecidos ?? [], aprovacao: DIET.loaded ? DIET.aprovacao : "so_duvidas" });
+    const dec = decidirConversa({ texto, itens: est ? est.itens : antigo?.kcal ? [{ conf: 0.9, conferir: false }] : [], naoReconhecidos: est?.naoReconhecidos ?? [], pedeConfirmacao: !!est?.sugestoes.length, aprovacao: DIET.loaded ? DIET.aprovacao : "so_duvidas" });
     limpar();
     if (dec.acao === "nao_comi" && dec.meal) { dizer(texto); return naoComiMsg(dec.meal, dec.dia); }
     if (dec.acao === "nao_reconheci") {
@@ -356,10 +361,22 @@ export function Conversa({ dia }: { dia: string }) {
     });
     return () => clearTimeout(t);
   }, [dia, rows.length]);
+  /** #763 Para o que ficou sem reconhecer: "você quis dizer?" (só troca se a pessoa tocar, e ainda vira prévia) e cadastrar. */
+  const resolver = (idFala: string, texto: string) => {
+    const e = PORC?.estimarItens(texto, FOODBASE.itens, PESSOAIS);
+    if (!e?.naoReconhecidos.length) return null;
+    const s = e.sugestoes[0], nome = e.paraCadastrar[0];
+    // a fala vira prévia com outro id (o cartão nasce de novo com o texto novo); o balão da pessoa acompanha a troca
+    const refazer = (t: string) => { setFalas((l) => l.map((x): Fala => (x.id === idFala ? { k: "previa", id: novoId(), texto: t } : x.k === "eu" && x.texto === texto ? { ...x, texto: t } : x))); descer(); };
+    return <div class="cm-resolver">
+      {s && <Botao onClick={() => refazer(s.texto)}>Você quis dizer “{s.para}”?</Botao>}
+      {nome && <Botao onClick={() => abrirProprio({ nome, aoSalvar: () => refazer(texto) })}>Cadastrar alimento</Botao>}
+    </div>;
+  };
   const cartaoRegistrado = (f: FoodRow) => {
     const itens = PORC && !f.bebida ? PORC.estimarItens(f.text, FOODBASE.itens, PESSOAIS).itens : [];
     return <CartaoRefeicao modo="registrado" id={f.id} dia={f.date} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
-      itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
+      itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f, itens)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
       bebida={f.bebida ? metaBebida(f) : undefined} macros={!f.bebida && mostrarMacros() ? { carb: f.carb ?? null, gord: f.gord ?? null } : undefined}
       onEditarBebida={f.bebida ? () => editarBebidaDe(f) : undefined}
       onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); else if (semIdDoServidor(f)) toast("Ainda não enviado. Sua edição fica aqui: salve de novo depois."); return ok; }}
@@ -369,7 +386,7 @@ export function Conversa({ dia }: { dia: string }) {
   const baseDe = (t: string) => { const e = PORC ? PORC.estimarItens(t, FOODBASE.itens, PESSOAIS) : null; return e?.itens.length ? somaItens(e.itens) : { kcal: estimarTexto(t).kcal || null, prot: estimarTexto(t).prot || null }; };
   const cartaoPrevia = (fa: Extract<Fala, { k: "previa" }>) => {
     const est = PORC && !fa.produto ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
-    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos}
+    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos} foraAcoes={fa.produto ? undefined : resolver(fa.id, fa.texto)}
       onSalvar={(r) => {
         quitar(fa.id);
         const texto = r.text.trim(), mudou = texto !== fa.texto.trim();
@@ -422,6 +439,7 @@ export function Conversa({ dia }: { dia: string }) {
             {fa.k === "previa" ? <LinhaIa cartoes={cartaoPrevia(fa)} /> : <LinhaIa>
               {fa.titulo && <p class="cv-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
               {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
+              {fa.semNome && !fa.usadas?.length && resolver(fa.id, fa.semNome)}
               {fa.acoes?.map((a) => <Botao v={a.destaque ? undefined : "texto"} cheio={a.destaque} key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
             </LinhaIa>}</li>)}
         {pedeSalvar && ultima?.meal && !dispensados.includes(chaveSalvar) && <li class="cm-salvar">

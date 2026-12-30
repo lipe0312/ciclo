@@ -198,6 +198,8 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
   let usou: InterpretacaoIA["ia"] = null, semCota = false;
   const refeicoes: RefeicaoPorcao[] = [];
   for (const r of c0.refeicoes) {
+    // #763 número escrito pela pessoa (ou alimento que ela cadastrou) fica na regra: a IA somaria o mesmo alimento de novo
+    if (r.itens.some((i) => i.origem === "informado")) { refeicoes.push(r); continue; }
     const chave = await sha256Hex(chaveCachePorcao(r.texto));
     let itens: ItemPorcao[] | null = null;
     const hit = await env.DB.prepare("SELECT itens FROM porcao_cache WHERE user_id = ?1 AND chave = ?2 AND created_at >= ?3").bind(uid, chave, now - CACHE_PORCAO_DIAS * DIA).first<{ itens: string }>();

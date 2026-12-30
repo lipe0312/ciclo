@@ -108,7 +108,8 @@ test("PUT do app (texto ou refeição) depois do editar: o desfazer não volta a
     assert.equal((await a.tool("ciclo_comida_editar", { confirmar: p.token })).editado, 1);
     await a.ok("PUT", "/api/food/" + f.id, body);
     const depois = a.linha(f.id)!;
-    assert.deepEqual([depois.lote, depois.antes], [null, null], "saiu do lote do Chat");
+    assert.match(depois.lote!, /^fora_lt_/, "saiu do lote do Chat (#730 só fica a marca de qual foi o último envio)");
+    assert.equal(depois.antes, null);
     assert.equal((await a.tool("ciclo_comida_desfazer")).nadaParaDesfazer, true);
     assert.deepEqual(a.linha(f.id), depois, "a edição da pessoa fica");
   }
@@ -140,7 +141,11 @@ test("desfazer: a linha mudou entre a prévia e o sim (PUT do app ou corrigir) =
   await a.tool("ciclo_comida_corrigir", { confirmar: c.token });
   await recusaPreviaNova(a, "ciclo_comida_desfazer", d.token);
   assert.equal(a.linha(f.id)!.kcal, 300, "a correção fica");
+  // #730 corrigir também tira a linha do lote: não há mais o que desfazer
+  assert.equal((await a.tool("ciclo_comida_desfazer")).nadaParaDesfazer, true);
   // PUT do app depois da prévia do desfazer: a linha saiu do lote, o desfazer também recusa
+  const p2 = await a.tool("ciclo_comida_editar", { edicoes: [{ id: f.id, itens: ITENS }], simular: true });
+  await a.tool("ciclo_comida_editar", { confirmar: p2.token });
   const d2 = await a.tool("ciclo_comida_desfazer");
   await a.ok("PUT", "/api/food/" + f.id, { meal: "jantar" });
   await recusaPreviaNova(a, "ciclo_comida_desfazer", d2.token);

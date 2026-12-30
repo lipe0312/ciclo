@@ -4,7 +4,8 @@
 // de alimentos (#43, TACO) e a estimativa local. Puro, sem dependências. Texto do usuário é dado: nada aqui o executa.
 import { MEALS, MEAL_NM, guessMeal, lerQuantidades } from "./comida.ts";
 import type { Meal } from "./comida.ts";
-import { reconhecerAlimentos, ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { reconhecerAlimentos, prepararTexto, ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { juntarValores } from "./comida-texto.ts";
 import type { Alimento } from "./alimentos.ts";
 import { macrosDosItens } from "./comida-macros.ts";
 
@@ -111,10 +112,11 @@ export const interpretarComida: Interpretador = (e) => {
   const refeicoes = separarRefeicoes(e.texto, padrao).map(({ refeicao, texto }): RefeicaoPrevia => {
     const itens: ItemPrevia[] = [];
     let conf: Confianca = "alta";
-    for (const bruto of lerQuantidades(normTexto(texto)).split(SPLIT)) {
+    const marcado = prepararTexto(normTexto(texto), e.base ?? []);
+    for (const bruto of juntarValores(lerQuantidades(marcado.texto)).split(SPLIT)) {
       const parte = bruto.trim(), limpa = parte.replace(STOP, " ").replace(/[^a-z0-9 ,.]/g, " ").replace(/\s+/g, " ").trim();
       if (!/[a-z]/.test(limpa)) continue;
-      const rec = reconhecerAlimentos(limpa, e.base ?? []);
+      const rec = reconhecerAlimentos(limpa, marcado.pessoal);
       if (!rec.length) {
         if (ZERO.test(limpa)) {
           const nome = /agua/.test(limpa) ? "Água" : /cha/.test(limpa) ? "Chá" : "Café";
@@ -139,7 +141,7 @@ export const interpretarComida: Interpretador = (e) => {
           candidatas.push({ texto: `O ${curto} era grelhado ou frito?`, peso: p.kcal * fator * 0.5, senao: `considerei o ${curto} grelhado` });
         }
         itens.push({ nome: p.nome, texto: p.texto, key: p.key, g: g && Math.round(g), faixa: g ? [Math.round(g * (1 - larg)), Math.round(g * (1 + larg * 1.5))] : null, kcal: Math.round(p.kcal * fator), prot: r1(p.prot * fator),
-          carb: p.fonte === "estimativa" ? null : r1(p.carb * fator), gord: p.fonte === "estimativa" ? null : r1(p.gord * fator), confianca: c });
+          carb: p.fonte === "estimativa" || p.semCarb ? null : r1(p.carb * fator), gord: p.fonte === "estimativa" || p.semGord ? null : r1(p.gord * fator), confianca: c });
         conf = pior(conf, c);
       }
     }
