@@ -1,6 +1,6 @@
 // #765 Acrescentar um exercício e mudar a ordem do treino do dia (com ou sem o treino rodando). Regra no core (sessao-dia).
 // Baixa só quando abre.
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { acrescentarItem, acrescentarNaSessao, moverItem, moverNaSessao } from "@ciclo/core/sessao-dia";
 import { resultadosBusca } from "@ciclo/core/treino-abas";
 import { C, S, commit, today } from "../../lib/store/index.ts";
@@ -26,11 +26,14 @@ export const openOrdem = () => openSheet(() => <Ordem />);
 /** Grava a lista nova: na sessão aberta (versão nova no servidor) ou no treino do dia, marcado como mexido à mão. */
 function noTreinoDoDia(items: C.PlanItem[]) {
   const plan = C.resumirDia({ ...activePlan(), items });
-  S.plan = plan; S.ui.locked = true; S.ui.planSource = "manual"; commit();
+  const antes = S.ui.treinoVisto, ass = C.assinaturaTreino(plan);
+  // visto na hora (sem rede o envio fica na fila): é o que o Começar leva na sessão, senão a volta da rede a desfaria
+  S.plan = plan; S.ui.locked = true; S.ui.planSource = "manual"; S.ui.treinoVisto = ass; commit();
   if (!SERVER) return;
-  void send("PUT", `/api/day-plan/${today}`, { plan, gymId: S.ui.gymId, source: "manual" })
-    .then((r) => { if ((r as { ok?: boolean } | null)?.ok) { S.ui.treinoVisto = C.assinaturaTreino(plan); commit(); } })
-    .catch(() => toast("Não salvou no servidor: a mudança vale neste aparelho; tente de novo com internet", "erro"));
+  void send("PUT", `/api/day-plan/${today}`, { plan, gymId: S.ui.gymId, source: "manual" }).catch(() => {
+    if (S.ui.treinoVisto === ass) { S.ui.treinoVisto = antes; commit(); } // recusado: o servidor segue com o de antes
+    toast("Não salvou no servidor: a mudança vale neste aparelho; tente de novo com internet", "erro");
+  });
 }
 type Sessao = Parameters<typeof guardarPlanoEditado>[0];
 function naSessao(f: (s: Sessao) => { sessao: Sessao } | null): boolean {
@@ -90,9 +93,18 @@ function mover(idx: number, dir: 1 | -1) {
 }
 function Ordem() {
   const items = activePlan().items;
+  // o item movido sai do lugar no DOM e o foco cairia no "Fechar": volta ao botão do mesmo exercício (na ponta, ao oposto)
+  const botoes = useRef<Record<string, HTMLElement | null>>({}), pedido = useRef<{ id: string; dir: 1 | -1 } | null>(null);
+  useLayoutEffect(() => {
+    const p = pedido.current; if (!p) return;
+    pedido.current = null;
+    const i = items.findIndex((x) => x.exerciseId === p.id), dir = i === 0 ? 1 : i === items.length - 1 ? -1 : p.dir;
+    botoes.current[`${p.id}:${dir}`]?.focus();
+  });
+  const seta = (id: string, i: number, dir: 1 | -1) => <BotaoIcone rotulo={`${dir < 0 ? "Subir" : "Descer"} ${items[i].nm}`} disabled={dir < 0 ? i === 0 : i === items.length - 1}
+    refEl={(el: HTMLElement | null) => { botoes.current[`${id}:${dir}`] = el; }} onClick={() => { pedido.current = { id, dir }; mover(i, dir); }}><Lucide nome={dir < 0 ? "chevron-up" : "chevron-down"} /></BotaoIcone>;
   return <><SheetHead kicker="Treino de hoje" title="Mudar a ordem" />
     <ol class="ordem">{items.map((it, i) => <li key={it.exerciseId}><span class="ordem-nm"><b class="num">{i + 1}</b> {it.nm}</span>
-      <BotaoIcone rotulo={`Subir ${it.nm}`} disabled={i === 0} onClick={() => mover(i, -1)}><Lucide nome="chevron-up" /></BotaoIcone>
-      <BotaoIcone rotulo={`Descer ${it.nm}`} disabled={i === items.length - 1} onClick={() => mover(i, 1)}><Lucide nome="chevron-down" /></BotaoIcone></li>)}</ol>
+      {seta(it.exerciseId, i, -1)}{seta(it.exerciseId, i, 1)}</li>)}</ol>
     <Botao v="pri" cheio onClick={closeSheet}>Pronto</Botao></>;
 }

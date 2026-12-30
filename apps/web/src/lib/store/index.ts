@@ -5,7 +5,7 @@ import * as C from "@ciclo/core";
 import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
 import { marcaAtual, sessaoAtual } from "./reter.ts";
 import { aoVoltar } from "../ciclo-vida/index.ts";
-import { SERVER, api, destaConta, perfilDaConta, queue, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
+import { SERVER, api, destaConta, parado, perfilDaConta, queue, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
@@ -166,6 +166,9 @@ export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
   const { revisaoIa, revisoesGuia } = perfilSync;
   const marca = marcaAtual(), sessao = sessaoAtual(); // #739 login com este pedido no ar: a resposta é velha
+  // #765 edição do treino de hoje ainda na fila: a resposta traz o de antes dela (vista antes do GET: a fila sobe logo depois dele).
+  // Recusada ou sem mais tentativas não conta: senão esconderia para sempre o que o Chat ou outro aparelho mudou.
+  const diaNaFila = queue.some((q) => (q.path === `/api/day-plan/${today}` || q.path === "/api/plan-edits") && destaConta(q) && !q.falha && !parado(q));
   const st = await api("GET", `/api/state?date=${today}`).catch((e: unknown) => { if (!cacheConfiavel()) perguntarNaVolta(); throw e; });
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
@@ -211,9 +214,9 @@ export async function loadServer() {
   const id = local && !local.finishedAt ? local.id : S.week.sessions.some((x: any) => x.date === today && !x.finished_at)
     ? (await import("@ciclo/core/sessao-dia")).sessaoAberta(S.week.sessions, today, Date.now())?.id : null;
   if (id) await restoreSession(id);
-  if (st.dayPlan) adotarTreinoDeHoje(st.dayPlan.plan, st.dayPlan.profileFp ?? null);
+  if (st.dayPlan && !diaNaFila) adotarTreinoDeHoje(st.dayPlan.plan, st.dayPlan.profileFp ?? null);
   // já começado: a mudança do treino do dia (IA, regerar, outro aparelho) entra na MESMA sessão, sem perder séries
-  if (st.dayPlan) await seguirTreinoDoDiaNaSessao(st.dayPlan.plan).catch(() => false);
+  if (st.dayPlan && !diaNaFila) await seguirTreinoDoDiaNaSessao(st.dayPlan.plan).catch(() => false);
 }
 
 /** #122 Com a sessão aberta, a mudança do treino do dia entra nela (screens/treino/seguir.ts, baixado só com sessão aberta). */

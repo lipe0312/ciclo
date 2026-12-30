@@ -2035,6 +2035,57 @@ async function treinoCartao(c) {
     await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 2\"]').click()");
     ok(await c.esperar("!document.querySelector('.pr-selo')", 3000), "voltar a 60 não tirou o selo");
   }, c);
+  await passo("#657 ponteiro no número: tocar sem arrastar abre o campo; arrastar muda o valor sem abrir; 62,5 exato", async () => {
+    const carga = () => c.ev("document.querySelector('.passo .pv b')?.firstChild.textContent.trim()");
+    const aberto = () => c.ev("!!document.querySelector('.pv-in')");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Mais 2\"]').click()");
+    ok(await c.esperar("document.querySelector('.passo .pv b')?.firstChild.textContent.trim() === '62,5'", 3000), `não chegou a 62,5: ${await carga()}`);
+    const centro = () => c.ev("(() => { const r = document.querySelector('.passo .pv').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+    const rato = (type, x, y, buttons) => c.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+    const q = await centro();
+    await rato("mousePressed", q.x, q.y, 1);
+    for (const dx of [20, 40, 20, 40]) { await rato("mouseMoved", q.x + dx, q.y, 1); await sleep(80); }
+    await rato("mouseReleased", q.x + 40, q.y, 0);
+    await sleep(200);
+    ok(!(await aberto()), "arrastar abriu o campo");
+    igual(await carga(), "67,5", "dois passos para a direita");
+    await rato("mousePressed", q.x, q.y, 1);
+    for (const dx of [-20, -40]) { await rato("mouseMoved", q.x + dx, q.y, 1); await sleep(80); }
+    await rato("mouseReleased", q.x - 40, q.y, 0);
+    await sleep(200);
+    ok(!(await aberto()), "arrastar para trás abriu o campo");
+    igual(await carga(), "62,5", "dois passos de volta, sem arredondar");
+    await rato("mousePressed", q.x, q.y, 1); await rato("mouseReleased", q.x, q.y, 0);
+    ok(await c.esperar("!!document.querySelector('.pv-in')", 3000), "tocar sem arrastar não abriu o campo");
+    igual(await c.ev("document.querySelector('.pv-in').value"), "62,5", "o campo abre com o valor exato");
+    await c.ev("document.querySelector('.pv-in').dispatchEvent(new Event('blur'))"); // sem janela em foco o headless não dispara o blur
+    ok(await c.esperar("!document.querySelector('.pv-in')", 3000), "o campo não fechou");
+    igual(await carga(), "62,5", "abrir e sair não muda o valor");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 2\"]').click()"); // volta a 60 para os passos seguintes
+    ok(await c.esperar("document.querySelector('.passo .pv b')?.firstChild.textContent.trim() === '60'", 3000), "não voltou a 60");
+  }, c);
+  await passo("#765 Mudar a ordem pelo teclado: Enter move, o foco segue o exercício (na ponta, a seta oposta) e a folha fica aberta", async () => {
+    await c.clicar("Voltar à lista do treino");
+    ok(await c.esperar("!document.querySelector('.b-aberto')", 6000), "não voltou à lista");
+    await c.clicar("Mudar a ordem");
+    ok(await c.esperar("document.querySelectorAll('.sheet.open .ordem li').length === 2", 6000), "a folha Mudar a ordem não abriu");
+    await sleep(900);
+    const onde = () => c.ev("[document.activeElement?.getAttribute('aria-label') ?? '', document.querySelector('.ordem .ordem-nm')?.textContent ?? '', !!document.querySelector('.sheet.open')]");
+    const enter = async () => { for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); await sleep(600); };
+    await c.ev("document.querySelector('.ordem li button[aria-label^=Descer]').focus()");
+    const [ini, primeiro] = await onde(), nome = ini.replace("Descer ", "");
+    ok(primeiro.includes(nome), `foco inicial: ${ini} / ${primeiro}`);
+    await enter();
+    let [foco, topo, aberta] = await onde();
+    ok(aberta && foco === `Subir ${nome}` && !topo.includes(nome), `depois de descer até o fim: ${JSON.stringify([foco, topo, aberta])}`);
+    await enter();
+    [foco, topo, aberta] = await onde();
+    ok(aberta && foco === `Descer ${nome}` && topo.includes(nome), `depois de subir até o topo: ${JSON.stringify([foco, topo, aberta])}`);
+    await c.clicar("Pronto", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "a folha não fechou");
+    await c.ev("document.querySelector('.b-card[data-i=\"0\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .passos')", 6000), "o cartão não reabriu");
+  }, c);
   const titulo = "(document.querySelector('.b-tit h2')?.innerText ?? '')";
   const planoNoServidor = () => c.ev(`fetch('/api/sessions/${sid}').then((r) => r.json()).then((j) => j.plan.items.map((x) => x.exerciseId))`);
   await passo("#636 Trocar no exercício aberto: um toque abre as alternativas; a troca entra na sessão e no servidor", async () => {

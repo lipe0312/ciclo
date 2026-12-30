@@ -64,7 +64,8 @@ async function saveEditNaSessao(edit: C.ManualEdit) {
   const res = C.applyManualEdit(s.plan, edit, dayInput());
   s.plan.doDia ??= S.ui.treinoVisto ?? C.assinaturaTreino(s.plan);
   const r = editarNaSessao(s, edit.index, edit.remove ? null : res.plan.items[edit.index], (u) => novoLog(it, u as Parameters<typeof novoLog>[1]));
-  if (!r) return toast("Esse exercício já está no treino", "erro");
+  if (!r) return toast(s.plan.items.some((x: C.PlanItem) => x !== it && x.exerciseId === edit.exerciseId) ? "Esse exercício já está no treino"
+    : "Todas as séries deste exercício já foram feitas. Para fazer outro, use Acrescentar exercício, no fim da lista.", "erro");
   r.sessao.plan = C.resumirDia({ ...r.sessao.plan, items: C.normalizarPares(r.sessao.plan.items) });
   const dia: C.DayPlan | null = S.plan, j = dia && C.assinaturaTreino(dia) === s.plan.doDia ? dia.items.findIndex((x) => x.exerciseId === it.exerciseId) : -1;
   const noDia = j >= 0 ? C.applyManualEdit(dia!, { ...edit, index: j }, dayInput()) : null;

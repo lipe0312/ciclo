@@ -179,7 +179,7 @@ function Trilha({ it, idx, k, set }: { it: ItemSessao; idx: number; k: number; s
   const pct = logs.length > 1 ? Math.round((Math.max(0, nf - 0.5) / (logs.length - 1)) * 100) : 0;
   if (rem >= 0 && !Rem) void import("./chip-remover.tsx").then((m) => { Rem = m.ChipRemover; commit(); }, () => {});
   const cls = (i: number, l: { done: boolean }) => `s-chip${l.done ? " feita" : ""}${i === cur ? " atual" : ""}`;
-  const rot = (i: number, l: { done: boolean }) => `Série ${i + 1}: ${l.done ? `feita, ${valoresSerie(it, i).kg} kg × ${valoresSerie(it, i).reps}. Toque para corrigir` : i === cur ? "agora" : "falta"}`;
+  const rot = (i: number, l: { done: boolean }) => `Série ${i + 1}: ${l.done ? `feita, ${dtxt(valoresSerie(it, i).kg)} kg × ${valoresSerie(it, i).reps}. Toque para corrigir` : i === cur ? "agora" : "falta"}`;
   const miolo = (i: number, l: { done: boolean }) => <><b class="num">{i + 1}</b>{l.done ? <Ic n="check" /> : i === cur ? <Esporo /> : null}</>;
   return <div class="s-trilha" role="group" aria-label={`Séries: ${nf} de ${logs.length} feitas`}><span class="s-hifa" aria-hidden="true"><i style={`width:${nf ? pct : 0}%`} /></span>
     {logs.map((l, i) => i === rem && Rem

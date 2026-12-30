@@ -36,6 +36,7 @@ before(async () => {
         export { abrirCorrigir } from "./src/screens/treino/corrigir.tsx";
         export { Folha, setSheetRerender, closeSheet } from "./src/lib/folha/index.tsx";
         export { S, C } from "./src/lib/store/index.ts";
+        export { Toast } from "./src/lib/aviso/toast.tsx";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -155,4 +156,43 @@ test("#765 série esquecida num treino passado: entra com o próximo número e o
   await tocar(r, "Acrescentar série");
   const post = enviados.find((x) => x.method === "POST" && x.path === "/api/sessions/s1/sets")!;
   assert.deepEqual(post.body, { corrigir: true, exerciseId: SUPINO, muscle: "peito", setNo: 2, kg: 62.5, reps: 8 });
+});
+
+test("#765 mudar a ordem pelo teclado: o foco fica no botão do mesmo exercício; na ponta, vai para o oposto", async () => {
+  sessao({}, [SUPINO, LATERAL, MARTELO]);
+  let focado = "";
+  const antes = No.prototype.focus;
+  // só botão com nome: no mini-DOM `contains` é sempre falso e a folha ainda focaliza a si mesma (no navegador, não)
+  No.prototype.focus = function (this: No) { focado = this.getAttribute("aria-label") ?? focado; };
+  try {
+    const r = await abrirFolha(() => M.ajustar.openOrdem());
+    const mover = async (rotulo: string) => { focado = ""; botao(r, rotulo).click(); M.render(M.h(M.Folha, { tick: Math.random() }), r); await tick(); };
+    const nm = item(SUPINO).nm;
+    await mover(`Descer ${nm}`);
+    assert.equal(focado, `Descer ${nm}`);
+    await mover(`Descer ${nm}`); // chegou ao fim: o Descer desliga
+    assert.equal(focado, `Subir ${nm}`);
+    await mover(`Subir ${nm}`);
+    assert.equal(focado, `Subir ${nm}`);
+    await mover(`Subir ${nm}`); // chegou ao topo
+    assert.equal(focado, `Descer ${nm}`);
+  } finally { No.prototype.focus = antes; }
+});
+
+test("#765 trocar um exercício já completo diz o motivo certo e o próximo passo", async () => {
+  sessao({ [SUPINO]: [serie(true), serie(true), serie(true)] });
+  const aviso = await montar(M.Toast);
+  const r = await abrirFolha(() => M.openEdit(0));
+  const sel = r.todos().find((e) => e.getAttribute("id") === "edEx")!;
+  sel.value = "Incline_Dumbbell_Press"; sel.dispatch("change"); await tick();
+  M.render(M.h(M.Folha, { tick: Math.random() }), r); await tick();
+  await tocar(r, "Aplicar");
+  assert.equal(texto(aviso.porClasse("toast-txt")[0] ?? aviso), "Todas as séries deste exercício já foram feitas. Para fazer outro, use Acrescentar exercício, no fim da lista.");
+  assert.deepEqual(ids(), [SUPINO, LATERAL]);
+});
+
+test("#765 o nome do chip feito diz a carga com vírgula", async () => {
+  sessao({ [SUPINO]: [serie(true, "62.5"), serie(false), serie(false)] });
+  const r = await montar(M.Timeline, { idx: 0 });
+  assert.ok(r.todos().some((e) => e.getAttribute("aria-label") === "Série 1: feita, 62,5 kg × 8. Toque para corrigir"));
 });
