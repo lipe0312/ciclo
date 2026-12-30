@@ -24,7 +24,7 @@ export const OPERADORES_TRANSFERENCIA: readonly Operador[] = [
   { nome: "Google Gemini", pais: "Estados Unidos e outros países onde opera", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "OpenRouter", pais: "Estados Unidos (repassa ao modelo que você escolher)", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "DeepSeek", pais: "China", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
-  { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem (recebe só o texto do alimento)", quando: "se_usar" },
+  { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem ou um produto pelo código de barras (recebe só o nome do alimento ou o código)", quando: "se_usar" },
   { nome: "OpenStreetMap", pais: "fora do Brasil", para: "buscar academia e mostrar o mapa", quando: "se_usar" },
 ];
 
@@ -112,6 +112,8 @@ const VERSAO_RASCUNHO = "2026-12-12";
 const VERSAO_SAUDE_RASCUNHO = "2026-12-22";
 /** #377 Versão do texto da Política (rascunho) a que os itens de saúde e de transferência remetem. Itens desligados: ninguém aceitou ainda. */
 const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-27";
+/** #572 o Open Food Facts passa a receber também o código de barras do produto: texto novo do item = versão nova (rascunho). */
+const VERSAO_OFF_RASCUNHO = "2026-12-30";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
@@ -126,7 +128,7 @@ const AUDIO = "O áudio do que você falar no microfone, que pode incluir dados 
 /** Título e "O que vai" de cada pedido (sobem para o selo do item). */
 const PEDIDO = {
   ia: { titulo: "Enviar para a sua IA?", vai: `O que você escrever ou pedir, seu objetivo e histórico, com dados de saúde: ${DADOS_SAUDE_IA}.` },
-  off: { titulo: "Buscar no Open Food Facts?", vai: "Só o nome do alimento que a tabela do app não tem." },
+  off: { titulo: "Buscar no Open Food Facts?", vai: "Só o nome do alimento que a tabela do app não tem ou o código de barras do produto." },
   osm: { titulo: "Mostrar o mapa?", vai: "O texto da busca de endereço, o seu IP, a área do mapa que você olhar e, no link para o site, o ponto exato do lugar no mapa." },
 };
 type ItemDeEnvio = "transferencia_app_openai" | "transferencia_app_anthropic" | "transferencia_app_cloudflare" | "transferencia_voz_navegador" | "transferencia_voz_cloudflare";
@@ -163,8 +165,8 @@ export const CATALOGO: Catalogo = {
     operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
   transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat", pedido: PEDIDO.ia },
-  transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem", pedido: PEDIDO.off },
+  transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto ou o código de barras do produto ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_OFF_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+    operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem ou ler um código de barras", pedido: PEDIDO.off },
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
@@ -223,7 +225,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "transferencia_internacional@2026-12-27": "0605b15252fe5e4b8b431ff6cefe856dbf5194250ccb4ea0fd4ce20542584707",
   "transferencia_google@2026-12-27": "72cff6eef234e30ed3bb90c0501b359ccb925da3d09e077b640c21e2c4848bcd",
   "transferencia_ia@2026-12-27": "93b277a66c28e5113c3a446f894d4483efd3c06bc245b867a23dc959f1344ac6",
-  "transferencia_off@2026-12-27": "2fae649a689855c06bfc6de6e6d5fec3c931e666ad78701fc64a220ce6031e24",
+  "transferencia_off@2026-12-30": "256e1c62dff256704d07467e6dab03890a741978ac14056b0bda56d77bc3a8e7", // #572 texto ou código de barras (rascunho, nunca em vigor)
   "transferencia_osm@2026-12-27": "08dd6ef036b5af540f5e6481fa15c3ac46c2b52b88bf232b832b8f2d0c6408bc",
   "medicao_detalhada@2026-12-27": "d3c31805e70de527faa4eec1a66f09e40627e34816cdd82852b5fe9754d718be", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
   "transferencia_app_openai@2026-12-27": "78dc68f79fbc0a796ea60e4265190c30d0d809dd7c4cabe22305c1ccef1fd9c7", // #625
@@ -395,8 +397,9 @@ export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonl
 /** #625 Itens que levam dado de saúde a um operador (IA e ditado). */
 const ENVIO_COM_SAUDE: readonly ItemConsent[] = ["transferencia_ia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare",
   "transferencia_voz_navegador", "transferencia_voz_cloudflare"];
-/** #625 Ainda sem pedido na tela: o Open Food Facts e a porção pela IA (Anthropic e Cloudflare só estimam porção). Ganhou tela → tire daqui. */
-const SEM_TELA_DE_PEDIDO: readonly ItemConsent[] = ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"];
+/** #625 Ainda sem pedido na tela: a porção pela IA (Anthropic e Cloudflare só estimam porção). Ganhou tela → tire daqui.
+ *  #572 o Open Food Facts saiu: o leitor de código de barras da Comida pede o aceite na hora (`garantirEnvio("off")`). */
+const SEM_TELA_DE_PEDIDO: readonly ItemConsent[] = ["transferencia_app_anthropic", "transferencia_app_cloudflare"];
 
 // ---- #376 Telas do aceite: cadastro em passos curtos e re-aceite ----
 /** Um passo do cadastro: os itens que ele pede, cada um numa caixa própria (nunca pré-marcada). A saúde tem passo só dela. */

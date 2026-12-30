@@ -106,7 +106,9 @@ test("trava de publicação: IA ou ditado sem a base e o texto publicado não en
     for (const s of [/saude_dados/, /transferencia_internacional/, /publicad/]) assert.match(sem, s, i);
     assert.equal(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), "", `${i}: com tudo, pode`);
   }
-  for (const i of ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
+  for (const i of ["transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
+  // #572 o leitor de código de barras pede o aceite do Open Food Facts na hora: o item deixa de travar por falta de tela
+  assert.doesNotMatch(soDo(pendenciasDePublicacao(ligar(["transferencia_off", ...BASE]), publicado), "transferencia_off"), /sem tela/);
 });
 
 test("#625 dados de saúde que vão à IA: uma fonte só, no pedido, nos dois avisos, na Política e no registro", () => {
