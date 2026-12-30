@@ -2,7 +2,10 @@
 // Telas leem `S` direto e chamam `commit()` depois de mudar algo. Campos novos do /api/state são tolerados.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
+import { aoTrocarDeConta, cacheConfiavel, confirmarConta, podeGuardarCache } from "./dono.ts";
+import { marcaAtual, sessaoAtual } from "./reter.ts";
+import { aoVoltar } from "../ciclo-vida/index.ts";
+import { SERVER, api, destaConta, perfilDaConta, queue, recarga, rotaPublica, send, souContaAdmin, souContaEmRevisao } from "../api/index.ts";
 import { planoSalvando } from "./plano-sessao.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
@@ -56,7 +59,7 @@ export const S = {
     treinoVisto: null as string | null,
     /** #122 aviso na sessão quando o treino do dia mudou no meio dela (o que entrou, saiu ou ficou como "trocado") */
     avisoSessao: null as string | null,
-    ckDate: today, ckDraft: null as any, perfilSec: null as string | null, cat: "todos", gymTab: "acad1", bodyView: "frente", promptCat: "Hoje",
+    ckDate: today, perfilSec: null as string | null, cat: "todos", gymTab: "acad1", bodyView: "frente", promptCat: "Hoje",
     tierOverride: null as string | null, planFp: null as string | null, inboxDraft: "", foodDraft: "", editDraft: null as any, fb: null as any,
   },
 };
@@ -82,18 +85,18 @@ const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
 const keySessao = () => LS + (SERVER ? ":srv" : ":demo") + ":sessao";
 const sessaoViva = (s: any) => !!s && !s.finishedAt && C.resolveSession(s, Date.now()).status !== "fechado_auto";
 /** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
- *  Rascunhos com dado de saúde ficam só em memória: Chat (`inboxDraft`), Comida (`foodDraft`), nota do check-in (`ckDraft.note`) e dor articular do
- *  fim do treino (`fb.joint`). Efeito: esses rascunhos somem ao recarregar a página. */
+ *  Rascunho com dado de saúde não mora aqui: o que volta depois de recarregar vai para ./rascunhos.ts, preso à conta e com prazo (#739: check-in,
+ *  checkout, recap e Comida). Exceção: a resposta de dor articular do fim do treino (`fb.joint`) volta com a sessão do dia e sai dos dias
+ *  anteriores na abertura seguinte. O do Chat (`inboxDraft`) segue só em memória. */
 const UI_PERSISTE = ["daysLeft", "minutes", "gymId", "focus", "crowded", "mode", "format", "swapsToday", "locked", "planSource", "minutesSet", "treinoVisto",
-  "ckDate", "ckDraft", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
+  "ckDate", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
 export function uiPersistivel(ui: Record<string, any>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of UI_PERSISTE) if (ui[k] !== undefined) out[k] = ui[k];
-  if (out.ckDraft) out.ckDraft = { ...(out.ckDraft as object), note: null };
-  if (out.fb) out.fb = { ...(out.fb as object), joint: false };
   return out;
 }
 export function saveLocal() {
+  if (!podeGuardarCache(S.account?.id)) return; // #739 conta por confirmar: o que está guardado pode ser de outra pessoa
   const keep: Record<string, unknown> = { ui: uiPersistivel(S.ui), session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
   if (!SERVER) Object.assign(keep, { profile: S.profile, gyms: S.gyms, week: S.week, pains: S.pains, inbox: S.inbox, food: S.food, media: S.media, measures: S.measures, edits: S.edits, history: S.history, historyRecent: S.historyRecent, historyGym: S.historyGym });
   lsSet(key(), keep);
@@ -104,7 +107,23 @@ function adotarSessaoViva() {
   const s = lsGet<any>(keySessao(), null);
   if (sessaoViva(s) && (!S.session || S.session.id === s.id || S.session.finishedAt)) S.session = s;
 }
+// #739 a resposta de dor articular só vale no dia: os anteriores a perdem na abertura do app (o envio por fazer está na fila, não aqui)
+if (SERVER) try {
+  for (let i = localStorage.length; i--;) {
+    const k = localStorage.key(i)!;
+    if (!/^ciclo:v1:srv:\d{4}-\d\d-\d\d$/.test(k) || k === key()) continue;
+    const v = lsGet<any>(k, null);
+    const fbs = [v?.ui?.fb, v?.session?.feedback].filter((f) => f && "joint" in f);
+    for (const f of fbs) delete f.joint;
+    if (fbs.length) lsSet(k, v);
+  }
+} catch { /* sem storage */ }
+// #739 entrou outra conta neste aparelho: o que veio do cache da anterior sai da memória
+const UI_INICIAL = JSON.stringify(S.ui);
+// Só na página que ainda não tinha conta: depois disso, o que está na memória é da própria conta (sessão, feedback, série recusada).
+aoTrocarDeConta((paginaNova) => { if (paginaNova) { Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} }); Object.assign(S.ui, JSON.parse(UI_INICIAL)); } });
 export function loadLocal() {
+  if (!cacheConfiavel()) return false;
   const v = lsGet<Record<string, any> | null>(key(), null);
   if (!v) { adotarSessaoViva(); return false; }
   for (const k of Object.keys(v)) if (v[k] != null) (S as any)[k] = k === "ui" ? { ...S.ui, ...v.ui } : k === "profile" ? { ...clone(DEFAULT_PROFILE), ...v.profile } : v[k];
@@ -121,15 +140,38 @@ export { mesclarRascunho, rascunhoPP } from "./rascunho.ts";
 // ---------- servidor ----------
 /** #93 perfil editado no aparelho e ainda não enviado (debounce do PUT): o sync não pode trocar S.profile por baixo da tela. */
 /** #630 `de`: peso, altura e idade de onde a próxima escrita parte (o servidor só grava se o salvo ainda for isto). */
+// #739 Página aberta sem sinal depois de um login: sem a resposta do servidor a fila fica parada; quando o app ou a rede voltam,
+// pergunta a conta. Só passa a ouvir depois de um pedido que falhou retido.
+let esperaVolta: (() => void) | undefined;
+function perguntarNaVolta() {
+  esperaVolta ??= aoVoltar(() => {
+    if (cacheConfiavel() || rotaPublica() || souContaAdmin() || souContaEmRevisao()) return;
+    void (S.account?.id ? soltarSePassou() : loadServer().then(commit)).catch(() => {});
+  });
+}
+/** A aba logada que só passou por #entrar/#convite (marca 1) pergunta a conta ao voltar: sendo a mesma, a retenção sai sem recarregar. */
+async function soltarSePassou() {
+  const marca = marcaAtual(), sessao = sessaoAtual(), conta = S.account?.id;
+  if (marca !== 1 || !conta || rotaPublica() || souContaAdmin()) return;
+  const r = await api<{ account?: { id?: string } }>("GET", "/api/account");
+  if (sessaoAtual() !== sessao || r?.account?.id !== conta) return;
+  confirmarConta(conta, false, marca); commit();
+}
+if (typeof addEventListener === "function") addEventListener("hashchange", () => { void soltarSePassou().catch(perguntarNaVolta); });
+
 /** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. */
 export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[] } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
   const { revisaoIa, revisoesGuia } = perfilSync;
-  const st = await api("GET", `/api/state?date=${today}`);
+  const marca = marcaAtual(), sessao = sessaoAtual(); // #739 login com este pedido no ar: a resposta é velha
+  const st = await api("GET", `/api/state?date=${today}`).catch((e: unknown) => { if (!cacheConfiavel()) perguntarNaVolta(); throw e; });
   // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
   if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
+  if (sessaoAtual() !== sessao) { if (!S.account?.id && !rotaPublica()) recarga.app(); return; } // #739 de antes de uma sessão nova: descartada
+  // #739 mesma conta de antes do login: volta o que era dela. Só em página que ainda não tem nada na tela (senão a cópia velha a cobriria)
+  if (confirmarConta(st.account?.id, !S.account?.id, marca) === "liberada" && !S.session) loadLocal();
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
   // Respostas ainda na fila offline (PATCH dos Primeiros passos) entram por cima, para recarregar sem sinal não "desfazer" o passo.
@@ -193,10 +235,13 @@ export function adotarTreinoDeHoje(plan: C.DayPlan | null, fp?: string | null): 
 export async function restoreSession(id: string) {
   let r: any = null;
   let sumiu = false;
+  // #739 o começo dela ainda espera na fila desta conta: o servidor só não a conhece ainda. Visto antes e depois do GET: pode subir no meio
+  const aCaminho = () => queue.some((q) => q.method === "POST" && q.path === "/api/sessions" && q.semDono === undefined && destaConta(q) && !q.falha && (q.body as { id?: string } | undefined)?.id === id);
+  const antes = aCaminho();
   try { r = await api("GET", `/api/sessions/${encodeURIComponent(id)}`); } catch (e: any) { sumiu = e?.status === 404; /* offline: segue com a cópia local */ }
   const local = S.session && S.session.id === id ? S.session : null;
   // #123 cancelada em outro aparelho (ou pela IA): a cópia local some também (cronômetro e descanso param)
-  if (sumiu && local && !local.finishedAt) { S.session = null; return; }
+  if (sumiu && local && !local.finishedAt && !antes && !aCaminho()) { S.session = null; return; }
   if (!r) { if (!local) S.session = null; return; }
   // #122 terminada (aqui ou lá) fica terminada: cronômetro parado e sem descanso; o fim que ficou na fila vai de novo
   const sd = await import("@ciclo/core/sessao-dia");

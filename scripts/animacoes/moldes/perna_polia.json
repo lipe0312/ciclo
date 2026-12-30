@@ -1,0 +1,10 @@
+{
+  "implemento": {"polia": {"acessorio": "tornozeleira", "apoio_maos": 1, "topo": [0.04, -0.1, 0.13]}},
+  "pegada": {"meia_largura": 0.2, "polegar": "fechado"},
+  "montagem": {"base": "em_pe", "apoio": "outro", "pes_meia_largura": 0.11, "pes_giro": 6, "maos": "barra"},
+  "quadros": [0, 1],
+  "angulos": {"tronco": 26, "lombar": 0, "pescoco": -10, "ombro_abducao": 80, "ombro_plano": 90, "ombro_rotacao": 0, "cotovelo": 34, "punho": 0, "quadril": [36, -12], "joelho": [46, 10], "tornozelo": [12, 0]},
+  "outro_lado": {"angulos": {"quadril": null, "joelho": 14, "tornozelo": 7}},
+  "fases": [{"nome": "perna embaixo do quadril", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}, {"nome": "perna para trás", "de": 0, "ate": 1, "segundos": 1.1, "esforco": true}, {"nome": "aperto atrás", "de": 1, "ate": 1, "segundos": 0.7, "esforco": true}, {"nome": "volta devagar", "de": 1, "ate": 0, "segundos": 1.8, "esforco": false}, {"nome": "perna embaixo do quadril", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}],
+  "camera": {"azimute": 104, "elevacao": 10}
+}

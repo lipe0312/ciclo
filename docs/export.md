@@ -52,6 +52,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | `sessions`, `passkeys`, `recovery_codes`, `user_google` | Aparelhos conectados, passkeys, códigos de recuperação (só datas) e o Google |
 | `push_subscription` | Quando o aviso no aparelho foi ligado |
 | `reminder_state`, `ui_pref`, `rate_limit`, `conta_versao` | Lembretes, preferências de tela, contadores de uso e versão da conta |
+| `envio_unico` | Hora de cada envio dos últimos 30 dias em 9 tipos de registro (comida, água, cardio, dor, pedido, refeição salva, edição do treino, memória e mídia) e o id do que foi criado, quando há. Evita gravar em dobro; a linha fica até vencer mesmo se o registro for apagado antes |
 | `invites`, `admin_log` | Só na conta de administração: convites e registro. E-mail e nome só aparecem no convite para ela mesma |
 | `espelho_token`, `espelho_uso`, `espelho_conta` | Espelho de testes, se autorizado |
 
@@ -70,6 +71,7 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `invites.created_by`, `invites.used_by` | Identificador de conta |
 | `media.r2_key` | Caminho interno do arquivo |
 | `profile_history.id`, `set_log.id`, `consent.id`, `porcao_sombra.id`, `chave_ia_evento.id`, `chave_ia_chamada.id`, `admin_log.id`, `espelho_uso.id` | Número interno da linha |
+| `envio_unico.chave`, `envio_unico.impressao` | Códigos calculados (hash) da chave do envio e do registro ou arquivo, sem o conteúdo: só servem para reconhecer o reenvio |
 | `profile_history.rascunho` | Marca interna: versão gravada durante os Primeiros passos |
 | `profile.corrigido` | Marca interna: quando peso, altura e idade foram corrigidos, para uma escrita antiga não trazer o erro de volta |
 

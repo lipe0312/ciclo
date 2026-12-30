@@ -1,0 +1,19 @@
+{
+  "molde": "panturrilha",
+  "implemento": {"maquina_panturrilha": null, "degrau": {"altura": 0.13, "y": -0.12, "comp": 0.145}, "halteres": {}},
+  "pegada": {"polegar": "fechado"},
+  "montagem": {"maos": "livre"},
+  "angulos": {"tornozelo": [17, -30], "ombro_abducao": 11, "ombro_plano": 0, "ombro_rotacao": 0, "cotovelo": 6, "punho": 0, "pronacao": 90},
+  "fases": [
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.35, "esforco": false},
+    {"nome": "subida", "de": 0, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "pausa no topo", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true},
+    {"nome": "descida", "de": 1, "ate": 0, "segundos": 1.8, "esforco": false},
+    {"nome": "alongamento", "de": 0, "ate": 0, "segundos": 0.35, "esforco": false}
+  ],
+  "camera": {"azimute": 126},
+  "adaptacao": "Os graus do tornozelo (17° para cima a 30° para baixo), a altura do degrau e os tempos são estimativa. O apoio na parede, que o catálogo dá como dica, não aparece: as duas mãos estão com halter.",
+  "fontes": [
+    {"titulo": "Dumbbell Standing Calf Raise (Heft)", "url": "https://heft-app.com/exercises/278/dumbbell-standing-calf-raise/", "leitura": "página inteira, por resumo automático", "usado_para": "um halter em cada mão ao lado do corpo, ponta do pé no degrau, calcanhar abaixo dele, pausa no topo, descida lenta, joelho quase reto"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "molde": "terra",
+  "implemento": {"barra": {"meia": 0.8, "anilhas": [[0.225, 0.04], [0.17, 0.026]]}},
+  "pegada": {"meia_largura": 0.25, "polegar": "fechado"},
+  "angulos": {"ombro_abducao": [11.5, 24.1, 37.3, 48.6, 56.2, 58.4], "joelho": [6, 11, 20, 35, 57, 79], "tornozelo": [2, 0, 0, 5, 10, 15], "quadril_recuo": null, "tronco": [0, 35, 54, 63.5, 65.5, 65.5], "lombar": -3, "escapula_elevacao": [0, -2, -4, -6, -8, -8], "escapula_retracao": [3, 0, -3, -5, -6, -6], "pescoco": [0, -6, -10, -12, -12, -11]},
+  "fases": [{"nome": "barra no chão", "de": 1, "ate": 1, "segundos": 0.3, "esforco": false}, {"nome": "subida", "de": 1, "ate": 0, "segundos": 1.6, "esforco": true}, {"nome": "em pé", "de": 0, "ate": 0, "segundos": 0.45, "esforco": true}, {"nome": "descida", "de": 0, "ate": 1, "segundos": 1.8, "esforco": false}, {"nome": "barra no chão", "de": 1, "ate": 1, "segundos": 0.25, "esforco": false}],
+  "camera": {"azimute": 132, "elevacao": 12},
+  "adaptacao": "Nenhuma fonte dá ângulos: no chão o joelho ficou em 79°, o tronco em 65° e o quadril acima do joelho, o que este boneco precisa para alcançar a barra. A anilha tem 45 cm de diâmetro, a barra começa sobre o meio do pé e sobe encostando na perna.",
+  "fontes": [
+    {"titulo": "Conventional Deadlift (Your PT)", "url": "https://your-pt.com/exercises/conventional-deadlift/", "leitura": "página inteira, por resumo automático", "usado_para": "pés na largura do quadril, mãos por fora das pernas, barra sobre o meio do pé e rente à canela e à coxa, costas retas, fim em pé sem inclinar para trás, cada repetição sai do chão"}
+  ]
+}

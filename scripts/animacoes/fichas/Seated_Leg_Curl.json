@@ -1,0 +1,12 @@
+{
+  "molde": "cadeira",
+  "implemento": {"maquina": {"assento": "costas", "braco": {"em": "canela", "lado": -1, "eixo": "joelho"}, "trava": 1, "pegadas": 1}},
+  "pegada": {"polegar": "fechado"},
+  "angulos": {"quadril": 84, "joelho": [6, 100], "tornozelo": 0, "tronco": -8},
+  "fases": [{"nome": "perna quase reta", "de": 0, "ate": 0, "segundos": 0.25, "esforco": false}, {"nome": "flexão", "de": 0, "ate": 1, "segundos": 1.2, "esforco": true}, {"nome": "pausa embaixo", "de": 1, "ate": 1, "segundos": 1.0, "esforco": true}, {"nome": "volta devagar", "de": 1, "ate": 0, "segundos": 2.2, "esforco": false}, {"nome": "perna quase reta", "de": 0, "ate": 0, "segundos": 0.2, "esforco": false}],
+  "camera": {"azimute": 86, "elevacao": 3},
+  "adaptacao": "Os graus são estimativa: a perna sai quase reta (6°) e dobra até 100°, com 1 s embaixo e 2,2 s na volta. O rolo de cima das coxas e os pegadores ao lado do assento vêm das fontes; o desenho deles é genérico. O assento termina antes do joelho para o posterior aparecer.",
+  "fontes": [
+    {"titulo": "Seated Leg Curl (Gravitus)", "url": "https://gravitus.com/guides/exercises/seated-leg-curl/", "leitura": "página inteira, por resumo automático", "usado_para": "rolo atrás da parte de baixo da perna, trava acima dos joelhos, mãos nos pegadores, perna quase reta no começo, calcanhar para baixo do assento, 1 s dobrado e 2 a 3 s na volta"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "molde": "elevacao",
+  "implemento": {"halteres": null, "elastico": {"preso": [-0.9, -0.22, 1.1]}},
+  "pegada": {"polegar": "fechado"},
+  "angulos": {"ombro_abducao": 9, "ombro_plano": 0, "ombro_rotacao": [40, -55], "cotovelo": 90, "escapula_elevacao": 0},
+  "outro_lado": {"pegada": {"polegar": null, "dedos": "leve"}, "angulos": {"ombro_abducao": 64, "ombro_plano": -12, "ombro_rotacao": 65, "cotovelo": 101, "pronacao": 26}},
+  "camera": {"azimute": 116, "elevacao": 60},
+  "adaptacao": "A toalha não foi desenhada e a outra mão fica no quadril. O poste do elástico é genérico e o giro (de uns 40° para dentro a 55° para fora) é estimativa. O clipe mostra um lado só.",
+  "fontes": [
+    {"titulo": "Band External Rotation (VALDA)", "url": "https://valda.fit/exercises/band-external-rotation", "leitura": "página inteira, por resumo automático", "usado_para": "elástico na altura do cotovelo preso do lado oposto, cotovelo a 90° colado ao corpo, começo com o antebraço na frente da barriga e o polegar para cima, girar só o antebraço, volta em 2 a 3 s"}
+  ]
+}

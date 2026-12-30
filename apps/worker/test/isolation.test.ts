@@ -7,6 +7,12 @@ import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
 import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
+/** #572 Open Food Facts falso durante uma chamada: "não achado", sem rede. */
+async function semRede<T>(f: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ status: 0 }), { status: 404 })) as typeof fetch;
+  try { return await f(); } finally { globalThis.fetch = real; }
+}
 import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
@@ -238,6 +244,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/food/:id", () => a("PUT", `/api/food/${B.food}`, { text: "hackeado", kcal: 1 }), 404],
     ["DELETE /api/food/:id", () => a("DELETE", `/api/food/${B.food}`), 404],
     ["GET /api/food-items", () => a("GET", "/api/food-items")],
+    // #572 produto por código: dado público (cache global, sem conta); o OFF falso responde "não achado" (nada sai para a rede)
+    ["GET /api/food-codigo/:codigo", () => semRede(() => a("GET", "/api/food-codigo/96385074"))],
     // #115 a A marca o dela; desmarcar o "não comi" da B = não encontrado; regras só da própria conta
     ["PUT /api/food-nao-comi", () => a("PUT", "/api/food-nao-comi", { date: D, meal: "cafe" })],
     ["DELETE /api/food-nao-comi/:date/:meal", () => a("DELETE", `/api/food-nao-comi/${D}/lanche`), 404],
@@ -324,6 +332,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_comida_registrar", { confirmar: B.previa }, true], ["ciclo_comida_corrigir", { id: B.food, fator: 0.5 }, true], ["ciclo_comida_desfazer", {}], ["ciclo_comida_pendentes", {}],
     // #87: editar um registro da B (direto ou no meio de um lote) = não encontrado; os vagos da A não trazem os da B
     ["ciclo_comida_editar", { edicoes: [{ id: B.food, itens: [{ nome: "hackeado", kcal: 1, proteina: 1, fonte: "estimativa" }] }], simular: true }, true], ["ciclo_comida_vagos", { de: "2026-11-01", ate: D }],
+    ["ciclo_alimento_buscar", { codigo: "96385074" }], // #572 cache do "não achado" da rota acima: nada sai
     ["ciclo_semana_ver", { date: D }], ["ciclo_semana_gerar", { date: D, simular: true }], ["ciclo_semana_empurrar", {}], ["ciclo_semana_empurrar", { confirmar: B.previa }, true], ["ciclo_treino_registrar", { exercicioId: B.ex, series: [{ kg: 1, reps: 1 }] }], ["ciclo_treino_corrigir", { date: D, descartarSessao: B.sid }, true], ["ciclo_treino_corrigir", { confirmar: B.previa }, true], ["ciclo_treino_corrigir", { date: D }],
     ["ciclo_treino_trocar", { exercicioId: B.ex, date: D }], ["ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["biceps"], exercicios: [{ nome: "Rosca livre", grupo: "biceps" }] }] } }],
     // #95: o treino atual e as academias lidos pelo MCP são só da A; academia da B no gymId = não encontrada

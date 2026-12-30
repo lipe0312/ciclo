@@ -1,6 +1,7 @@
 // Cadastro de um lugar em passos curtos (estilo quiz): nome e tipo → mapa → aparelhos → horários que lota → dias da semana.
 // Componente reutilizável: a tela Academias usa para criar e editar; os Primeiros passos podem montar o mesmo (`PassoAPasso`).
 import { useState } from "preact/hooks";
+import { AvisoRascunho, useRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { C } from "../../lib/store/index.ts";
 import type { Gym } from "../../lib/store/index.ts";
 import { Chip, Icon, Seg, toast } from "../../lib/ui/index.tsx";
@@ -8,6 +9,7 @@ import { EQ_CATS, GradeAparelhos } from "../../lib/grade-aparelhos/index.tsx";
 import { DOW, DOW_NM } from "../../lib/util.ts";
 import { S } from "../../lib/store/index.ts";
 import { kindNm, lugarDoDia, rascunhoDe, salvarLugar } from "../../lib/lugares/index.ts";
+import { filaGravada } from "../../lib/api/index.ts";
 import type { LugarRascunho } from "../../lib/lugares/index.ts";
 import { SeletorDeLocal } from "./mapa.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
@@ -32,11 +34,17 @@ export interface PassoProps {
 
 export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const editar = !!inicial;
-  const [i, setI] = useState(0), [busy, setBusy] = useState(false), [cat, setCat] = useState("todos");
-  const [d, setD] = useState<LugarRascunho>(() => { const r = rascunhoDe(inicial ?? undefined); return editar ? r : { ...r, name: nomePadrao(r.kind) }; });
-  const [auto, setAuto] = useState(!editar); // nome ainda é o sugerido (muda junto com o tipo)
-  const set = (p: Partial<LugarRascunho>) => { pararPulso(); setD((x) => ({ ...x, ...p })); };
+  const [busy, setBusy] = useState(false), [cat, setCat] = useState("todos");
   const id = inicial?.id ?? null;
+  // #739 o formulário fica no rascunho da conta até salvar ou cancelar; na edição, só volta se o lugar salvo ainda for o mesmo
+  const salvo = rascunhoDe(inicial ?? undefined);
+  const base = { i: 0, auto: !editar, d: editar ? salvo : { ...salvo, name: nomePadrao(salvo.kind) } };
+  const r = useRascunho(`acad:${id ?? "novo"}${so ? `:${so}` : ""}`, base, editar ? salvo : "",
+    ({ d: { address: _a, lat: _l, lng: _g, ...d }, ...v }) => ({ ...v, d })); // endereço e ponto podem ser a casa: só na memória
+  const { i, d, auto } = r.v; // auto: nome ainda é o sugerido (muda junto com o tipo)
+  const setI = (n: number) => r.muda({ i: n });
+  const set = (p: Partial<LugarRascunho>) => { pararPulso(); r.muda({ d: { ...r.atual.current.d, ...p } }); };
+  const cancelar = () => { r.limpar(); onCancel?.(); };
 
   const PASSOS = [
     { id: "nome", title: "Como se chama o lugar?", sub: "Pode ser a academia, a sua casa ou um hotel de viagem.", ok: d.name.trim().length > 0 && d.name.trim().length <= C.PLACE_NAME_MAX, tela: () => <>
@@ -45,7 +53,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
         set({ kind: k, ...(auto ? { name: nomePadrao(k) } : {}), ...(editar ? {} : { equipment: [...PRESET[k]] }) });
       }} />
       <div style="margin-top:18px"><label class="f" for="lug-nome">Nome</label>
-        <input id="lug-nome" class="input" value={d.name} maxLength={C.PLACE_NAME_MAX} autocomplete="off" onInput={(e) => { setAuto(false); set({ name: e.currentTarget.value }); }} />
+        <input id="lug-nome" class="input" value={d.name} maxLength={C.PLACE_NAME_MAX} autocomplete="off" onInput={(e) => { r.muda({ auto: false }); set({ name: e.currentTarget.value }); }} />
         <p class="tiny sub" style="margin-top:4px">{d.name.length} de {C.PLACE_NAME_MAX} letras</p></div>
       <span class="ap-box lug-kind"><img class="ap-img" src={`/img/ap/lugar-${d.kind}.svg`} alt={kindNm(d.kind)} loading="lazy" width={160} height={120} /></span></> },
     { id: "mapa", title: "Onde fica?", sub: "Marque o ponto ou escreva o endereço. Dá para pular.", ok: true, tela: () =>
@@ -73,16 +81,17 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const pct = Math.round(((step + 1) / PASSOS.length) * 100);
   const salvar = async () => {
     setBusy(true);
-    try { const g = await salvarLugar(id, d); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
+    try { const g = await salvarLugar(id, d); if (filaGravada()) r.limpar(); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
     catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), "erro"); }
     finally { setBusy(false); }
   };
   return <div class="pp lug-pp">
-    <div class="pp-top"><Botao onClick={() => (step === 0 ? onCancel?.() : setI(step - 1))}><Icon id="back" />{step === 0 ? "Cancelar" : "Voltar"}</Botao>
+    <div class="pp-top"><Botao onClick={() => (step === 0 ? cancelar() : setI(step - 1))}><Icon id="back" />{step === 0 ? "Cancelar" : "Voltar"}</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {PASSOS.length}</span>
       {editar && !so ? <Botao v="texto" disabled={busy || !PASSOS[0].ok} onClick={salvar}>Salvar agora</Botao> : <span />}</div>
     <Barra pct={pct} rotulo="Progresso do cadastro" />
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
+    {r.recuperado && <AvisoRascunho oQue={editar ? "mudanças" : "cadastro"} onDescartar={r.limpar} />}
     {/* #79 a tela é chamada como função: como <Tela /> (função nova a cada render) o input remontava e o teclado fechava */}
     <div class={`pp-body ${classePulso()}`}>{P.tela()}</div>
     <div class="pp-cta">{ultimo

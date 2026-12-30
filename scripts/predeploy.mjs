@@ -165,7 +165,7 @@ export function guardaDeployLocal(env = process.env) {
 }
 
 /** #699 O que vai ao ar é o que está no dist: só estes tipos (mais o `_headers` da raiz). Tipo novo no build entra aqui de propósito. */
-const DIST_PERMITIDOS = /\.(html|js|mjs|css|json|txt|svg|png|webmanifest|woff2)$/;
+const DIST_PERMITIDOS = /\.(html|js|mjs|css|json|txt|svg|png|webmanifest|woff2)$|^assets\/[^/]+\.wasm$/; // #572 .wasm só em assets/ (zxing do leitor, ADR-0025)
 /** #699 Barrados mesmo com extensão permitida (ex.: "backup.json") e com motivo próprio na mensagem. */
 const DIST_PROIBIDOS = [
   [/(^|\/)\./, "arquivo ou pasta oculta (.env, .dev.vars, .git…)"],

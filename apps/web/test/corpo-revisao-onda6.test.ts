@@ -41,7 +41,7 @@ test("o rascunho do Chat (com a dor escrita, sem enviar) fica em memória e não
   assert.ok(!guardado().includes("lombar"), "dado de saúde fora do localStorage");
 });
 
-test("comida, nota do check-in e dor articular do fim do treino também ficam fora do localStorage; o resto do ui segue", () => {
+test("comida e nota do check-in também ficam fora da chave diária; a dor articular do fim do treino e o resto do ui seguem", () => {
   gravados.length = 0;
   M.S.ui.foodDraft = "almocei feijoada com dor de barriga";
   M.S.ui.ckDraft = { date: "2026-11-16", sleep: 3, note: "ombro estalando de novo" };
@@ -49,8 +49,10 @@ test("comida, nota do check-in e dor articular do fim do treino também ficam fo
   M.S.ui.minutes = 45;
   M.commit();
   const g = guardado();
-  assert.ok(!/feijoada|estalando|"joint":true/.test(g), "rascunhos de saúde fora");
-  assert.ok(g.includes('"sleep":3') && g.includes('"minutes":45') && g.includes('"effort":2'), "o resto do ui continua gravado");
+  assert.ok(!/feijoada|estalando/.test(g), "rascunhos de saúde fora");
+  assert.ok(g.includes('"joint":true'), "#739 a resposta de dor articular volta com a sessão do dia (o dia seguinte a apaga)");
+  assert.ok(!g.includes('"sleep":3'), "#739 o check-in em aberto não mora na chave diária (que não é por conta): lib/store/rascunhos.ts");
+  assert.ok(g.includes('"minutes":45') && g.includes('"effort":2'), "o resto do ui continua gravado");
   assert.equal(M.S.ui.fb.joint, true, "em memória segue valendo");
 });
 

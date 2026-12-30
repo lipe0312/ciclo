@@ -4,9 +4,9 @@ import json, os, numpy as np
 from boneco import *; from bases import BASES, perna_livre; from maos import MAOS, polo; from implementos import IMPLEMENTOS
 FPS = 24
 # punho: ativo ate -70; com a mao apoiada no chao a extensao passiva chega a 95
-FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45))
+FAIXA = dict(ombro_elevacao=(0, 180), cotovelo=(0, 150), punho=(-70, 80), quadril=(-20, 130), joelho=(0, 145), tornozelo=(-50, 32), lombar=(-25, 45), torcao_perna=(0, 90))
 # corpo que tem de encostar num implemento (campo "encosta" da ficha), pelo comeco do nome dos ossos
-PARTES = dict(mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
+PARTES = dict(cabeca=("head",), mao=("wrist", "metacarpal", "finger"), braco=("upperarm",), antebraco=("lowerarm",), ombro=("shoulder01", "upperarm01", "clavicle", "spine01", "spine02"), quadril=("pelvis", "root", "upperleg01"), perna=("upperleg", "lowerleg"), pe=("foot", "toe"), tronco=("root", "pelvis", "spine", "breast", "clavicle", "upperleg"))
 LIMITE_GRAUS, LIMITE_ALAVANCA = 8, .005
 DE_UM_LADO = ("giro", "lateral", "joelhos")  # tronco ou joelhos para um lado: os bracos deixam de ser espelho um do outro e o sinal troca no lado direito
 def dentro(p, v):
@@ -33,7 +33,7 @@ class Cena:
     """Calcula o lado esquerdo, que e o que trabalha, e espelha. Com "outro_lado" na ficha, o direito e outra Cena
     com as diferencas dele; tronco e bacia sao os mesmos. montagem.apoio = "outro" diz que e a perna do outro lado que sustenta a bacia."""
     def __init__(s, ficha, corpo, dona=None):
-        s.f, s.c = ficha, corpo; s.m = ficha["montagem"]; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
+        s.f, s.c = ficha, corpo; s.m = {k: v for k, v in ficha["montagem"].items() if v is not None}; s.us = np.array(ficha["quadros"], float); s.dur = round(sum(f["segundos"] for f in ficha["fases"]), 2)
         # angulo: uma lista tem um valor por quadro-chave; um numero sozinho vale em todos
         s.ang = {k: np.array(v if isinstance(v, list) else [v] * len(s.us), float) for k, v in ficha["angulos"].items() if v is not None}
         pegada = s.pegada = ficha.get("pegada", {}); s.meia = pegada.get("meia_largura"); b = (ficha["implemento"].get("maquina") or {}).get("braco", {}); s.giro = np.array(b["eixo"], float) if b.get("em") == "mao" else None; corpo.garra = corpo.pegar(pegada.get("fundo_na_palma", .86)); s.raiz_z = 0; s.cache = {}; s.outro = None; s.guia = s
@@ -121,18 +121,20 @@ class Cena:
     def prepara(s):
         c = s.c; b = s.m["base"]; tr = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("spine", "pelvis", "root", "clavicle"))]].sum(1) > .8
         v = c.v; sel = tr & (np.abs(v[:, 0]) < .10) & (v[:, 2] > 1.425) & (v[:, 2] < 1.455); s.trap = np.array([0, v[sel, 1].max() + .013, 1.446])
+        sel = tr & (np.abs(v[:, 0]) < .10) & (v[:, 2] > 1.415) & (v[:, 2] < 1.445); s.clav = np.array([0, v[sel, 1].min() - .0145, 1.430])  # na frente, em cima das claviculas
+        if s.outro: s.outro.trap, s.outro.clav = s.trap, s.clav
         s.tr = tr; s.sobe = 0; s.raiz_z = 0
         if b == "leg_press": s.raiz_z = .42
         elif "rola" in s.m: s.sobe = s.m["assento_altura"] - c.malha(s.pose(0))[:, 2].min() - .010
         elif s.m.get("assento_altura") is not None:  # (null na ficha tira o assento do molde) desce o corpo ate encostar no assento; repete porque a coxa muda de inclinacao quando o corpo desce
             bac = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("pelvis", "root", "upperleg01"))]].sum(1) > .7
-            for _ in range(s.m.get("assento_passadas", 6)):
+            for _ in range(6):
                 w = c.malha(s.pose(0)); falta = s.m["assento_altura"] - w[(bac | tr) & (np.abs(w[:, 0]) < .2), 2].min() - .010
                 if abs(falta) < .001: break
                 s.raiz_z += falta; s.zera()
         s.zera()
         s.P0 = s.pose(0); s.v0 = c.malha(s.P0)
-        if b == "leg_press":  # encosto encosta nas costas
+        if b in ("leg_press", "carrinho"):  # encosto encosta nas costas
             T = s.P0["T"]; costas = tr & (np.abs(v[:, 0]) < .12); s.enc = ((s.v0[costas] - s.P0["raiz"]) @ (T @ Y)).max()
             bac = c.w[:, [k for k, o in enumerate(c.ossos) if o.startswith(("pelvis", "root"))]].sum(1) > .5; s.ass = ((s.v0[bac] - s.P0["raiz"]) @ (T @ -Z)).max()
     def implementos(s, P): return [p for nome, o in s.f["implemento"].items() if o is not None for p in IMPLEMENTOS[nome](s, P, o)]
@@ -171,6 +173,7 @@ class Cena:
                     k = "%s/%s" % (parte, nome); pecas = IMPLEMENTOS[nome](s, P, s.f["implemento"][nome]); x = s.c.v[:, 0]
                     for lado in [x < 0 if so == ["outro"] else x > 0] if so else [np.abs(x) >= 0] if parte in ("quadril", "tronco") else [x > 0, x < 0]: sel = v[s.parte(parte) & lado]; r["longe_mm"][k] = max(r["longe_mm"].get(k, 0), round(1000 * float(min(dentro(p, sel).min() for p in pecas)), 1))
                 for k, p in enumerate(prims):
+                    if "trilho" in p: a, b = p["trilho"]; d = b - a; x = (p["a"] + p["b"]) / 2 - a; r["trilho_mm"] = max(r["trilho_mm"], round(1000 * float(np.linalg.norm(x - d * np.clip(x @ d / (d @ d), 0, 1))), 1))  # roldana fora do trilho dela, ou alem da ponta
                     if p["t"] != "cx" and (p["t"], p["mat"]) not in (("cabo", "cabo"), ("cabo", "borracha")) and not p.get("solto"): L = np.linalg.norm(p["b"] - p["a"]); a = tam.setdefault(k, [L, L]); a[0], a[1] = min(a[0], L), max(a[1], L)
                 if inv * 1000 > r["invasao_mm"]: r["invasao_mm"], r["onde"] = round(inv * 1000, 1), "%s em u=%.2f" % (on, u)
             r["erro_contato_mm"] = max(r["erro_contato_mm"], round(P["erro"] * 1000, 2))
@@ -185,7 +188,7 @@ class Cena:
                         if k == "cotovelo" and x.mao_guia() and u not in x.us:  # a mao anda em linha reta: entre dois quadros-chave o cotovelo so nao pode sair da faixa deles
                             r["cotovelo_guiado"] = max(r.get("cotovelo_guiado", 0), round(d, 1)); i = int(np.searchsorted(x.us, u)); a, b = sorted(x.ang[k][i-1:i+1]); d = max(a - med, med - b, 0)
                         r["desvio_ficha"][k] = max(r["desvio_ficha"].get(k, 0), round(float(d), 1))
-            if s.m["maos"] == "barra_costas": equil = max(equil, abs(P["barra"][1] - (P["A"][1] - .06)))
+            if s.m["maos"].startswith("barra_"): equil = max(equil, abs(P["barra"][1] - (P["A"][1] - .06)))
         r["faixas"] = {k: [round(a, 1), round(b, 1)] for k, (a, b) in r["faixas"].items()}
         for k, (a, b) in dict(FAIXA, **({"punho": (-95, 80)} if "chao" in [x.m["maos"] for x, _ in lados] else {})).items():
             if k in r["faixas"] and (r["faixas"][k][0] < a - .5 or r["faixas"][k][1] > b + .5): r["fora"].append(k)

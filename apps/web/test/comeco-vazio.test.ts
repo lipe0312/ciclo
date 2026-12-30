@@ -107,6 +107,7 @@ test("nenhum chip vem marcado de fábrica: Perfil de treino, blocos do Perfil e 
   // lugar novo: nenhum aparelho e nenhum dia marcado, em qualquer tipo
   for (const tipo of ["Academia", "Casa", "Hotel"]) {
     const r = montar(M.PassoAPasso, { onDone() {} });
+    await tick(); link(r, "Descartar")?.click(); await tick(); // #739 o que ficou do tipo anterior é rascunho: descarta
     link(r, tipo)!.click(); await tick();
     for (let k = 0; k < 4 && !r.porClasse("eqgrid").length; k++) { link(r, "Continuar")?.click() ?? link(r, "Pular")?.click(); await tick(); }
     assert.ok(r.porClasse("eqgrid").length, `${tipo}: não chegou nos aparelhos (${texto(r).slice(0, 80)})`);

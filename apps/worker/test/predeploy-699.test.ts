@@ -25,6 +25,12 @@ const conferir = (extra?: Record<string, string>) => {
 
 test("dist limpo passa", () => assert.deepEqual(conferir(), []));
 
+// #572 o leitor de código de barras carrega o zxing em WASM do próprio app (ADR-0025): só .wasm em assets/
+test("o .wasm do leitor (assets/) passa; fora de assets/ é recusado", () => {
+  assert.deepEqual(conferir({ "assets/zxing_reader-abc.wasm": "x" }), []);
+  assert.equal(conferir({ "img/x.wasm": "x" }).length, 1);
+});
+
 test("arquivo plantado é recusado e a mensagem o nomeia", () => {
   for (const nome of ["assets/main-abc.js.map", ".env", ".env.production", ".dev.vars", ".git/config", "img/.DS_Store", "backup.zip",
     "img/x.tar", "x.tar.gz", "d.sqlite", "d.db", "dados-Backup.json", "c.pem", "c.key", "notas.md", "src/app.ts", "LEIAME", "img/_headers"]) {

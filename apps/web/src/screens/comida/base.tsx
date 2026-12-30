@@ -6,6 +6,9 @@ import { FOODBASE, salvarAlimento, voltarAlimento } from "../../lib/store/regras
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { fmt } from "../../lib/util.ts";
+import { assinatura } from "@ciclo/core";
+import { apagarRascunho, gravarSeMexeu, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { AvisoRascunho } from "../../lib/store/aviso-rascunho.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
@@ -17,7 +20,11 @@ const unTxt = (a: Alimento) => a.unidades.map((u) => `1 ${u.nome} = ${f1(u.g)} g
 /** Folha de ajuste: valores de 1 unidade caseira (como no rótulo), gravados por 100 g. */
 function abrirAjuste(a: Alimento, pessoal: boolean) {
   const u0 = a.unidades[0], v = porUnidade(a, u0);
-  const d = { nome: a.nome, g: String(u0.g), kcal: String(v.kcal), prot: String(v.prot), carb: String(v.carb), gord: String(v.gord), outras: a.unidades.slice(1).map((u) => String(u.g)) };
+  const base = { nome: a.nome, g: String(u0.g), kcal: String(v.kcal), prot: String(v.prot), carb: String(v.carb), gord: String(v.gord), outras: a.unidades.slice(1).map((u) => String(u.g)) };
+  // #739 recarregou com o ajuste aberto: os valores voltam, enquanto o alimento for o mesmo de quando a folha abriu
+  const chave = AJUSTE + a.key, de = JSON.stringify(base), marca = assinatura(base), antes = lerRascunho<{ de: string; d: typeof base }>(chave);
+  const d = antes?.de === marca ? antes.d : { ...base, outras: [...base.outras] }, voltou = JSON.stringify(d) !== de;
+  const guardar = () => gravarSeMexeu(chave, { de: marca, d }, JSON.stringify(d) === de);
   const salvar = () => {
     const g = num(d.g), m = { kcal: num(d.kcal), prot: num(d.prot), carb: num(d.carb), gord: num(d.gord) };
     if (!g || g > 1000) return toast("Gramas da unidade: de 1 a 1000");
@@ -30,14 +37,15 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
     salvarAlimento(a.key, d.nome.trim().slice(0, 60), per100, unidades); commit(); closeSheet(); toast("Alimento ajustado · vale para os próximos registros");
   };
   const campo = (id: string, label: string, k: "kcal" | "prot" | "carb" | "gord") =>
-    <div><label class="f" for={id}>{label}</label><input id={id} class="input num" inputMode="decimal" value={d[k]} onInput={(e) => { d[k] = e.currentTarget.value; }} /></div>;
+    <div><label class="f" for={id}>{label}</label><input id={id} class="input num" inputMode="decimal" value={d[k]} onInput={(e) => { d[k] = e.currentTarget.value; guardar(); }} /></div>;
   const view = () => <>
     <SheetHead kicker="Base de alimentos" title={`Ajustar: ${a.curto}`} />
+    {voltou && <AvisoRascunho oQue="mudanças" onDescartar={closeSheet} />}
     <p class="small sub" style="margin:8px 0">Vale para os próximos registros; os antigos ficam como estão. {a.fonte === "rotulo" ? "Valor inicial: média de rótulos." : "Valor inicial: TACO."}</p>
     <label class="f" for="al-nome">Nome</label>
-    <input id="al-nome" class="input" maxLength={60} value={d.nome} onInput={(e) => { d.nome = e.currentTarget.value; }} />
+    <input id="al-nome" class="input" maxLength={60} value={d.nome} onInput={(e) => { d.nome = e.currentTarget.value; guardar(); }} />
     <label class="f" for="al-g" style="margin-top:10px;display:block">1 {u0.nome} tem quantos gramas?</label>
-    <input id="al-g" class="input num" inputMode="decimal" value={d.g} onInput={(e) => { d.g = e.currentTarget.value; }} />
+    <input id="al-g" class="input num" inputMode="decimal" value={d.g} onInput={(e) => { d.g = e.currentTarget.value; guardar(); }} />
     <p class="small" style="margin-top:12px"><b>Em 1 {u0.nome}</b></p>
     <div class="grid g2" style="margin-top:6px;gap:10px">
       {campo("al-kcal", "Calorias (kcal)", "kcal")}{campo("al-prot", "Proteína (g)", "prot")}
@@ -45,7 +53,7 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
     </div>
     {a.unidades.slice(1).map((u, i) => <div key={u.nome} style="margin-top:10px">
       <label class="f" for={`al-u${i}`}>1 {u.nome} tem quantos gramas?</label>
-      <input id={`al-u${i}`} class="input num" inputMode="decimal" value={d.outras[i]} onInput={(e) => { d.outras[i] = e.currentTarget.value; }} />
+      <input id={`al-u${i}`} class="input num" inputMode="decimal" value={d.outras[i]} onInput={(e) => { d.outras[i] = e.currentTarget.value; guardar(); }} />
     </div>)}
     <div class="row wrapx" style="margin-top:14px;gap:8px">
       <Botao v="pri" onClick={salvar}><Icon id="check" />Salvar</Botao>
@@ -53,7 +61,16 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
       {pessoal && a.fonte === "usuario" && <Botao onClick={() => { voltarAlimento(a.key); commit(); closeSheet(); toast("Voltou para a TACO"); }}>Voltar para a TACO</Botao>}
     </div>
   </>;
-  openSheet(view);
+  openSheet(view, () => apagarRascunho(chave));
+}
+
+const AJUSTE = "comida:al:";
+/** #739 A folha de ajuste que ficou aberta quando a página recarregou volta. Devolve se abriu. */
+export function reabrirAjuste(): boolean {
+  const key = rascunhosCom(AJUSTE)[0]?.slice(AJUSTE.length);
+  const meu = FOODBASE.itens.find((x) => x.key === key), a = meu ?? ALIMENTOS_COMUNS.find((x) => x.key === key);
+  if (a) abrirAjuste(a, !!meu);
+  return !!a;
 }
 
 function LinhaAlimento({ a, pessoal }: { a: Alimento & { usos?: number }; pessoal: boolean }) {

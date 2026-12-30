@@ -48,6 +48,9 @@ const codigoDe = (e: HttpError) => (e.data as { code?: string } | null)?.code ??
 /** O convite não tem mais conserto nesta tela (vencido, usado, inexistente ou sem vaga): a tela troca para o aviso final. */
 export const conviteSemSaida = (e: unknown): boolean => e instanceof HttpError && ["convite_invalido", "sem_vagas"].includes(codigoDe(e));
 
+/** #741 Recusa definitiva: só ela apaga o rascunho. Sem vaga, limite, servidor fora e falta de rede são passageiros. */
+export const conviteRecusado = (e: unknown): boolean => e instanceof HttpError && codigoDe(e) === "convite_invalido";
+
 /** Texto humano de cada erro do cadastro (nunca o texto técnico do servidor, exceto a mensagem única do convite, que já é humana). */
 export function erroCadastro(e: unknown): string {
   if (e instanceof HttpError) {

@@ -31,7 +31,7 @@ export function PedidoEnvio({ aviso, onAceito, onRecusar, solto }: { aviso: Avis
     </dl>
     <p class="small sub">É opcional. Sem aceitar, o resto do app segue igual. Dá para retirar depois em Conta, Privacidade.</p>
     <p class="small">Ao tocar em Aceitar, você marca: “{aviso.frase}”.</p>
-    <a class="link44 tx" href="#privacidade?secao=operadores">Ler o texto</a>
+    <a class="link44" href="#privacidade?secao=operadores">Ler o texto</a>{/* linha própria: caixa de 44 px de verdade (não o .tx de link no meio do texto) */}
     <div class="aut-b">
       <Botao onClick={() => { lembrarRecusa(aviso); onRecusar(); }} disabled={busy}>Agora não</Botao>
       <Botao onClick={() => void aceitar()} disabled={busy}>{busy ? "Gravando…" : "Aceitar"}</Botao>{/* mesmo peso do "Agora não" */}

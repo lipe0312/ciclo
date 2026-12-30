@@ -1,7 +1,7 @@
 // Ponte entre o estado e o core: o que o app pergunta ao core (plano do dia, sugestão de carga) e
 // gravações compartilhadas entre telas (perfil, academia, dor, comida).
 import { C, S, calc, commit, perfilSync, today } from "./index.ts";
-import { SERVER, api, flush, send } from "../api/index.ts";
+import { SERVER, aoEntregar, api, filaGravada, flush, send } from "../api/index.ts";
 import { DOW, TZ, addDays, dowIdx, lsGet, lsSet, uid } from "../util.ts";
 import { getSemana, regenerar } from "../../screens/semana/estado.ts";
 
@@ -146,6 +146,7 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 export const estimateFood = C.estimateFood;
 export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
   /** #573 carboidrato e gordura (g): só leitura a mais; null/ausente = sem o dado ("—"). O kcal nunca sai deles. */ carb?: number | null; gord?: number | null }
+export interface ValoresRefeicao { kcal?: number; prot?: number }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
 export interface DietHist { date: string; before: number; after: number; adjust: number; tdee: number | null; trendKgWeek: number | null; code: string; reason: string }
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
@@ -277,16 +278,32 @@ export async function loadDiet() {
   commit();
 }
 
+/** #739 O registro ainda indo: a edição feita nesse meio-tempo espera o id do servidor. */
+const envios = new WeakMap<FoodRow, Promise<unknown>>();
+/** #739 o registro falhou ou ficou na fila: a linha só tem o id do aparelho, e um PUT com ele se perderia. */
+const semId = new WeakSet<FoodRow>();
+export const semIdDoServidor = (row: FoodRow) => semId.has(row);
+/** O corpo do registro que foi para a fila → a linha: quando a fila entregar, o id definitivo chega a ela. */
+const naFila = new WeakMap<object, FoodRow>();
+aoEntregar((body, resposta) => {
+  const row = naFila.get(body as object), id = (resposta as { id?: string } | null)?.id;
+  if (row && id) { row.id = id; semId.delete(row); commit(); }
+});
 /** `meal` omitido = pela palavra do texto ou pela hora. Outras telas (caixa do Claude) chamam só com o texto. */
-export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today) {
+export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: number | null; prot: number | null }, date = today, /** #739 chegou ou entrou na fila */ aoEnviar?: () => void) {
   if (meal === undefined) meal = C.guessMeal(text, hourNow());
   const e = estimarTexto(text), kcal = over ? over.kcal : e.kcal || null, prot = over ? over.prot : e.prot || null;
   lembrarLocal(e.partes);
   // #573 carb/gordura da mesma estimativa (com kcal/proteína dados, a estimativa do texto pode não ser o prato: fica sem o dado, como no servidor)
   const row: FoodRow = { id: uid(), date, text, kcal, prot, meal, source: "local", confidence: null, carb: over ? null : e.carb, gord: over ? null : e.gord };
   S.food.push(row);
-  send<{ id: string; carb?: number | null; gord?: number | null }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) })
-    .then((r) => { if (r?.id) { row.id = r.id; if (r.carb !== undefined) row.carb = r.carb; if (r.gord !== undefined) row.gord = r.gord; } commit(); }).catch(() => {});
+  const corpo = { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) };
+  naFila.set(corpo, row);
+  envios.set(row, send<{ id: string; carb?: number | null; gord?: number | null }>("POST", "/api/food", corpo).then((r) => {
+    if (r?.id) { row.id = r.id; if (r.carb !== undefined) row.carb = r.carb; if (r.gord !== undefined) row.gord = r.gord; } else if (SERVER) semId.add(row);
+    commit();
+    if (r || filaGravada()) aoEnviar?.(); // #739 fila só na memória (armazenamento cheio): o rascunho fica
+  }).catch(() => { semId.add(row); }));
   return row;
 }
 /** Quantidades de bebida entram na Comida sem preencher uma refeição. */
@@ -334,8 +351,12 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     row.source = "local"; row.confidence = null;
   }
   if (!Object.keys(body).length) return Promise.resolve(true);
-  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
-    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+  const desfazer = () => { Object.assign(row, antes, { id: row.id }); commit(); }; // o id pode ter chegado depois de `antes`
+  const enviar = () => send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(row.id)}`, body)
+    .then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { desfazer(); await recarregarDiaComida(row.date); return false; });
+  const indo = envios.get(row);
+  return indo ? indo.then(() => { if (!semId.has(row)) return enviar(); desfazer(); return false; }) : enviar();
 }
 /** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
 export async function recarregarDiaComida(date: string) {
@@ -359,10 +380,11 @@ export function deleteFood(id: string) {
     if (row?.bebida) { S.food.push(row); recalcularAlcool(row.date); commit(); }
   });
 }
-export function saveTemplate(name: string, text: string, meal: C.Meal | null) {
-  const e = C.estimateFood(text), t: Template = { id: uid(), name, meal, text, kcal: e.kcal || null, prot: e.prot || null };
+/** `v` = o que o cartão mostrava (com a correção da pessoa). O que faltar sai da mesma estimativa da tela; prato desconhecido fica sem número. */
+export function saveTemplate(name: string, text: string, meal: C.Meal | null, v: ValoresRefeicao = {}) {
+  const e = estimarTexto(text), t: Template = { id: uid(), name, meal, text, kcal: v.kcal ?? (e.kcal || null), prot: v.prot ?? (e.prot || null) };
   DIET.templates.push(t);
-  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
+  send<{ id: string }>("POST", "/api/meal-templates", { name, text, meal, ...(t.kcal != null ? { kcal: t.kcal } : {}), ...(t.prot != null ? { protein: t.prot } : {}) }).then((r) => { if (r?.id) t.id = r.id; commit(); }).catch(() => { DIET.templates = DIET.templates.filter((x) => x !== t); commit(); });
 }
 export function deleteTemplate(id: string) {
   DIET.templates = DIET.templates.filter((t) => t.id !== id);

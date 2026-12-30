@@ -7,9 +7,12 @@ import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts"
 import { limpador } from "./texto-livre.ts";
 import { devolverTranscricao, reservarTranscricao } from "./limites.ts";
 import { exigirEnvio, iaDaCloudflare } from "./terceiros.ts";
+import { marcarEnvio } from "./envio-unico.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
+import { buscarPorCodigo } from "./alimento-codigo.ts";
+import { MSG_NAO_ACHEI } from "@ciclo/core/comida-codigo";
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
@@ -139,6 +142,12 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     if (!r.meta.changes) throw new HttpError(404, "marca não encontrada");
     return json({ ok: true });
   });
+  // #572 produto por código de barras (Open Food Facts, com a autorização do item; sem ela, 403 e a tela pede). Não achado = 200 com a mensagem.
+  on("GET", "/api/food-codigo/:codigo", async (_req, env, p, u) => {
+    const r = await buscarPorCodigo(env, u.id, str(p.codigo, "codigo", 20)!);
+    if (r.achado) return json({ achado: true, produto: r.produto });
+    return json({ achado: false, motivo: r.motivo, mensagem: r.motivo === "nao_achado" ? MSG_NAO_ACHEI : "O Open Food Facts não respondeu agora. Tente de novo ou digite os valores." });
+  });
   on("GET", "/api/food-metricas", async (_req, env, _p, u) => json({ regras: await regrasMedias(env, u.id) }));
   on("PUT", "/api/food-metricas", async (req, env, _p, u) => json({ regras: await salvarRegrasMedias(env, u.id, await readJson(req, 2 * 1024)) }));
 
@@ -149,9 +158,9 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const text = (await limpador(env, u.id)).texto(str(b.text ?? (bebida ? "Bebida" : null), "text", 2000)!, 2000); // #231 antes de food_log e da caixa
     if (bebida) {
       const m = medidaIn(b), kcal = m ? kcalBebida(m.ml, m.teor) : null;
-      await env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
+      await env.DB.batch([env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
         VALUES (?1,?2,?3,?4,?5,?6,0,?6,0,'local',?7,1,?8,?9)`)
-        .bind(u.id, fid, d, text, meal, kcal, Date.now(), m?.ml ?? null, m?.teor ?? null).run();
+        .bind(u.id, fid, d, text, meal, kcal, Date.now(), m?.ml ?? null, m?.teor ?? null), ...marcarEnvio(env, u.id, u.envio, fid)]);
       return json({ id: fid, meal, kcal, prot: 0, bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado: false }, 201);
     }
     const given = { kcal: num(b.kcal, "kcal", 0, 20000, false), prot: num(b.protein, "protein", 0, 1000, false) };
@@ -166,6 +175,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
         .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now(), carb, gord),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
       ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
+      ...marcarEnvio(env, u.id, u.envio, fid),
     ]);
     return json({ id: fid, meal, kcal, prot, carb, gord }, 201);
   });
@@ -316,10 +326,10 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const kcal = num(b.kcal, "kcal", 0, 20000, false) ?? (est.kcal || null), prot = num(b.protein, "protein", 0, 1000, false) ?? (est.prot || null);
     const tid = id();
     // o teto de 20 é checado no mesmo comando (atômico)
-    const r = await env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)
+    const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE (SELECT COUNT(*) FROM meal_template WHERE user_id = ?1) < ?9`)
-      .bind(u.id, tid, name, meal, text, kcal, prot, Date.now(), MAX_TEMPLATES).run();
-    if (!r.meta.changes) throw new HttpError(409, `até ${MAX_TEMPLATES} refeições salvas`);
+      .bind(u.id, tid, name, meal, text, kcal, prot, Date.now(), MAX_TEMPLATES), ...marcarEnvio(env, u.id, u.envio, tid, "meal_template")]);
+    if (!r!.meta.changes) throw new HttpError(409, `até ${MAX_TEMPLATES} refeições salvas`);
     return json({ id: tid }, 201);
   });
   on("DELETE", "/api/meal-templates/:id", async (_req, env, p, u) => {

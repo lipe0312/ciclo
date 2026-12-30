@@ -151,6 +151,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 /* peças */
 .row{display:flex;align-items:center;gap:var(--sp-3)}
 .between{justify-content:space-between} .wrapx{flex-wrap:wrap} .start{align-items:flex-start}
+.rascunho-aviso{row-gap:0}.rascunho-aviso>.botao{margin-inline:calc(var(--sp-3) * -1)} /* #739 na mesma linha ou embaixo, o texto do botão alinha com o aviso */
 .stack>*+*{margin-top:var(--gap-cartao)}
 .grid{display:grid;gap:var(--gap-cartao);grid-template-columns:minmax(0,1fr)}
 .grid>*{min-width:0}

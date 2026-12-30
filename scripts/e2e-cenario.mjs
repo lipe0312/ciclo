@@ -746,6 +746,10 @@ async function teclado(c) {
     ok(await c.esperar("location.hash === '#academias' && !!document.querySelector('.pp')", 8000), `o assistente de Academias não abriu (${await c.hash()}: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)})`);
     await c.clicar("Continuar");
     await digitarLetraALetra(c, "#ass-nome", NOME_ACAD);
+    // #739 app morto no meio: o assistente volta no mesmo passo, com o nome
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar(`document.querySelector('#ass-nome')?.value === ${JSON.stringify(NOME_ACAD)}`, 10000), "o assistente não voltou no passo do nome");
   }, c);
   await passo("Academias (passo a passo completo): o nome aceita letra a letra", async () => {
     await c.abrir(`${BASE}/#academias/novo`);
@@ -756,6 +760,13 @@ async function teclado(c) {
     await digitarLetraALetra(c, "textarea[aria-label='Dia típico']", "café com ovo");
   }, c);
 }
+
+// ---------- #739 interrupções: esconder e voltar (ligação, outro app) e recarregar no meio (app morto) ----------
+const esconder = (c) => c.ev("Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))");
+const voltarAoApp = (c) => c.ev("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new Event('focus'))");
+const escreverEm = (c, seletor, texto) => c.ev(`(() => { const t = document.querySelector(${JSON.stringify(seletor)}); t.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(t), 'value').set.call(t, ${JSON.stringify(texto)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const valorDe = (c, seletor) => c.ev(`document.querySelector(${JSON.stringify(seletor)})?.value ?? null`);
+const RASCUNHOS = "(localStorage.getItem('ciclo:v1:rascunhos') ?? '')";
 
 // ---------- #139 sem academia: Primeiros passos → Gerar semana → faixa; cadastrar a 1ª academia e refazer → a faixa some ----------
 const semanaApi = (c) => c.ev(`fetch('/api/week?date=' + ${HOJE_JS}).then((r) => r.json())`);
@@ -1666,6 +1677,31 @@ async function diario(c) {
     await c.ev(`document.querySelector('#checkin a[href="#comida/${ontem}"]').click()`);
     ok(await c.esperar(`location.hash === '#comida/${ontem}'`, 5000), `o atalho foi para ${await c.ev("location.hash")}`);
   }, c);
+  await passo("#739 nota do checkout e folha do cardio sobrevivem a esconder, voltar e recarregar; o botão segue alcançável com a tela baixa", async () => {
+    await c.abrir(`${BASE}/#diario/checkout`);
+    ok(await c.esperar("!!document.querySelector('#coNote')", 10000), "sem o checkout");
+    await escreverEm(c, "#coNote", "dia corrido (fictício)");
+    await c.ev("document.querySelector('#checkout .dia-lin-cardio').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #coSteps')", 5000), "a folha do cardio não abriu");
+    await escreverEm(c, "#coSteps", "4321");
+    await esconder(c); await voltarAoApp(c);
+    igual([await valorDe(c, "#coNote"), await valorDe(c, "#coSteps")], ["dia corrido (fictício)", "4321"], "depois de esconder e voltar");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.sheet.open #coSteps')?.value === '4321'", 10000), "a folha do cardio não voltou com os passos");
+    igual(await valorDe(c, "#coNote"), "dia corrido (fictício)", "a nota depois de recarregar");
+    ok(await c.esperar("document.querySelector('#checkout').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso de rascunho recuperado");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 480, deviceScaleFactor: 1, mobile: true });
+    const alcanca = (sel) => c.ev(`(() => { const b = ${sel}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const a = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height >= 44 && b.contains(a); })()`);
+    ok(await alcanca("[...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto')"), "com a tela baixa o Pronto da folha não é alcançável");
+    await c.clicar("Fechar", ".sheet.open");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "a folha não fechou");
+    ok(await alcanca("document.querySelector('#checkout .dia-acao')"), "com a tela baixa o botão do checkout não é alcançável");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    ok(!(await c.ev(RASCUNHOS)).includes("4321"), "fechar a folha devia apagar o rascunho dela");
+    await c.clicar("Descartar rascunho do checkout", "#checkout");
+    ok(await c.esperar(`document.querySelector('#coNote').value === '' && ${RASCUNHOS} === ''`, 4000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
+  }, c);
 }
 
 
@@ -2217,7 +2253,7 @@ async function comida(c) {
   await passo("escrever o que está claro vira cartão com anel e rótulo, e o Desfazer tira", async () => {
     await escrever("3 ovos e 2 pães");
     ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 1", 8000), "o cartão não apareceu");
-    const t = await c.ev("document.querySelector('.cm-ref').innerText");
+    const t = await c.ev("document.querySelector('.cm-thread .cm-ref').innerText"); // a barra Por refeição também usa .cm-ref
     ok(/das kcal vêm da proteína/.test(t), `sem o rótulo da proporção: ${t.slice(0, 120)}`);
     ok(await c.ev("!!document.querySelector('.cm-ref svg.cm-anel')"), "sem o anel");
     ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
@@ -2248,6 +2284,36 @@ async function comida(c) {
     igual(await cartoes(), 1, "o 1º toque não pode apagar");
     await c.clicar("Confirmar: apagar", ".cm-editando");
     ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o 2º toque não apagou");
+  }, c);
+  await passo("#739 prévia, texto do composer e edição aberta voltam depois de recarregar; descartar e sair limpam", async () => {
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cv-campo')", 8000), "sem o composer");
+    await escrever("um pouco de arroz com frango");
+    ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
+    await escreverEm(c, ".cv-campo", "meio abacate (fictício)");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.cv-campo')?.value === 'meio abacate (fictício)' && !!document.querySelector('.cm-ref.pendente')", 10000), `não voltou: ${(await c.texto()).replace(/\s+/g, " ").slice(-200)}`);
+    ok(await c.esperar("document.querySelector('.cm-thread').innerText.includes('Rascunho recuperado')", 4000), "sem o aviso");
+    await c.clicar("Descartar texto e prévias", ".cm-thread");
+    ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelector('.cv-campo').value === '' && ${RASCUNHOS} === ''`, 5000), `descartar devia limpar: ${await c.ev(RASCUNHOS)}`);
+    await escrever("3 ovos e 2 pães");
+    ok(await c.esperar("!!document.querySelector('.cm-thread .cm-ed:not([disabled])')", 10000), "sem refeição registrada para editar");
+    await c.ev("document.querySelector('.cm-thread .cm-ed:not([disabled])').click()");
+    ok(await c.esperar("!!document.querySelector('.cm-editando textarea')", 4000), "a edição não abriu");
+    await escreverEm(c, ".cm-editando textarea", "arroz, frango e salada (fictício)");
+    await esconder(c);
+    await c.recarregar();
+    ok(await c.esperar("document.querySelector('.cm-editando textarea')?.value === 'arroz, frango e salada (fictício)'", 10000), "a edição aberta não voltou");
+    ok(await c.esperar("(() => { const r = document.querySelector('.cm-editando textarea')?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()", 4000), "a edição recuperada ficou fora da tela");
+    igual(await c.ev("document.querySelectorAll('.cm-thread .rascunho-aviso').length"), 1, "um aviso de rascunho por vez");
+    await c.clicar("Descartar edição", ".cm-editando");
+    ok(await c.esperar(`!document.querySelector('.cm-editando') && ${RASCUNHOS} === ''`, 4000), "descartar a edição não limpou");
+    // devolve o dia sem refeição para os passos seguintes
+    await c.ev("document.querySelector('.cm-thread .cm-ed').click()");
+    await c.clicar("Apagar", ".cm-editando");
+    await c.clicar("Confirmar: apagar", ".cm-editando");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "a refeição do passo não saiu");
   }, c);
   // #426 resumo do dia: coluna rola até o cartão, faixa compacta aparece e volta ao resumo, troca de dia (seta e arrastar), abas
   await passo("resumo: a coluna da refeição rola até o cartão e a faixa compacta aparece e volta", async () => {
@@ -2314,6 +2380,31 @@ async function comida(c) {
     ok(await c.esperar("!!document.querySelector('.cm-dia-grade .cm-ref.pendente')", 4000), "a prévia sumiu na troca de aba");
     await c.clicar("Registrar", ".cm-ref.pendente");
     ok(await c.esperar("!document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
+  }, c);
+  await passo("#572 código de barras: sem câmera fica a digitação; número inválido avisa; sem a busca, os valores do rótulo viram prévia e só o Adicionar dela grava", async () => {
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer");
+    const registrados = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length");
+    const antes = await registrados();
+    await c.ev("document.querySelector('.cv-mais button').click()");
+    ok(await c.esperar("!!document.querySelector('.menu [role=menuitem]')", 4000), "o + não abriu");
+    await c.clicar("Ler código de barras", ".menu");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #lc-num')", 8000), "a folha do leitor não abriu com o campo do número");
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-aviso')", 8000), "Chrome sem câmera: a folha devia dizer para digitar o número");
+    const preencher = (sel, v) => c.ev(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(t, ${JSON.stringify(v)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await preencher("#lc-num", "7891234567890"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    ok(await c.esperar("!!document.querySelector('#lc-num-erro')", 3000), "dígito verificador errado sem aviso");
+    await preencher("#lc-num", "7891234567895"); await c.ev("document.querySelector('.lc-digitar').requestSubmit()");
+    // cenário local: o item do Open Food Facts não está em vigor, então a busca não sai e a tela leva a digitar os valores
+    ok(await c.esperar("!!document.querySelector('.sheet .lc-sem')", 8000), "sem a busca, devia oferecer digitar os valores");
+    await c.clicar("Digitar os valores", ".sheet");
+    ok(await c.esperar("!!document.querySelector('#lc-nome')", 3000), "sem o cartão dos valores do rótulo");
+    await preencher("#lc-nome", "Iogurte fictício, 1 pote"); await preencher("#lc-kcal", "120"); await preencher("#lc-prot", "10,5");
+    await c.clicar("Adicionar", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && !!document.querySelector('.cm-ref.pendente')", 6000), "o produto devia virar prévia");
+    igual(await registrados(), antes, "nada gravado antes do Adicionar da prévia");
+    await c.clicar("Adicionar", ".cm-ref.pendente");
+    ok(await c.esperar(`!document.querySelector('.cm-ref.pendente') && document.querySelectorAll('.cm-thread .cm-ref:not(.pendente)').length === ${antes + 1}`, 8000), "a prévia não virou registro");
   }, c);
   await passo("seta atualiza a URL sem rolar nem mostrar o Voltar; link com data abre o dia e o resumo; datas ruins caem em hoje", async () => {
     const dia = (n) => c.ev(`(() => { const d = new Date(Date.now() - 864e5 * ${n}); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); })()`);
