@@ -154,8 +154,8 @@ export const faceIdRecente = (reauthAt: number | null | undefined, now: number, 
   reauthAt != null && reauthAt <= now + 60_000 && now - reauthAt <= janelaMs;
 
 // ---- conta nova = vazia ----
-/** O que uma conta recém-criada pode ter além da linha em `user`: credenciais, a sessão do cadastro e o aceite. Nada de seed. */
-export const TABELAS_CONTA_NOVA = ["passkeys", "sessions", "recovery_codes", "consent"] as const;
+/** O que uma conta recém-criada pode ter além da linha em `user`: credenciais, a sessão do cadastro, o aceite e o registro da passkey criada (#779). Nada de seed. */
+export const TABELAS_CONTA_NOVA = ["passkeys", "sessions", "recovery_codes", "consent", "conta_evento"] as const;
 /** Tabelas (por contagem de linhas da conta) que deveriam estar vazias e não estão. */
 export function contaNovaVazia(contagem: Record<string, number>, permitidas: readonly string[] = TABELAS_CONTA_NOVA): string[] {
   return Object.keys(contagem).filter((t) => contagem[t] > 0 && !permitidas.includes(t)).sort();

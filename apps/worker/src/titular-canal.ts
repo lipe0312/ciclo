@@ -11,6 +11,7 @@ import {
   validarConferir, validarDesfazerCanal, validarPedidoCanal, validarRespondido, type AssuntoCanal, type PedidoCanal, type TipoCanal,
 } from "@ciclo/core";
 import { OWNER_AINDA, SEM_RESPOSTA, exigirFaceIdAdmin, hex, logStmt, naoEhMaisAdmin, owner, rnd } from "./auth-conta.ts";
+import { registrarEvento } from "./conta-eventos.ts";
 import { carenciaDe, semExclusao, semResposta, type Carencia } from "./conta-carencia.ts";
 import { diaSql } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
@@ -121,7 +122,9 @@ export function registerCanal(on: (method: string, path: string, h: Handler) => 
     if (dia) throw new HttpError(400, dia);
     const i = impedimento(a, await carenciaDe(env, p.id!), v.valor.tipo, now);
     if (i) throw conflito(i.erro, i.code);
-    return (v.valor.tipo === "eliminar_conta" ? abrirExclusao : bloquear)(env, u, p.id!, v.valor, now);
+    const exclusao = v.valor.tipo === "eliminar_conta", r = await (exclusao ? abrirExclusao : bloquear)(env, u, p.id!, v.valor, now);
+    await registrarEvento(req, env, p.id!, { tipo: exclusao ? "exclusao_pedida" : "bloqueio_pedido", por: "administracao" }, now); // #779 na conta da pessoa; o que foi recusado já lançou
+    return r;
   });
 
   // a administração escreveu ao e-mail do cadastro (data, código e como desfazer): só então as 48 h começam a contar

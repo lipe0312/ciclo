@@ -15,6 +15,7 @@ import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
 import { carenciaDaLinha, erroCarencia } from "./conta-carencia.ts";
 import { destinoSemTexto } from "@ciclo/core/entrar-retomar";
+import { registrarEvento, registrarFalhaEntrada } from "./conta-eventos.ts";
 import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
@@ -137,10 +138,16 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (glob === "fechado") return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
   // state inválido só conta no IP (é aleatório: somá-lo no global deixaria 20 IPs pôr o Google em Turnstile para todos).
   // O global soma só o que passou pelo Google: sub desconhecido e e-mail ≠ convite.
+  let entrando = true; // #779 até ler o state, supõe entrada; conectar e criar conta não são tentativa de entrar
+  /** #779 Entrada recusada: conta no total do dia, por último. Cancelar e Google fora do ar não passam por aqui. */
+  const recusar = async (tela: string, c: CodigoGoogle) => {
+    if (entrando) await registrarFalhaEntrada(req, env, null, "google", now);
+    return voltar(comCodigo(tela, c), [LIMPA_COOKIE]);
+  };
   const falha = async (tela: string, c: CodigoGoogle) => {
     await anotarFalha(env, fk, now);
     if (c !== "state") await anotarFalhaGlobal(env, "google", now);
-    return voltar(comCodigo(tela, c), [LIMPA_COOKIE]);
+    return recusar(tela, c);
   };
   const state = url.searchParams.get("state") ?? "";
   if (!STATE_RE.test(state)) return falha("#entrar", "state");
@@ -150,6 +157,7 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (!row || row.expires_at <= now) return falha("#entrar", "state");
   let d: DadosGoogle;
   try { d = JSON.parse(row.data) as DadosGoogle; } catch { return falha("#entrar", "state"); }
+  entrando = d.intencao === "entrar";
   let tela = telaDe(d.intencao);
   if (glob === "turnstile" && !(d.ts && turnstileLigado(env)) && d.intencao !== "vincular") return voltar(comCodigo(tela, "limite"), [LIMPA_COOKIE]);
   const doNavegador = cookie(req, GOOGLE_COOKIE) ?? "";
@@ -159,15 +167,15 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (d.intencao === "entrar" && volta !== "#hoje") tela += `?volta=${encodeURIComponent(volta)}`;
   if (url.searchParams.get("error")) return voltar(comCodigo(tela, "cancelado"), [LIMPA_COOKIE]); // a pessoa cancelou no Google
   const code = url.searchParams.get("code") ?? "";
-  if (!CODE_RE.test(code)) return voltar(comCodigo(tela, "token"), [LIMPA_COOKIE]);
+  if (!CODE_RE.test(code)) return recusar(tela, "token");
 
   const troca = await trocarCodigo(req, env, code, d.verifier);
-  if (!troca.ok) return voltar(comCodigo(tela, troca.erro), [LIMPA_COOKIE]);
+  if (!troca.ok) return troca.erro === "token" ? recusar(tela, "token") : voltar(comCodigo(tela, troca.erro), [LIMPA_COOKIE]);
   // #232 assinatura RS256 primeiro (chaves do Google fora do ar → "fora", genérico); as claims só do texto verificado
   const ass = await verificarIdTokenGoogle(troca.idToken, now);
   if (!ass.ok) return ass.erro === "token" ? await falha(tela, "token") : voltar(comCodigo(tela, "fora"), [LIMPA_COOKIE]); // fora do ar não conta
   const v = validarIdToken(ass.claims, { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
-  if (!v.ok) return voltar(comCodigo(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token"), [LIMPA_COOKIE]);
+  if (!v.ok) return recusar(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token");
   const id = v.valor;
 
   if (d.intencao === "entrar") return await entrar(req, env, id, now, falha, tela, volta);
@@ -206,10 +214,11 @@ async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number,
     cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL AND u.role = 'user')", condArgs: [uid, id.sub],
     reauth: googleReautenticou(id.authTime, now), avisoOk: await avisoDeAparelho(env, uid, req, now), // só com auth_time recente (max_age)
   });
-  await env.DB.batch([
+  const res = await env.DB.batch([
     env.DB.prepare("UPDATE user_google SET last_used_at = ?3 WHERE user_id = ?1 AND sub = ?2").bind(uid, id.sub, now),
     s.stmt,
   ]);
+  if (res[1]?.meta.changes) await registrarEvento(req, env, uid, { tipo: "entrada", meio: "google" }, now); // #779 só se a sessão nasceu
   return voltar(sessaoNova(volta), [LIMPA_COOKIE, s.cookie]);
 }
 
@@ -246,6 +255,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   }
   const ok = await env.DB.prepare("SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3").bind(ih, uid, now).first();
   if (!ok) return voltar(comCodigo(tela, (await contasNaoDono(env)) >= teto ? "sem_vagas" : "convite"), [LIMPA_COOKIE]);
+  await registrarEvento(req, env, uid, { tipo: "entrada", meio: "google" }, now);
   return voltar(sessaoNova("#personalizar"), [LIMPA_COOKIE, s.cookie]); // #398 conta nova pelo Google passa pelo passo 2 de 3 (Personalize o seu tema) antes do Hoje
 }
 
@@ -264,5 +274,6 @@ async function vincular(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGo
     if (e instanceof Error && /UNIQUE/i.test(e.message)) return voltar(comCodigo(tela, /user_id/.test(e.message) ? "ja_tem_google" : "outra_conta"), [LIMPA_COOKIE]);
     throw e;
   }
+  await registrarEvento(req, env, d.uid, { tipo: "google_ligado" }, now);
   return voltar(comCodigo(tela, "conectado"), [LIMPA_COOKIE]);
 }

@@ -37,6 +37,8 @@ export const TENTATIVAS_MAX = 5;
 /** Face ID para apagar (`janelaMs` do faceIdRecente). */
 export const JANELA_APAGAR_MS = 60_000;
 export const RETENCAO_PEDIDO_MS = 90 * DIA_MS;
+/** #779 Guarda do registro de segurança da conta (eventos-conta.ts). Se mudar, mude também no registro das operações. */
+export const GUARDA_EVENTOS_DIAS = 180;
 
 export const confirmacaoExpirada = (expiraEm: number, now: number) => now >= expiraEm;
 /** Decisão do dono (22/12): o pedido do canal nunca executa antes de 48 h, contadas da resposta à pessoa (`executarRespondido`), para
@@ -152,7 +154,7 @@ export const TABELAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 };
 /** Só saem (inteiras) na eliminação da conta: sem elas a conta não entra. De `profile_history`, por categoria, saem só os campos. */
 export const TABELAS_SO_DA_CONTA: readonly string[] = [
-  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "invites", "admin_log", "rate_limit",
+  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "invites", "admin_log", "conta_evento", "rate_limit",
   "auth_challenge", "mcp_token", "oauth_code", "oauth_code_usado", "push_subscription", "user_google", "chave_ia", "chave_ia_uso", "chave_ia_evento",
   "chave_ia_chamada", "espelho_uso", "espelho_token", "espelho_conta",
 ];
@@ -356,6 +358,7 @@ export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito" | "base"> & { dado
     { nome: "Objetivo, nível, prioridades, dias e tempo de treino", base: SAUDE },
     { nome: "Preferências da tela e quais IAs você usa", base: CONTRATO },
     { nome: "Passkeys, códigos, sessões, aparelhos, acessos da sua IA e entrada com o Google", base: "Contrato dos Termos (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX)" },
+    { nome: `Registro de segurança: entradas e tentativas, passkeys, Google, códigos novos, saídas, exportação, conectores de IA, reset de acesso e pedidos de exclusão ou bloqueio (sai em ${GUARDA_EVENTOS_DIAS} dias)`, base: "Legítimo interesse na segurança (art. 7º, IX)" },
     { nome: "Aceites dos textos", base: "Obrigação de provar o aceite (art. 8º, § 2º)" },
     { nome: "Convite, último acesso, registro da administração e limites contra abuso", base: "Legítimo interesse (art. 7º, IX)" },
     { nome: "Marca de revisão de idade, se houver", base: "Regra de 18 anos dos Termos e proteção de menores (art. 7º, V e IX)" },

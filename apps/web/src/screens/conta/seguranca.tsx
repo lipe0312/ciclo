@@ -19,6 +19,7 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { Menu } from "../../lib/ui/menu.tsx";
 import { Grupo } from "./grupo.tsx";
 import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
+import { baixarNoToque } from "../../lib/tela-lenta/no-toque.ts";
 import { FolhaGoogle, FolhaPasskeys, adicionarPasskey } from "./seguranca-folhas.tsx";
 import type { EstadoSeguranca, Google, Passkey } from "./seguranca-folhas.tsx";
 
@@ -26,6 +27,7 @@ interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: 
 interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google; admin?: InfoAdmin /* #288 só a administração */ }
 const VIA: Record<string, string> = { recuperacao: " (código)", google: " (Google)" };
 
+const eventos = baixarNoToque(() => import("./eventos.tsx")); // #779
 const paraLogin = () => { limparNavegador(); location.hash = "#entrar"; location.reload(); };
 
 export function Seguranca() {
@@ -64,6 +66,7 @@ export function Seguranca() {
   agora.current = { soPasskey, minimo: dev?.admin?.passkeysMin, google: dev?.google, passkeys: dev?.passkeys.length ?? 0 };
   const estadoAgora = () => agora.current;
   const recarregar = () => load().catch(() => {});
+  const abrirPasskeys = () => openSheet(() => <FolhaPasskeys estado={estadoAgora} onMudou={recarregar} />);
 
   // #558 (D-06) grupos Aparelhos, Entrar e Se perder o aparelho (Linhas num Cartao de vidro); cada ação pede o mesmo de antes
   return <div class="aj">
@@ -102,7 +105,7 @@ export function Seguranca() {
     {/* #558 Entrar: cada Linha abre o detalhe numa folha (./seguranca-folhas.tsx); as ações e o que elas pedem são os de antes */}
     <Grupo titulo="Entrar">
       <Linha icone="key" titulo="Face ID e passkeys" valor={dev ? <span class="num">{dev.passkeys.length}</span> : undefined}
-        onClick={() => openSheet(() => <FolhaPasskeys estado={estadoAgora} onMudou={recarregar} />)} />
+        onClick={abrirPasskeys} />
       {dev?.google?.disponivel && <Linha icone="user" titulo="Entrar com o Google" sub={dev.google.conectado ? dev.google.email ?? undefined : "Em aparelhos sem Face ID"} valor={dev.google.conectado ? "conectado" : "desligado"}
         onClick={() => openSheet(() => <FolhaGoogle estado={estadoAgora} onMudou={recarregar} />)} />}
       {Outro && <Linha icone="info" titulo="Entrar em outro aparelho" sub="Android, Windows, QR code e chave física"
@@ -114,6 +117,10 @@ export function Seguranca() {
 
     {dev?.admin && <TrocaEmail info={dev.admin} />}
 
+
+    {!soPasskey && <Grupo titulo="Atividade">
+      <Linha icone="clock" titulo="Atividade da conta" sub={dev?.admin ? "Entradas, passkeys e exportação" : "Entradas, passkeys, exportação e conectores de IA"} onClick={() => { eventos((m) => m.abrirEventos({ passkeys: abrirPasskeys, admin: !!dev?.admin, google: !!dev?.google?.disponivel })); }} />
+    </Grupo>}
 
     <Grupo titulo="Se perder o aparelho" nota="Ver códigos novos pede o Face ID e invalida os antigos.">
       <Linha icone="key" titulo="Códigos de recuperação" valor={dev ? <span class="num">{dev.codigosRestantes} de 8</span> : undefined} />

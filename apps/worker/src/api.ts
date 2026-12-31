@@ -15,6 +15,7 @@ import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exe
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
+import { registrarEvento } from "./conta-eventos.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia, outroTreinoDoDia } from "./treino-gerado.ts";
@@ -123,16 +124,18 @@ on("PATCH", "/api/account", async (req, env, _p, u) => {
   return json({ ok: true, account: { ...(await account(env, u)), onboardingDoneAt: at }, onboarding: st });
 });
 
-on("GET", "/api/account/export", async (_req, env, _p, u) => {
+on("GET", "/api/account/export", async (req, env, _p, u) => {
   if (u.role === "owner") exigirFaceIdAdmin(u); // #234 o export da administração traz convites e log: Face ID (passkey) recente
-  return json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
+  const copia = await exportAccount(env, u.id);
+  await registrarEvento(req, env, u.id, { tipo: "exportacao" });
+  return json(copia, 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
 });
 
 // #616 a rota antiga não apaga mais na hora: pede e confirma a eliminação da conta (carência de 7 dias, titular.ts)
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await corpo(req);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
-  return eliminarConta(env, u);
+  return eliminarConta(req, env, u);
 });
 
 on("GET", "/api/account/tokens", async (_req, env, _p, u) => {
@@ -154,12 +157,14 @@ on("POST", "/api/account/tokens", async (req, env, _p, u) => {
   const escopo = b.escopo == null ? "ler escrever" : oneOf(b.escopo, "escopo", ["ler", "ler escrever"] as const);
   const t = await newMcpToken();
   await env.DB.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(t.id, u.id, t.hash, label, now, escopo).run();
+  await registrarEvento(req, env, u.id, { tipo: "conector_ligado" }, now);
   return json({ id: t.id, label, createdAt: now, escopo, token: t.token, aviso: "copie agora: o token não aparece de novo" }, 201);
 });
 
-on("DELETE", "/api/account/tokens/:id", async (_req, env, p, u) => {
+on("DELETE", "/api/account/tokens/:id", async (req, env, p, u) => {
   const r = await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND user_id = ?2 AND revoked_at IS NULL").bind(p.id, u.id, Date.now()).run();
   if (!r.meta.changes) throw new HttpError(404, "token não encontrado");
+  await registrarEvento(req, env, u.id, { tipo: "conector_desligado" });
   return json({ ok: true });
 });
 

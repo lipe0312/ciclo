@@ -154,9 +154,10 @@ test("aceite LGPD versionado: versão nova obriga novo aceite", () => {
   assert.deepEqual(consentPendente([{ doc: "termos", versao: "velha" }, { doc: "termos", versao: CONSENT_VERSAO.termos }, { doc: "privacidade", versao: CONSENT_VERSAO.privacidade }]), []);
 });
 
-test("conta nova = vazia: só credenciais, sessão e aceite podem ter linhas", () => {
-  assert.deepEqual([...TABELAS_CONTA_NOVA].sort(), ["consent", "passkeys", "recovery_codes", "sessions"]);
+test("conta nova = vazia: só credenciais, sessão, aceite e o registro da passkey criada podem ter linhas", () => {
+  assert.deepEqual([...TABELAS_CONTA_NOVA].sort(), ["consent", "conta_evento", "passkeys", "recovery_codes", "sessions"]);
   assert.deepEqual(contaNovaVazia({ passkeys: 1, sessions: 1, recovery_codes: 8, consent: 2, gym: 0, profile: 0 }), []);
+  assert.deepEqual(contaNovaVazia({ conta_evento: 1 }), [], "#779 a passkey do cadastro no registro de segurança");
   assert.deepEqual(contaNovaVazia({ passkeys: 1, gym: 1, profile: 1, day_plan: 0 }), ["gym", "profile"]);
 });
 

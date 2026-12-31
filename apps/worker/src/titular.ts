@@ -8,6 +8,7 @@ import {
 } from "@ciclo/core";
 import { AUTH_LIMIT, CLEAR_SESSION, exigirFaceIdDoPapel, exigirMesmaConta, hex, rnd } from "./auth-conta.ts";
 import { carenciaDe, erroCarencia } from "./conta-carencia.ts";
+import { registrarEvento } from "./conta-eventos.ts";
 import { contaLiberada, erroRevisao } from "./conta-revisao.ts";
 import { diaSql, donaComOutras } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
@@ -85,7 +86,7 @@ async function exigirPasskeyParaApagar(env: Env, u: AuthUser, now: number, tipo:
 }
 
 /** Confirma (quem chama já conferiu Face ID e palavra): conta → carência de 7 dias e sai de todo aparelho; categoria → executando. */
-async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promise<Response> {
+async function confirmar(req: Request, env: Env, u: AuthUser, id: string, now: number): Promise<Response> {
   const p = await ler(env, u.id, id);
   if (!p) throw naoAchado();
   const destino = estadoAoConfirmar(p.tipo), atual = estadoAgora(p, now);
@@ -126,6 +127,7 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   }
   // #618 categoria não tem carência: apaga já (se falhar no meio, o cron retoma)
   if (!conta && await tentarPedido(env, id, now, true)) return json({ ok: true, pedido: saida((await ler(env, u.id, id)) ?? novo, now) });
+  if (conta) await registrarEvento(req, env, u.id, { tipo: "exclusao_pedida" }, now);
   return json({ ok: true, pedido: saida(novo, now) }, 200, conta && u.via === "sessao" ? { "Set-Cookie": CLEAR_SESSION } : {});
 }
 
@@ -201,10 +203,10 @@ export async function desfazer(env: Env, u: { id: string }, id: string, now: num
 }
 
 /** A rota antiga (`DELETE /api/account`): pede e confirma a eliminação da conta, com as mesmas regras das rotas novas. */
-export async function eliminarConta(env: Env, u: AuthUser, now = Date.now()): Promise<Response> {
+export async function eliminarConta(req: Request, env: Env, u: AuthUser, now = Date.now()): Promise<Response> {
   await exigirPasskeyParaApagar(env, u, now, async () => "eliminar_conta");
   const { pedido } = await pedir(env, u.id, "eliminar_conta", null, now);
-  return confirmar(env, u, pedido.id, now);
+  return confirmar(req, env, u, pedido.id, now);
 }
 
 const temProvaParaDesfazer = (u: AuthUser, now: number) => u.via === "dev" || (u.via === "sessao" && podeDesfazer(u, now));
@@ -251,7 +253,7 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
     const now = Date.now();
     await exigirPasskeyParaApagar(env, u, now, async () => (await ler(env, u.id, p.id!))?.tipo ?? "eliminar_conta");
     if (!palavraConfere(b.palavra)) throw new HttpError(400, 'digite "apagar" para confirmar');
-    return confirmar(env, u, p.id!, now);
+    return confirmar(req, env, u, p.id!, now);
   });
 
   on("POST", "/api/titular/pedidos/:id/desfazer", async (req, env, p, u) => {

@@ -14,6 +14,7 @@ import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites } from "./limites.ts";
 import { purgeEnvios } from "./envio-unico.ts";
+import { guardarCtx, purgeEventos } from "./conta-eventos.ts";
 import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
 import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, MSG_IA_CONTA_ADMIN, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
@@ -171,6 +172,7 @@ export default {
   // #744 Todo caminho passa por aqui: exceção que escapar vira 500 genérico com código, e o log leva área, classe e ambiente.
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     definirAmbienteLog(env);
+    guardarCtx(req, ctx); // #779 o registro de segurança grava depois da resposta
     const area = areaDe(new URL(req.url).pathname);
     try { return await comRastro(await rotear(req, env, ctx), area); }
     catch (e) { return e instanceof HttpError ? e.resposta(e.status >= 500 ? logarErro("worker", area, e) : undefined) : erroInterno(logarErro("worker", area, e)); }
@@ -203,6 +205,7 @@ export default {
       rotina("auth", () => purgeAuth(env, c.scheduledTime)); // sessões vencidas, desafios e convites velhos (#54)
       rotina("limites", () => purgeLimites(env, c.scheduledTime)); // falhas de login e uso diário antigos (#56)
       rotina("envios", () => purgeEnvios(env, c.scheduledTime)); // chaves de envio com mais de 30 dias (#740)
+      rotina("eventos", () => purgeEventos(env, c.scheduledTime)); // registro de segurança com mais de 180 dias (#779)
       rotina("oauth", () => purgeOauth(env, c.scheduledTime)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)
       rotina("previas", () => purgePrevias(env, c.scheduledTime)); // prévias do MCP vencidas há mais de 1 dia (#81)
       rotina("rotinas-chat", () => rodarRotinas(env, c.scheduledTime)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)
