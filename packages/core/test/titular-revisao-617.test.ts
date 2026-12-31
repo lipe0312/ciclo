@@ -70,7 +70,7 @@ test("sobra: onde a linha pulada pode ter conteúdo antigo, a verificação não
 
 test("profile_history: a linha nova pode copiar o valor antigo, então a sobra conta todas; medidas leva a prévia da correção", () => {
   assert.equal(condicaoDeSobra("profile_history"), null);
-  assert.deepEqual(COPIAS_DA_CATEGORIA.medidas, [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }]);
+  assert.deepEqual(COPIAS_DA_CATEGORIA.medidas, [{ tabela: "mcp_previa", onde: "kind IN ('treino_corrigir')" }]);
 });
 
 test("espelho: só o e-mail do dono do app; sem ele configurado, ninguém", () => {

@@ -2,7 +2,7 @@
 // (wrangler dev) num cenário próprio. Sobe `dev:cenario vazio` na CENARIO_PORTA (padrão 8801) e o derruba no fim; com CICLO_URL usa
 // um cenário já no ar (CENARIO = nome dele, padrão vazio). Contas fictícias e-2-e. Falha no primeiro passo errado e diz qual. Só localhost.
 // Cobre: lista e orçamento, comida simular → confirmar, idempotência, isolamento entre contas, token vencido/de outra conta,
-// escopo ler bloqueando escrita, corrigir/desfazer com prévia, editar os vagos (#87) e o treino (semana, série, trocar).
+// escopo ler bloqueando escrita, perfil só com prévia (#781), corrigir/desfazer com prévia, editar os vagos (#87) e o treino (semana, série, trocar).
 import { MCP_ORCAMENTO_BYTES, MCP_ORCAMENTO_INSTRUCOES, MCP_ORCAMENTO_LISTA } from "@ciclo/core";
 import { comandos } from "./cenarios/index.mjs";
 import { ctxReal } from "./dev-cenario.mjs";
@@ -175,6 +175,27 @@ async function main() {
       ok((await tool(w, "ciclo_comida_desfazer", { confirmar: d.token })).voltaram === 1, "desfazer edição");
       ok((await comida(A)).some((x) => x.text === "Não lembro (estimativa)"), "não voltou");
       ok((await api(A, "DELETE", `/api/food/${r.data.id}`)).status === 200, "limpar");
+    });
+    await passo("#781 perfil: objetivo e prioridades só gravam com a prévia confirmada; outra conta, token usado e perfil mudado no meio não gravam", async () => {
+      const w = ta["ler escrever"], perfil = async () => (await api(A, "GET", `/api/state?date=${hoje()}`)).data.profile;
+      const pedido = { perfil: { goal: { id: "forca", statement: "Ficar mais forte" }, subPriorities: ["peito_sup", "dorsal"] } };
+      const antes = JSON.stringify(await perfil());
+      for (const nome of ["ciclo_perfil_atualizar", "ciclo_salvar_perfil"]) {
+        const p = await tool(w, nome, pedido);
+        ok(p.previa === true && /^prv_/.test(p.token) && p.mudancas.some((m) => m.campo === "objetivo" && m.depois === "Ficar mais forte") && /confirmar/.test(p.proximoPasso), `${nome}: ${JSON.stringify(p).slice(0, 300)}`);
+        ok(JSON.stringify(await perfil()) === antes, `${nome} gravou sem confirmar`);
+      }
+      const velha = await tool(w, "ciclo_perfil_atualizar", pedido), p = await tool(w, "ciclo_perfil_atualizar", pedido);
+      ok(/não encontrada/.test((await tool(tb["ler escrever"], "ciclo_perfil_atualizar", { confirmar: p.token })).erro ?? ""), "a B confirmou a prévia da A");
+      ok((await tool(w, "ciclo_perfil_atualizar", { confirmar: p.token })).salvo === true, "confirmar não gravou");
+      const depois = await perfil();
+      ok(depois.goal.id === "forca" && depois.subPriorities.join() === "peito_sup,dorsal" && depois.minutes === 60, `perfil: ${JSON.stringify(depois).slice(0, 300)}`);
+      ok((await tool(w, "ciclo_perfil_atualizar", { confirmar: p.token })).jaConfirmado === true, "segunda confirmação não é idempotente");
+      ok(/mudaram desde a prévia/.test((await tool(w, "ciclo_perfil_atualizar", { confirmar: velha.token })).erro ?? ""), "prévia velha gravou por cima");
+      ok(JSON.stringify(await perfil()) === JSON.stringify(depois), "o perfil mudou depois do sim");
+      const solta = await tool(w, "ciclo_preferencias", { comida_aprovacao: "nunca" });
+      ok(solta.previa === true && /^prv_/.test(solta.token), `afrouxar a comida sem prévia: ${JSON.stringify(solta).slice(0, 200)}`);
+      ok((await tool(w, "ciclo_preferencias")).comida_aprovacao === "sempre", "a preferência mudou sem confirmar");
     });
     await passo("#498 valores informados: prévia = gravado (itens, kcal, proteína) e confirmar devolve o gravado", async () => {
       const w = ta["ler escrever"];

@@ -155,14 +155,20 @@ test("ciclo_buscar: acha 'joelho' nas notas de 2 meses atrás (FTS), sem acento,
 test("Primeiros passos 100% pelo connector (MCP simulado) → perfil válido e onboarding concluído", async () => {
   const env = makeEnv();
   const tok = await token(env, "nova");
+  // #781 cada salvamento é prévia → sim da pessoa → confirmar
+  const salvarPerfil = async (args: Record<string, unknown>) => {
+    const pv = await tool(env, tok, "ciclo_salvar_perfil", args);
+    assert.equal(pv.previa, true, JSON.stringify(pv));
+    return tool(env, tok, "ciclo_salvar_perfil", { confirmar: pv.token });
+  };
   // a conversa simulada: o Claude lê o contexto, pergunta e salva aos poucos
   assert.equal((await tool(env, tok, "ciclo_contexto", {})).vazio, "sem_perfil");
-  await tool(env, tok, "ciclo_salvar_perfil", { perfil: { goal: { id: "bracos_ombros", statement: "Braços e ombros maiores mantendo a cintura", horizonWeeks: 12 } } });
-  await tool(env, tok, "ciclo_salvar_perfil", { perfil: { subPriorities: ["ombro_lat", "biceps", "triceps_longa"], level: 1 } });
-  await tool(env, tok, "ciclo_salvar_perfil", { perfil: { daysUsual: ["seg", "ter", "qui", "sex"], daysTarget: 4, minutes: 60, weekStart: "seg" } });
-  await tool(env, tok, "ciclo_salvar_perfil", { perfil: { sex: "m", age: 30, heightCm: 178, weightKg: 75 } });
+  await salvarPerfil({ perfil: { goal: { id: "bracos_ombros", statement: "Braços e ombros maiores mantendo a cintura", horizonWeeks: 12 } } });
+  await salvarPerfil({ perfil: { subPriorities: ["ombro_lat", "biceps", "triceps_longa"], level: 1 } });
+  await salvarPerfil({ perfil: { daysUsual: ["seg", "ter", "qui", "sex"], daysTarget: 4, minutes: 60, weekStart: "seg" } });
+  await salvarPerfil({ perfil: { sex: "m", age: 30, heightCm: 178, weightKg: 75 } });
   await tool(env, tok, "ciclo_memoria_salvar", { fato: "treina de noite depois do trabalho" });
-  const fim = await tool(env, tok, "ciclo_salvar_perfil", { perfil: { diet: { mode: "leve" } }, concluirPrimeirosPassos: true });
+  const fim = await salvarPerfil({ perfil: { diet: { mode: "leve" } }, concluirPrimeirosPassos: true });
   assert.equal(fim.salvo, true);
   const st = (await ok(call(env, "GET", `/api/state?date=${D}`, { user: "nova" }))).data;
   assert.equal(st.onboarding, "concluido");

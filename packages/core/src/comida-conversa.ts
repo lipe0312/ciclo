@@ -11,6 +11,8 @@ import { macrosDosItens } from "./comida-macros.ts";
 
 export const COMIDA_APROVACAO = ["sempre", "so_duvidas", "nunca"] as const;
 export type ComidaAprovacao = (typeof COMIDA_APROVACAO)[number];
+/** #781 `para` dispensa prévia que `de` ainda mostra? (a lista vai da mais cuidadosa à mais solta) */
+export const afrouxaAprovacao = (de: ComidaAprovacao, para: ComidaAprovacao): boolean => COMIDA_APROVACAO.indexOf(para) > COMIDA_APROVACAO.indexOf(de);
 export const COMIDA_APROVACAO_NM: Record<ComidaAprovacao, string> = { sempre: "Sempre", so_duvidas: "Só nas dúvidas", nunca: "Nunca" };
 /** Prévia: token de uso único, preso à conta, vale 15 min. */
 export const PREVIA_MS = 15 * 60_000;

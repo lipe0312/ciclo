@@ -132,7 +132,7 @@ test("valores informados, vários dias: cada dia na sua data, gravado = prévia 
 test("teto de sanidade: valor absurdo informado não grava sem pergunta, mesmo com aprovação 'nunca'; o valor fica na prévia", async () => {
   const env = makeEnv();
   const a = await conta(env, "ana");
-  await tool(env, a.token, "ciclo_preferencias", { comida_aprovacao: "nunca" });
+  await a.c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });
   const p = await tool(env, a.token, "ciclo_comida_registrar", { texto: "almoço: feijoada", valores: "informados",
     itens: [{ nome: "Feijoada", quantidade: "3 pratos", g: 1500, kcal: 2400, proteina: 160, fonte: "estimativa", refeicao: "almoco" }] });
   assert.equal(p.previa, true, "volta como pergunta");

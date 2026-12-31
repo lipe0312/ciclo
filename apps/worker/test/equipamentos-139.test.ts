@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXERCISE_BY_ID } from "@ciclo/core";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, mcpPerfil } from "./fakes.ts";
 
 const D = "2026-11-16"; // segunda
 const perfil = { data: { level: 1, priorities: ["ombro", "biceps", "triceps"], minutes: 60, daysTarget: 3, daysUsual: ["seg", "qua", "sex"], places: ["casa"], goal: { id: "bracos_ombros", statement: "objetivo fictício" } } };
@@ -42,7 +42,7 @@ test("sem academia: semana, plan-day e MCP usam o que a pessoa marcou (e só iss
   assert.equal(previa.equipamento, "sem_academia");
   assert.match(previa.avisoEquipamento, /marcou/);
   assert.ok(previa.itens.every((i: any) => (EXERCISE_BY_ID[i.id]?.eq ?? []).every((q) => MARCADOS.includes(q))));
-  const p = await mcp(env, t.data.token, "ciclo_perfil_atualizar", { perfil: { equipamentos: ["kettle"] } });
+  const p = await mcpPerfil(env, t.data.token, { perfil: { equipamentos: ["kettle"] } });
   assert.equal(p.status, 200, p.text);
   assert.deepEqual((await c("GET", `/api/state?date=${D}`)).data.profile.equipamentos, ["kettle"]);
 });
