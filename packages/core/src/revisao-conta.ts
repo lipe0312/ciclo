@@ -8,11 +8,14 @@ export const CODIGO_REVISAO = "conta_revisao";
 /** Texto do 423 (app, MCP): sem idade nem dado da conta. */
 export const MSG_REVISAO = "Conta em revisão: o uso está pausado. Abra o app para ver o motivo, exportar ou apagar os seus dados.";
 
-/** O ÚNICO caminho de /api que uma conta em revisão usa: ver a conta (e o aviso), exportar, apagar, sair de todos os aparelhos e
- *  ver ou retirar os consentimentos (aceitar continua barrado). Lista fechada: rota nova nasce barrada. Entrar, Face ID de novo e sair ficam em /auth. */
+/** O ÚNICO caminho de /api que uma conta em revisão usa: ver a conta (e o aviso), exportar, apagar (a rota antiga e o pedido do
+ *  titular, só de ELIMINAÇÃO DA CONTA: a de categoria é recusada na rota), sair de todos os aparelhos e ver ou retirar os
+ *  consentimentos (aceitar continua barrado). Lista fechada: rota nova nasce barrada. Entrar, Face ID de novo e sair ficam em /auth. */
 export const ROTAS_LIVRES_REVISAO: readonly string[] = ["GET /api/account", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all",
-  "GET /api/account/consents", "POST /api/account/consent/revogar"];
-export const livreEmRevisao = (metodo: string, caminho: string) => ROTAS_LIVRES_REVISAO.includes(`${metodo} ${caminho}`);
+  "GET /api/account/consents", "POST /api/account/consent/revogar", "GET /api/titular/pedidos", "POST /api/titular/pedidos",
+  "POST /api/titular/pedidos/:id/confirmar", "POST /api/titular/pedidos/:id/desfazer"];
+const LIVRES_RE = ROTAS_LIVRES_REVISAO.map((r) => new RegExp(`^${r.replace(/:\w+/g, "[^/]+")}$`));
+export const livreEmRevisao = (metodo: string, caminho: string) => LIVRES_RE.some((re) => re.test(`${metodo} ${caminho}`));
 
 /** Idade informada abaixo do mínimo. Aceita número ou só dígitos (a IA às vezes manda texto); zero, vazio e lixo não contam. */
 export function idadeDeMenor(v: unknown): boolean {

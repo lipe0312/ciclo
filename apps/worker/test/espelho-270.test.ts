@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { contaPorConvite, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, envConta, treino, doDono } from "./conta-helpers.ts";
 import { CANARIO, PII } from "../../../packages/core/test/espelho-fixture.ts";
 
 const P = "/api/dev/espelho";
@@ -17,10 +17,13 @@ async function duasContas() {
   const env = staging();
   const d = await treino(env);
   const uidD = await uidDe(env, d.cookie);
+  doDono(env, uidD);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidD}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   const uidB = await uidDe(env, b.cookie);
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
+  doDono(env, uidD); // o espelho vale para uma conta por vez, a do dono: quem age como B troca antes
   return { env, d, b, uidD, uidB };
 }
 
@@ -89,6 +92,7 @@ test("dois lotes gravando a mesma tabela em contas diferentes, intercalados, nã
   const cargas: Record<string, string | null> = { d: null, b: null };
   const enviar = async (quem: "d" | "b", n: number) => {
     const lotes = quem === "d" ? lD : lB, cookie = quem === "d" ? d.cookie : b.cookie;
+    doDono(env, quem === "d" ? uidD : uidB);
     const r = await call(env, "POST", url(n, lotes.length, cargas[quem]), { user: cookie, body: lotes[n - 1] });
     assert.equal(r.status, 200, `${quem} lote ${n}: ${r.text}`);
     cargas[quem] = r.data.carga ?? null;
@@ -118,15 +122,18 @@ test("dois lotes gravando a mesma tabela em contas diferentes, intercalados, nã
   assert.ok(miudo.ok);
   if (!miudo.ok) return;
   const corpoMiudo = lotesDoEspelho(miudo.espelho, 1_000_000)[0];
+  doDono(env, uidD);
   const d1 = await call(env, "POST", url(1, 2, null), { user: d.cookie, body: lD[0] });
   assert.equal(d1.status, 200);
   const vD = db.prepare("SELECT versao FROM conta_versao WHERE user_id = ?").get(uidD).versao;
   db.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET versao = excluded.versao").run(uidB, vD);
   const antesB = JSON.stringify(db.prepare("SELECT * FROM measurement WHERE user_id = ?").all(uidB));
+  doDono(env, uidB);
   const cruzado = await call(env, "POST", url(2, 2, d1.data.carga), { user: b.cookie, body: corpoMiudo });
   assert.equal(cruzado.status, 409, cruzado.text);
   assert.equal(cruzado.data.code, "lote");
   assert.equal(JSON.stringify(db.prepare("SELECT * FROM measurement WHERE user_id = ?").all(uidB)), antesB, "B não recebeu nada");
+  doDono(env, uidD);
   const controle = await call(env, "POST", url(2, 2, d1.data.carga), { user: d.cookie, body: corpoMiudo });
   assert.equal(controle.status, 200, controle.text);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM measurement WHERE user_id = ? AND date = '2026-10-07'").get(uidD).n, 1, "o controle entrou na conta dona");

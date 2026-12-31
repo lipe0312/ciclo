@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { CONSENT_VERSAO } from "@ciclo/core";
 import { CATALOGO, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, conteudoDoItem, itensExigidosNoCadastro } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
-import { call, fakeD1 } from "./fakes.ts";
+import { call, fakeD1, executarPedidos } from "./fakes.ts";
 import { cadastro, contaPorConvite, convite, dono, envConta, registrar } from "./conta-helpers.ts";
 
 /** #376 o aceite no formato novo leva a versão exibida de cada item (o app sempre manda): aqui, a vigente do catálogo do teste. */
@@ -203,6 +203,7 @@ test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só 
   assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 403, "apagar a conta, esta sim, ainda pede Face ID recente");
   env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?2 WHERE user_id = ?1").run(uid, Date.now());
   const del = await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" });
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(del.status, 200, del.text);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = ?1").get(uid).n, 0, "apagar a conta apaga todo o histórico");
 });
@@ -244,6 +245,7 @@ test("isolamento: a revogação, o estado e o histórico de uma conta não alter
   assert.equal(JSON.stringify(linhas(env, ub)), snapB, "o user_id do corpo foi ignorado: nada mudou na Bia");
   // apagar a conta da Ana não leva as linhas da Bia
   assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(JSON.stringify(linhas(env, ub)), snapB);
   assert.equal(linhas(env, ua).length, 0);
 });

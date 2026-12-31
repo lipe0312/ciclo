@@ -51,10 +51,10 @@ export function conferirFila(): Q[] {
   const disco = lsGet<Q[]>(QK, []), ids = new Set(disco.map(idDe)), foi = (q: Q) => vistos.has(idDe(q)) && !ids.has(idDe(q));
   for (let i = queue.length; i--;) if (foi(queue[i]!)) queue.splice(i, 1);
   for (const q of [...noAr.keys()]) if (foi(q)) noAr.delete(q);
-  for (const q of queue) { // #739 o que a outra aba já soube do item (dono, coberto, "não são meus") a cópia daqui não desfaz
+  for (const q of queue) { // #739 o que a outra aba já soube do item (dono, coberto, "não são meus") a cópia daqui não desfaz (sem conta e sem o campo é o item antigo, ainda sem resposta: #619)
     const d = disco.find((x) => idDe(x) === idDe(q));
     if (!d) continue;
-    if (q.semDono !== undefined && d.semDono === undefined) { q.conta = d.conta; delete q.semDono; }
+    if (q.semDono !== undefined && d.semDono === undefined && d.conta) { q.conta = d.conta; delete q.semDono; }
     for (const k of ["velho", "naoDe"] as const) if (d[k]) q[k] = [...new Set([...(q[k] ?? []), ...d[k]!])];
   }
   return disco.filter((q) => !vistos.has(idDe(q)));
@@ -67,7 +67,8 @@ function gravarFila() {
 }
 /** #740 A pessoa saiu: nada do que estava na fila ou no ar volta para o aparelho. */
 export function esvaziarFila() { queue.length = 0; noAr.clear(); vistos = new Set(); }
-const changed = () => { gravarFila(); listeners.forEach((f) => f()); };
+/** A fila mudou: grava no aparelho e avisa a tela (quem mexe nela fora daqui, como o apagar de uma categoria #619, chama). */
+export const changed = () => { gravarFila(); listeners.forEach((f) => f()); };
 /** #740 Falhou vezes demais para tentar sozinho: espera a rede, o app voltar ou o toque. */
 export const parado = (q: Q) => (q.tentativas ?? 0) >= ENVIO_TENTATIVAS;
 let enviando = false;
@@ -227,8 +228,8 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
   if (!quieto && r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
-  if (r.status === 423 && data?.code === "conta_revisao") { marcarLocal(true); if (!quieto) paraEntrar("revisao"); } // #565
-  if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false))) marcarLocal(false); // #565 liberada
+  if (contaPresa(r.status, data)) { marcarLocal(data.code === "conta_revisao" || "carencia"); if (!quieto) paraEntrar("revisao"); } // #565 #620
+  if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false && !data.carenciaAte && !data.bloqueadoAte))) marcarLocal(false); // #565 liberada
   if (r.ok && queue.length && path.startsWith("/api/state")) void import("./fila.ts").then((m) => m.contaPronta(queue, changed), () => {}); // #740
   if (r.status === 403 && data?.code === "conta_admin") { marcarPapel(true); paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
   if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) { marcarPapel(data?.papel === "owner"); marcarLocal(false); } // #268 sessão nova (ou saída): a revisão se descobre de novo; #311 o papel vem junto
@@ -250,13 +251,15 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
 }
 
 /** #633 Rotas que abrem sem sessão: nelas o app não busca dado nenhum. */
-export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca)\b/.test(h);
+export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca|pedido)\b/.test(h);
 
-/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
-export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
+/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem
+ *  sessão (#620: e a consulta do pedido). "revisao" = conta presa: abre a tela do motivo que está valendo. */
+export function paraEntrar(modo?: "faceid" | "aceite" | "revisao" | "carencia") {
+  if (modo === "revisao" && emRevisao === "carencia") modo = emRevisao;
   const h = location.hash, noEntrar = /^#entrar\b/.test(h);
-  // #565 a revisão passa por cima de outro modo do #entrar (ex.: a conta foi marcada durante o re-aceite)
-  if (/^#(convite|privacidade|termos|seguranca)\b/.test(h) || (noEntrar && (modo !== "revisao" || h.includes("modo=revisao")))) return;
+  // #565 a conta presa (revisão ou carência) passa por cima de outro modo do #entrar (ex.: a conta foi marcada durante o re-aceite)
+  if (/^#(convite|termos|privacidade|seguranca|pedido)\b/.test(h) || (noEntrar && (!/^[rc]/.test(modo!) || h.includes("modo=" + modo)))) return;
   const volta = noEntrar ? new URLSearchParams(h.split("?")[1]).get("volta") || "#hoje" : h && h !== "#" ? h : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
@@ -264,10 +267,13 @@ export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
 /** #565 Conta em revisão: o app só mostra a tela da revisão (o servidor barra o resto). No aparelho fica só a marca, sem idade, para
  *  o aviso aparecer também sem rede (nunca o treino salvo); sai quando a conta é liberada ou a pessoa sai. */
 const RVK = "ciclo:v1:revisao";
-let emRevisao = lsGet<boolean>(RVK, false) === true;
-const marcarLocal = (v: boolean) => { if (v !== emRevisao) { emRevisao = v; lsSet(RVK, v); } };
-export const souContaEmRevisao = () => emRevisao;
-export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && e.status === 423 && (e.data as { code?: string } | null)?.code === "conta_revisao";
+// #620 "carencia" = marcada para ser apagada ou bloqueada a pedido: a mesma trava no app, com outra tela
+type Presa = boolean | "carencia";
+let emRevisao = lsGet<Presa>(RVK, false);
+const marcarLocal = (v: Presa) => { if (v !== emRevisao) { emRevisao = v; lsSet(RVK, v); } };
+export const souContaEmRevisao = () => !!emRevisao;
+const contaPresa = (status: number, data: unknown) => status === 423 && /^conta_/.test((data as { code?: string } | null)?.code!);
+export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && contaPresa(e.status, e.data);
 
 /** #268/#311 Conta de administração: o app só mostra a administração e não busca dado de treino. Quem diz é o servidor (login, cadastro,
  *  recuperação e /api/account); o aparelho lembra, para abrir sem pedir o treino. O 403 conta_admin fica de reserva. Só a marca, sem dado. */
@@ -290,7 +296,7 @@ export const ehContaAdmin = (e: unknown) => e instanceof HttpError && e.status =
 /** #234/#287 Abre Conta → Pessoas. Fica onde está nas telas que abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas
  *  da própria Conta, que a administração usa. */
 export function paraAdministracao() {
-  if (/^#(convite|entrar|termos|privacidade|seguranca|conta)\b/.test(location.hash)) return;
+  if (/^#(convite|entrar|termos|privacidade|seguranca|pedido|conta)\b/.test(location.hash)) return;
   location.hash = "#conta/pessoas";
 }
 

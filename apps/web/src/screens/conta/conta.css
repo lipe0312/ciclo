@@ -65,3 +65,16 @@
 .conta-detalhe>.conta>h1{margin:0}
 /* #311 primário parado no formulário (ex.: "Separar a conta de administração" sem e-mail): legível no claro; o motivo vai escrito abaixo */
 .conta-form .botao.pri:disabled{opacity:1;background:none;box-shadow:none;color:var(--sub);border-color:var(--borda-ctrl)}
+/* #621 pedido pelo contato */
+.pc-confirma{display:grid;gap:var(--sp-3);outline:none}
+.pc-confirma p{margin:var(--sp-1) 0 0}
+.conta-form .conta-convite{outline:none}
+.pc-topo{display:grid;gap:var(--sp-3);outline:none;margin-bottom:var(--sp-3)}
+.pc-responder{display:grid;gap:var(--sp-2);padding:var(--sp-3);border-radius:var(--r-btn);background:var(--sup-2);box-shadow:inset 3px 0 0 var(--warn)}
+.pc-responder p{margin:0}
+.pc-texto{margin:0;padding:var(--sp-3);max-height:320px;overflow:auto;border-radius:var(--r-btn);background:var(--sup);font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.pp-atraso,.pp-responder{margin-bottom:var(--sp-3)}
+.pp-atraso{box-shadow:inset 0 0 0 1px var(--bad)}
+.note.pp-atraso svg,.pp-atraso strong{color:var(--bad)}
+.pp-atraso p,.pp-responder p{margin:var(--sp-1) 0 0}
+.pp-responder button{margin-top:var(--sp-2)}

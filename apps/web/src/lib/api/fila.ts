@@ -1,5 +1,5 @@
 import { ENVIO_TENTATIVAS, ENVIO_VALIDADE_MS, destinoDoEnvio, dependeDe, impressaoDoEnvio, recuoDoEnvio } from "@ciclo/core/envio-unico";
-import { uid } from "../util.ts";
+import { lsGet, uid } from "../util.ts";
 import { saidaPendente } from "../saida/marca.ts";
 import { api, avisarRecusa, conferirFila, conferirSerie, contaNaFila, destaConta, entregue, escritaDePerfil, filaRetida, HttpError, marcarEnviando, marcarRecusa, parado, perfilDaConta, rotaPublica } from "./index.ts";
 import type { Q } from "./index.ts";
@@ -115,6 +115,9 @@ export async function chaveDoArquivo(path: string, arquivo: Blob): Promise<strin
 }
 
 async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null) {
+  // #619 só quem já apagou uma categoria neste aparelho baixa a limpeza da fila; sem ela, nada sai
+  if (lsGet("ciclo:v1:purga", null)) (await import("./purga.ts")).aplicarPurgas(fila, mudou);
+  const presas = new Set<string>(); // #619 o cookie é de outra conta: o resto desta daria o mesmo, e não passa na frente
   let falhas = 0;
   marcarRecusa(false);
   const depois = new Set(fila.filter((q, i) => caiu.has(q) || presoPor(q, fila.slice(0, i).filter((a) => caiu.has(a)))));
@@ -127,25 +130,23 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     const conta = contaNaFila(item);
     const atual = perfilDaConta.atual();
     if (soPerfilDaConta !== undefined && (!perfil || !conta || conta !== soPerfilDaConta)) continue;
-    if (perfil && conta && conta !== atual) continue;
+    // #619 item sem dono (fila de antes do #360) não sai em conta nenhuma nem ganha dono por suposição: vira "sem dono" e a pessoa
+    // responde (#739). Aparência (#398) e perfil sem dono são descartados: um perfil legado não identifica de quem é.
+    if (!conta) { if (perfil || item.path === APARENCIA) fila.splice(lugar, 1); else item.semDono = 1; mudou(); continue; }
+    if (perfil && conta !== atual) continue;
     // #360 item de outra conta fica preso à conta de origem (nem sai com a sessão desta, nem some); volta a sair quando ela voltar
-    if (conta && atual && conta !== atual) continue;
-    // #398 a preferência de aparência nunca sai sem dono (não vai com a sessão de quem abriu o app depois)
-    // (item legado sem dono: é só aparência, descarta em vez de ficar preso para sempre e contar na faixa de offline)
-    // Uma entrada de perfil legada não identifica o dono. Nunca a envie usando a sessão atual.
-    if (!conta && (perfil || item.path === APARENCIA)) { fila.splice(lugar, 1); mudou(); continue; }
+    if ((atual && conta !== atual) || presas.has(conta)) continue;
     // #740 recusado, parado, no recuo ou atrás de alguém que não foi: fica, e os independentes seguem
     if (item.chave && !item.falha && !item.insistiu && Date.now() - (item.em ?? Infinity) > ENVIO_VALIDADE_MS) { item.falha = "Esperou mais de 30 dias neste aparelho."; mudou(); } // o servidor já não o reconheceria: só com a pessoa
     if (item.falha || (parado(item) && !temTela(item)) || Date.now() < Math.max(temTela(item) || caiu.has(item) ? 0 : item.depois ?? 0, esperaDaConta(fila, conta)) || presoPor(item, fila.slice(0, lugar))) continue;
-    // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
-    // antes do #360, sem dono, sai com a conta da tela, como antes
+    // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie)
     // #630 há quanto tempo a escrita do perfil espera: se o campo foi corrigido depois, o servidor não a grava
     const b = item.body as { espera?: number };
     const corpo = perfil && item.em ? { ...b, espera: (b.espera ?? 0) + Math.max(0, Date.now() - item.em) } : b; // relógio atrasado não perde o item
     if (!perfil && !item.chave) { item.chave = uid(); mudou(); } // #740 item de antes da chave: gravada antes de sair
     marcarEnviando(true);
     try {
-      const r = await api(item.method, item.path, corpo, undefined, conta ?? atual, item.chave);
+      const r = await api(item.method, item.path, corpo, undefined, conta, item.chave);
       tropecos = 0; caiu.delete(item); superar(item, fila);
       conferirSerie(item.method, item.path, r);
       entregue(item.body, r);
@@ -159,6 +160,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
         if (item.path === APARENCIA && code === "reauth") { item.precisaFaceId = true; mudou(); } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
         daConta.add(item);
         if (e.status === 401 || e.status === 423 || code === "aceite") { for (const q of fila) if (contaNaFila(q) === conta) daConta.add(q); return; } // os próximos dariam o mesmo
+        if (code === "conta_mudou") presas.add(conta);
         continue;
       }
       if (destino === "tentar") {

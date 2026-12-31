@@ -47,7 +47,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-27", sha256: "817cca152f875eb606231fdb666735a8f80c427384b26aad2a850431bce98838", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
+    doc: "privacidade", versao: "2026-12-27", sha256: "bb9b35d6c3fc33e685ee0bab8fd40d0e7801488d9d56b965573434bc446b6d28", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",

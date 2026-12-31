@@ -53,7 +53,7 @@ O que acontece com cada item:
 | T9 | sem dono, 1 | nenhuma | Y | **pergunta** |
 | T10 | sem dono | qualquer | nenhuma (sem sinal, ou página de antes de uma sessão nova) | espera |
 | T11 | sem dono | qualquer | administração | espera: não sobe nem pergunta |
-| T12 | antigo, sem conta e sem o campo | como hoje | como hoje | retido espera; sem marca, sai como antes (#360) |
+| T12 | antigo, sem conta e sem o campo | como hoje | como hoje | retido espera; sem marca, **pergunta** (#619: não ganha dono por suposição; perfil e aparência saem da fila) |
 | T13 | sem dono, 1, nascido sem marca e sem conta conhecida | nenhuma | Y | **pergunta** (nunca sobe sozinho para quem entrar) |
 
 A **pergunta** fica logo abaixo do cabeçalho: só quantidade e tipo, nunca o conteúdo; tipos que contariam algo da saúde (dor, medidas, Chat, perfil e o que não estiver na lista comum) aparecem como "outros registros". Ela avisa que o enviado entra na conta de quem toca e que Descartar apaga de vez. Três respostas:

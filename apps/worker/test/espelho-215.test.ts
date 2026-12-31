@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { contaPorConvite, dono, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, dono, envConta, treino, doDono } from "./conta-helpers.ts";
 import { CANARIO, FID1, PII, PID, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
 
 const P = "/api/dev/espelho";
@@ -24,6 +24,7 @@ async function cenario() {
   const env = staging();
   const d = await treino(env);
   const uidD = await uidDe(env, d.cookie);
+  doDono(env, uidD);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidD}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   const uidB = await uidDe(env, b.cookie);
@@ -87,7 +88,9 @@ test("import: diário, água, sono, álcool, medidas, comida, metas, modelos e d
 test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o token do anterior, na ordem, da mesma conta e sem limpeza no meio; B intacta", async () => {
   const { env, d, b, uidD, uidB, antesB } = await cenario();
   // B também pode receber espelho: o token da carga de D, mesmo assim, não vale na sessão de B
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
+  doDono(env, uidD); // o espelho vale para uma conta por vez: a do dono
   let antesB2 = "";
   const e = exportCanario() as Record<string, any>;
   const f0 = e.food_log[0];
@@ -115,7 +118,9 @@ test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o tok
         // mesma versão de conta em B: só o user_id no token separa as duas
         const vD = env.DB.raw.prepare("SELECT versao FROM conta_versao WHERE user_id = ?").get(uidD).versao;
         env.DB.raw.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET versao = excluded.versao").run(uidB, vD);
+        doDono(env, uidB);
         assert.equal((await enviar(2, r.data.carga, b.cookie)).status, 409, "token de outra conta");
+        doDono(env, uidD);
         assert.equal((await enviar(3, r.data.carga)).status, 409, "fora de ordem");
       }
     } else assert.equal(r.data.carga, undefined, "o último não devolve token: a carga acabou");
@@ -144,8 +149,12 @@ test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o tok
 
 test("o mesmo espelho em duas contas do staging: IDs gravados derivam da conta, sem colisão em food_log e pain", async () => {
   const { env, d, b, uidD, uidB } = await cenario();
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
-  for (const c of [d.cookie, b.cookie]) { const r = await call(env, "POST", P, { user: c, body: exportCanario() }); assert.equal(r.status, 200, r.text); }
+  for (const [c, uid] of [[d.cookie, uidD], [b.cookie, uidB]]) {
+    doDono(env, uid); // o espelho vale para uma conta por vez: a do dono
+    const r = await call(env, "POST", P, { user: c, body: exportCanario() }); assert.equal(r.status, 200, r.text);
+  }
   const ids = (uid: string) => env.DB.raw.prepare("SELECT id FROM food_log WHERE user_id = ? UNION ALL SELECT id FROM pain WHERE user_id = ?").all(uid, uid).map((x: any) => x.id);
   const [a, bb] = [ids(uidD), ids(uidB)];
   assert.equal(a.length, 6);

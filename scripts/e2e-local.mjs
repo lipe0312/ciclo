@@ -135,10 +135,11 @@ await etapa("tempo de /api/state e /api/home (meta < 150 ms)", async () => {
   check(t1 < 150 && t2 < 150, `state ${t1} ms · home ${t2} ms`);
   return `state ${t1} ms · home ${t2} ms`;
 });
-await etapa("exportar e apagar a conta de teste", async () => {
+await etapa("exportar e pedir a exclusão da conta de teste", async () => {
   const ex = await api("GET", "/api/account/export");
   check(ex.formato === "ciclo-export-1" && ex.session.length === 1, "export incompleto");
-  await api("DELETE", "/api/account", { confirm: "APAGAR" });
+  const r = await api("DELETE", "/api/account", { confirm: "APAGAR" }); // #616 entra em carência; quem apaga é o executor (#618)
+  check(r.pedido?.estado === "em_carencia", "a exclusão não entrou em carência");
 });
 
 

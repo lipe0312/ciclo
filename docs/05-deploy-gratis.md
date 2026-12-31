@@ -32,7 +32,7 @@ Teste sempre na ordem mais barata. Tudo com dados fictícios; produção só no 
   1. Na conta de **administração** da produção: Conta → Pessoas → ligue o espelho da sua conta de treino (Face ID).
   2. Na conta de **treino** da produção: Conta → Privacidade e dados → **Cópia semanal para o staging** → **Gerar token** (Face ID). Copie o token (`cesp_…`): ele aparece uma vez só.
   3. No Mac: `npx wrangler secret put ESPELHO_TOKEN --env staging --config apps/worker/wrangler.jsonc` e cole o token quando o wrangler pedir (nunca na linha de comando, em arquivo ou no git). A origem da produção já está em `vars.ESPELHO_ORIGEM` do `env.staging`.
-  4. No staging, a conta-espelho é a única conta de treino com o espelho ligado pela administração do staging (com 0 ou 2+ o cron recusa, código `destino`).
+  4. No staging, a conta-espelho é a única conta de treino do dono (mesmo e-mail do secret `OWNER_EMAIL`, também na produção) com o espelho ligado pela administração do staging; marca em outra conta não vale (sem nenhuma, o cron recusa com o código `destino`). Uma vez: `npx wrangler secret put OWNER_EMAIL --env staging --config apps/worker/wrangler.jsonc`.
   5. Para parar: **Revogar** no mesmo lugar (ou desligar o espelho na administração). O token vence sozinho em 90 dias: gere outro e repita o passo 3.
 
 ## Checklist final do deploy (copie e siga em ordem, ~30 min)
@@ -116,6 +116,22 @@ Local: as mesmas linhas em `apps/worker/.dev.vars`. Sem as chaves o app funciona
 - **Android (Chrome):** funciona no navegador e instalado; toque em "Ligar aviso" na aba Hoje (precisa de um toque para o navegador deixar pedir a permissão).
 - **iPhone (iOS 16.4 ou mais novo):** o Safari só entrega push para o app **instalado na Tela de Início** (Compartilhar → Adicionar à Tela de Início, abrir pelo ícone). **Fora do PWA, no Safari comum, não existe aviso com a tela bloqueada**: o descanso vibra (quando o aparelho deixa) e apita só com a tela ligada. O app mostra esse aviso na aba Hoje.
 - Segurança: o servidor só envia push para endpoints de serviços conhecidos (FCM, Mozilla, Apple, Windows), o push não leva dados pessoais e cada conta só dispara os próprios aparelhos.
+
+## Ligar a exclusão de dados (`TITULAR_EXECUTOR`)
+
+Quem apaga contas e categorias pedidas pela pessoa é uma rotina que **nasce desligada** em produção e no staging (só local e testes ligam sozinhos). Desligada, o app recusa o pedido com "Não dá para apagar agora: nada foi apagado". Ligue **antes de publicar os textos legais**, uma vez por ambiente, depois do deploy (as migrations 0256 e 0260 precisam estar aplicadas).
+
+1. Confira que o bucket de arquivos (`MEDIA`) existe no ambiente: sem ele a rotina se recusa a rodar.
+2. Na produção, veja em Conta → **Pessoas e Convidar** se há aviso de pedido atrasado. **Ligar apaga, na rodada seguinte (de hora em hora), as contas cujo prazo de 7 dias já venceu.**
+3. No Mac, digite `1` quando o wrangler pedir o valor:
+```bash
+npx wrangler secret put TITULAR_EXECUTOR --env staging --config apps/worker/wrangler.jsonc   # ensaio
+npx wrangler secret put TITULAR_EXECUTOR --cwd apps/worker                                    # produção
+```
+4. **Conferir.** `npx wrangler secret list` (com as mesmas opções) mostra que o nome existe, não o valor. A prova é o uso: numa conta fictícia do staging, Conta → Seus dados → O que o app guarda de mim → apagar **Academias**. Em Meus pedidos deve aparecer **"Apagado e conferido"**. Se vier "Não dá para apagar agora", o valor não é `1` ou falta o bucket. Na produção, repita numa categoria **vazia** da sua conta de treino (a de administração não apaga categoria; apagar não tem volta).
+5. No log do Worker (`npx wrangler tail`), `titular_sem_media`, `titular_falhou` ou `titular_executor` pedem ação: `docs/18-direitos-do-titular.md`, seções 4.2 e 6.2.
+
+Para desligar (por exemplo, antes de restaurar o banco), grave `0`. O valor `restauracao` só vale no roteiro da seção 6.2.
 
 ## Separar a conta de administração (#234, uma vez, ~5 min)
 A conta `owner` deixa de ser conta de treino: ela só administra convites, pessoas, fases, reset e o espelho, e não usa treino, Chat, MCP nem chave de API. Seus dados de treino ficam onde estão; só o papel muda.
