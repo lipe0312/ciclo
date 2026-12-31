@@ -272,10 +272,6 @@ textarea.input{min-height:84px;resize:vertical}
 .opt span{display:block;font-size:12px;color:var(--sub);margin-top:var(--sp-0)}
 .opt[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .goal{font-size:clamp(20px,4.6vw,26px);font-weight:800;letter-spacing:-.02em;line-height:1.2}
-/* D-24 (#657): .stepper só vale para treino/corrigir.tsx e folhas.tsx; o resto usa lib/ui/campo-numero (#652) */
-.stepper{display:inline-flex;align-items:center;border:1px solid var(--borda-ctrl);border-radius:var(--r-btn);overflow:hidden}
-.stepper button{flex:none;min-width:var(--alvo);width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
-.stepper span{min-width:56px;text-align:center;font-weight:700}
 .prefrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:var(--sp-2);align-items:center}
 .seg.pump{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
 /* #341 o alvo de 48 px é do seletor, dentro da folha ou fora dela (a folha só reserva 44 px para os outros .seg) */
@@ -489,7 +485,6 @@ a.sec{color:inherit;text-decoration:none}
 .nao-comi{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
 .dia-bar .mk{position:absolute;left:0;right:0;height:2px;background:var(--sub)}
 .tpl-chip.manage{border-color:var(--bad);color:var(--bad)}
-.stepper span{white-space:nowrap}
 .agua-usar{min-height:var(--alvo);padding:0 var(--sp-2);white-space:nowrap;flex:none}
 
 /* #54 entrar e conta */

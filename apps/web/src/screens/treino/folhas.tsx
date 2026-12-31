@@ -9,7 +9,11 @@ import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
 import { Clipe, OQueMuda } from "../../lib/clipe/index.tsx";
-import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf } from "./sessao.ts";
+import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, goEx, modoDe, novoLog, pastOf, running } from "./sessao.ts";
+import { editarNaSessao } from "@ciclo/core/sessao-dia";
+import { guardarPlanoEditado } from "./plano-servidor.ts";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
+import { replace } from "../../lib/roteador/index.ts";
 import { desfazerNaoFiz, dropSet, marcarNaoFiz } from "./sessao-tirar.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "./folhas.css";
@@ -37,26 +41,55 @@ export function openEdit(idx: number) {
   openSheet(() => <Edit />);
 }
 async function saveEdit(remove: boolean) {
-  const d = S.ui.editDraft, plan = activePlan(), it = plan.items[d.index];
-  const edit = remove ? { index: d.index, remove: true } : editOf(d);
-  const res = C.applyManualEdit(plan, edit as C.ManualEdit, dayInput());
-  if (S.session && !S.session.finishedAt) S.session.plan = res.plan; else { S.plan = res.plan; S.ui.locked = true; S.ui.planSource = "manual"; }
-  S.edits.push({ id: uid(), date: today, label: remove ? `Tirou ${it.nm}` : `${it.nm} → ${res.plan.items[d.index]?.nm} ${d.sets}×${d.reps.join("–")}`, issues: res.issues, review: "pendente" });
+  const erro = conferirCampos(true); if (erro) return toast(erro, "erro");
+  const d = S.ui.editDraft, it = activePlan().items[d.index];
+  const edit = (remove ? { index: d.index, remove: true } : editOf(d)) as C.ManualEdit;
+  if (running()) return saveEditNaSessao(edit);
+  const plan = activePlan(), res = C.applyManualEdit(plan, edit, dayInput());
+  S.plan = res.plan; S.ui.locked = true; S.ui.planSource = "manual";
+  anotarEdicao(remove ? `Tirou ${it.nm}` : `${it.nm} → ${res.plan.items[d.index]?.nm} ${d.sets}×${d.reps.join("–")}`, res.issues);
   closeSheet(); commit(); toast("Aplicado · o Chat revisa na próxima leitura");
-  if (SERVER) { await send("PUT", `/api/day-plan/${today}`, { plan, gymId: S.ui.gymId, source: "core" }).catch(() => {}); await send("POST", "/api/plan-edits", { date: today, edit, daysLeft: S.ui.daysLeft }).catch(() => {}); }
+  await enviarEdicao(plan, edit);
+}
+const anotarEdicao = (label: string, issues: C.Issue[]) => S.edits.push({ id: uid(), date: today, label, issues, review: "pendente" });
+async function enviarEdicao(antes: C.DayPlan, edit: C.ManualEdit) {
+  if (!SERVER) return;
+  await send("PUT", `/api/day-plan/${today}`, { plan: antes, gymId: S.ui.gymId, source: "core" }).catch(() => {});
+  await send("POST", "/api/plan-edits", { date: today, edit, daysLeft: S.ui.daysLeft }).catch(() => {});
+}
+/** #765 Com o treino rodando a edição entra na sessão (regra no core): as séries acompanham o número pedido e o feito não some. O treino
+ *  do dia só muda junto quando é dele que a sessão veio; senão ele desfaria o que foi acrescentado ou reordenado aqui. */
+async function saveEditNaSessao(edit: C.ManualEdit) {
+  const s = S.session, it: C.PlanItem = s.plan.items[edit.index];
+  const res = C.applyManualEdit(s.plan, edit, dayInput());
+  s.plan.doDia ??= S.ui.treinoVisto ?? C.assinaturaTreino(s.plan);
+  const r = editarNaSessao(s, edit.index, edit.remove ? null : res.plan.items[edit.index], (u) => novoLog(it, u as Parameters<typeof novoLog>[1]));
+  if (!r) return toast(s.plan.items.some((x: C.PlanItem) => x !== it && x.exerciseId === edit.exerciseId) ? "Esse exercício já está no treino"
+    : "Todas as séries deste exercício já foram feitas. Para fazer outro, use Acrescentar exercício, no fim da lista.", "erro");
+  r.sessao.plan = C.resumirDia({ ...r.sessao.plan, items: C.normalizarPares(r.sessao.plan.items) });
+  const dia: C.DayPlan | null = S.plan, j = dia && C.assinaturaTreino(dia) === s.plan.doDia ? dia.items.findIndex((x) => x.exerciseId === it.exerciseId) : -1;
+  const noDia = j >= 0 ? C.applyManualEdit(dia!, { ...edit, index: j }, dayInput()) : null;
+  if (noDia && !noDia.issues.some((x) => x.severity === "erro")) {
+    S.plan = noDia.plan; S.ui.treinoVisto = r.sessao.plan.doDia = C.assinaturaTreino(noDia.plan);
+  }
+  anotarEdicao(edit.remove ? `Tirou ${it.nm}` : `${it.nm} → ${res.plan.items[edit.index]?.nm} ${S.ui.editDraft.sets}×${S.ui.editDraft.reps.join("–")}`, res.issues);
+  guardarPlanoEditado(r.sessao);
+  closeSheet(); commit(); toast(noDia ? "Aplicado · o Chat revisa na próxima leitura" : "Aplicado neste treino");
+  if (location.hash.startsWith("#treino/ativo/")) { if (edit.remove) replace(href("treino", ["ativo"])); else goEx(r.idx); }
+  if (noDia && S.plan !== dia) await enviarEdicao(dia!, { ...edit, index: j });
 }
 function Edit() {
   const d = S.ui.editDraft, plan = activePlan(), it = plan.items[d?.index];
   if (!d || !it) return null;
   const res = C.applyManualEdit(plan, editOf(d) as C.ManualEdit, dayInput());
-  const set = (k: string, v: any) => { S.ui.editDraft = { ...d, [k]: v }; commit(); };
+  const set = (k: string, v: any) => { S.ui.editDraft = { ...S.ui.editDraft, [k]: v }; commit(); };
   return <><SheetHead kicker={`Editar · ${mName(it.muscle)}`} title={it.nm} />
     <p class="small sub" style="margin:8px 0">Você conhece seu corpo: a mudança vale na hora e o Chat revisa depois (só aponta riscos).</p>
     <label class="f" for="edEx">Exercício</label>
     <select class="input" id="edEx" value={d.exerciseId} onChange={(e) => set("exerciseId", e.currentTarget.value)}>
       {C.EXERCISES.filter((e) => e.m === it.muscle).map((e) => <option key={e.id} value={e.id}>{e.nm}</option>)}<option value="__proprio">Outro (meu exercício)…</option></select>
     {d.exerciseId === "__proprio" && <input class="input" style="margin-top:8px" aria-label="Nome do exercício" maxLength={60} placeholder="nome do exercício" value={d.nm} onInput={(e) => { d.nm = e.currentTarget.value; }} onBlur={() => commit()} />}
-    <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Séries</span><span class="stepper"><button type="button" aria-label="menos" onClick={() => set("sets", Math.max(1, d.sets - 1))}>−</button><span class="num">{d.sets}</span><button type="button" aria-label="mais" onClick={() => set("sets", Math.min(8, d.sets + 1))}>+</button></span></div>
+    <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Séries</span><CampoNumero tipo="series" rotulo="Séries" valor={d.sets} onMuda={(v) => set("sets", v)} /></div>
       <div><span class="f">Repetições</span><Seg opts={[[6, 10], [8, 12], [10, 15], [12, 20]].map((r) => [r.join("-"), r.join("–")] as [string, string])} value={d.reps.join("-")} onPick={(v) => set("reps", v.split("-").map(Number))} label="Repetições" /></div></div>
     <div style="margin-top:12px">{res.issues.length ? res.issues.map((x, i) => <div class="list-issue" key={i}><b style={`color:var(--${x.severity === "erro" ? "bad" : x.severity === "aviso" ? "warn" : "info"})`}>{x.severity}</b><span>{x.msg}</span></div>) : <p class="small" style="color:var(--ok)">Sem problemas encontrados.</p>}</div>
     <div class="row" style="gap:8px;margin-top:12px"><Botao v="perigo" onClick={() => saveEdit(true)}>Tirar do treino</Botao><Botao v="pri" style="flex:1" onClick={() => saveEdit(false)} disabled={res.issues.some((x) => x.severity === "erro")}>Aplicar</Botao></div></>;

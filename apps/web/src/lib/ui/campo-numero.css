@@ -1,5 +1,5 @@
 /* #652 Campo − valor +: botões redondos de 44 px e o número no meio, com o contorno de campo (é tocável). Variante `largo`:
-   pílula na largura toda. A tela só posiciona. */
+   pílula na largura toda. A tela só posiciona. Há também a variante `grande` (abaixo). */
 .campo-n-wrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;gap:var(--sp-1);max-width:100%;min-width:0}
 .campo-n{display:inline-flex;align-items:center}
 .campo-n-meio{display:inline-grid;min-width:56px}
@@ -15,3 +15,19 @@
 .largo .campo-n-v,.largo .campo-n-in{height:var(--alvo-pri,48px);border-radius:999px;font-size:22px}
 .largo .campo-n .botao-icone{width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
 .largo .campo-n-erro{text-align:center}
+/* #657 Variante grande (modo treino): botões de 56 px, número de 28 px, arrasta para os lados; o do último treino fica apagado. */
+.passo{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:8px;padding:5px;border-radius:24px;background:var(--preench);border:1px solid var(--linha);box-shadow:var(--borda-luz)}
+.pb{width:56px;height:52px;border-radius:18px;border:0;background:var(--preench-2);color:var(--txt);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:var(--borda-luz),0 2px 6px -3px rgba(0,0,0,.4);transition:scale var(--t-press) var(--mola-press)}
+.pb svg{width:26px;height:26px}
+.pv{all:unset;box-sizing:border-box;position:relative;display:grid;justify-items:center;align-content:center;min-height:60px;border-radius:14px;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;min-width:0}
+.pv:focus-visible,.pb:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.pv b{font-size:28px;font-weight:700;line-height:1.1}
+.pv small{font-size:15px;color:var(--sub);font-weight:600}
+.pv-in{box-sizing:border-box;width:100%;min-width:0;height:44px;padding:0;font-size:28px;font-weight:700;text-align:center;border:0;border-radius:14px;background:var(--acc-suave);color:var(--txt);outline:3px solid var(--foco)}
+.pv .pv-in{outline:3px solid var(--foco);outline-offset:-3px}
+.passo.fantasma .pv b,.passo.fantasma .pv b small{color:var(--sub);font-weight:600}
+.pv-ant{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:650;color:var(--sub);line-height:1.2}
+.pv-ant svg{width:13px;height:13px}
+.pb:active{scale:.94}
+.passo>.campo-n-erro{grid-column:1/-1;text-align:center}
+@media (prefers-reduced-motion:reduce){.pb{transition:none}}

@@ -169,10 +169,6 @@ test("valor sugerido na tela (água): sem resposta, + anda a partir da sugestão
 const SRC = join(WEB, "src");
 const arquivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
   .flatMap((e) => e.isDirectory() ? arquivos(join(dir, e.name)) : /\.(tsx|css)$/.test(e.name) ? [join(dir, e.name)] : []);
-/** Exceções com prazo. Quem migrar um arquivo tira daqui (o teste cobra). */
-const EXCECOES = [
-  "screens/treino/corrigir.tsx", "screens/treino/timeline.tsx", "screens/treino/folhas.tsx", // D-24 (#657): só estes três
-];
 const A_MAO = [
   /class=(?:"|\{`)[^"`]*(?<![\w-])stepper(?![\w-])/, // class="stepper"
   /<Stepper\b|StepperDigitar/,
@@ -184,11 +180,10 @@ const A_MAO = [
 test("trava: nenhum campo − valor + feito à mão fora do componente", () => {
   const achados = arquivos(SRC).map((f) => ({ f: relative(SRC, f), s: readFileSync(f, "utf8") }))
     .filter(({ f, s }) => f.endsWith(".tsx") && f !== "lib/ui/campo-numero.tsx" && A_MAO.some((r) => r.test(s))).map((x) => x.f);
-  assert.deepEqual(achados.filter((f) => !EXCECOES.includes(f)), [], "use lib/ui/campo-numero (CampoNumero)");
-  assert.deepEqual(EXCECOES.filter((f) => !achados.includes(f)), [], "já migrou: tire da lista de exceções");
+  assert.deepEqual(achados, [], "use lib/ui/campo-numero (CampoNumero)");
 });
 
-test("trava: nenhuma tela refaz o CSS do stepper (só o Treino até a D-24, #657)", () => {
-  const css = arquivos(join(SRC, "screens")).filter((f) => f.endsWith(".css") && !relative(SRC, f).startsWith("screens/treino/"));
+test("trava: nenhuma tela refaz o CSS do stepper", () => {
+  const css = [...arquivos(join(SRC, "screens")).filter((f) => f.endsWith(".css")), join(SRC, "app.css")];
   assert.deepEqual(css.filter((f) => /\.stepper(?![\w-])/.test(readFileSync(f, "utf8"))).map((f) => relative(SRC, f)), []);
 });

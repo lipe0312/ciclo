@@ -9,6 +9,16 @@ import type { MuscleId } from "./catalog.ts";
 import { erroSerie, fmtSerie } from "./medida.ts";
 import type { Attendance, Sets } from "./semana.ts";
 
+/** #765 A série esquecida num treino passado: o número seguinte (até 12; sem espaço no fim, a 1ª lacuna) com os valores da última. */
+export function serieEsquecida<T extends { setNo: number; kg: number | null; reps: number | null; segundos: number | null }>(series: readonly T[]):
+  { setNo: number; kg: number | null; reps: number | null; segundos: number | null } | null {
+  if (!series.length) return null;
+  const ult = series.reduce((a, b) => (b.setNo > a.setNo ? b : a)), tem = new Set(series.map((x) => x.setNo));
+  let n = ult.setNo + 1;
+  if (n > 12) for (n = 1; tem.has(n); n++);
+  return n > 12 ? null : { setNo: n, kg: ult.kg, reps: ult.reps, segundos: ult.segundos };
+}
+
 /** Fontes da presença gravada pelo próprio treino (Começar antigo / Terminar): somem quando o treino do dia é descartado. */
 export const PRESENCA_DO_TREINO = ["inicio", "fim"] as const;
 

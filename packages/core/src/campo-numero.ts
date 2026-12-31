@@ -29,6 +29,9 @@ export const TIPOS_CAMPO = {
   carga: { unidade: "kg", fala: ["quilo", "quilos"], passo: 2.5, min: 0, max: 600, casas: 2, inicio: 20 }, // o passo vem do exercício
   reps: { unidade: "reps", fala: ["repetição", "repetições"], passo: 1, min: 1, max: 30, casas: 0, inicio: 10 },
   series: { unidade: "séries", fala: ["série", "séries"], passo: 1, min: 1, max: 8, casas: 0, inicio: 3 },
+  // #657 o que foi feito na série (modo treino e Corrigir): as faixas que o servidor aceita, não as do plano (`reps`, `series`)
+  repsFeitas: { unidade: "", fala: ["repetição", "repetições"], passo: 1, min: 0, max: 100, casas: 0, inicio: 10 },
+  segundos: { unidade: "s", fala: ["segundo", "segundos"], passo: 5, min: 1, max: 3600, casas: 0, inicio: 30 },
   altura: { unidade: "cm", fala: ["centímetro", "centímetros"], passo: 1, min: 120, max: 230, casas: 0, inicio: 170 },
   idade: { unidade: "", fala: ["ano", "anos"], passo: 1, min: IDADE_MINIMA, max: 90, casas: 0, inicio: 30 },
   // metas do objetivo: variação (pode ser negativa)

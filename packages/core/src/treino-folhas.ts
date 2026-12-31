@@ -7,6 +7,15 @@ export function serieRemovivel(feitas: readonly boolean[]): number {
   return feitas.length > 1 && !feitas[u] ? u : -1;
 }
 
+/** #765 Leva a lista de séries ao número pedido: falta → cria pendentes (a partir da última); sobra → tira só as pendentes do fim.
+ *  Série feita nunca sai nem muda de posição (o servidor guarda `set_no` pela posição). */
+export function ajustarSeries<L extends { done: boolean }>(logs: readonly L[], alvo: number, nova: (ultima?: L) => L): L[] {
+  const r = [...logs];
+  while (r.length < alvo) r.push(nova(r[r.length - 1]));
+  while (r.length > alvo && !r[r.length - 1].done) r.pop();
+  return r;
+}
+
 export interface Selo { id: "par" | "revisao" | "personalizado" | "trocado"; estado: "info" | "falta"; texto: string }
 /** Selos do item na lista do treino, como dica ícone + texto: A1/A2 (com o parceiro, se conhecido), "seu · em revisão" (edição à mão que o
  *  Chat ainda vai revisar), "personalizado" e "trocado". */

@@ -226,15 +226,16 @@ export const buildSummary = (endMs: number) => C.sessionSummary(endMs - S.sessio
 /** #106 Tempo | Reps do exercício nesta sessão (começa no medidaPadrao do catálogo). */
 export const modoDe = (exId: string): C.ModoSerie => S.session?.medida?.[exId] ?? C.medidaPadraoDe(exId);
 const segInicial = (exId: string) => String(C.tempoSugerido(exId, pastOf(exId)));
-const novoLog = (it: C.PlanItem, base?: Log): Log => {
+export const novoLog = (it: C.PlanItem, base?: Log): Log => {
   const modo = modoDe(it.exerciseId), sg = suggestFor(it);
   const l: Log = { kg: base?.kg ?? sg.kg ?? "", reps: base?.reps ?? sg.reps, done: false };
   return modo === "tempo" ? { ...l, kg: "", modo, seg: base?.seg ?? segInicial(it.exerciseId) } : l;
 };
 export function ensureLogs(it: C.PlanItem): Log[] {
   const s = S.session; if (!s) return [];
-  if (!s.logs[it.exerciseId]) s.logs[it.exerciseId] = Array.from({ length: it.sets }, () => novoLog(it));
-  return s.logs[it.exerciseId];
+  const l: Log[] = (s.logs[it.exerciseId] ??= []);
+  while (l.length < it.sets) l.push(novoLog(it, l[l.length - 1])); // #765 o plano pede mais séries que a lista: as que faltam nascem pendentes
+  return l;
 }
 /** Seletor Tempo | Reps (só exercícios de medida "ambos"): muda as séries ainda não feitas; as feitas ficam como foram. */
 export function setModo(i: number, modo: C.ModoSerie) {
