@@ -142,6 +142,16 @@ test("rascunhos do aparelho: sai o que é da categoria; check-in e checkout perd
   for (const c of CATEGORIAS) assert.deepEqual(rascunhosSemCategoria({ "novidade:1": r({}) }, c), {}, c);
 });
 
+test("#757 rascunho do Chat sai com as conversas e com qualquer categoria de texto livre; a nota de dor, com Dores", () => {
+  const r = (v: unknown) => ({ em: 1, v }), itens = { chat: r({ t: "fictício" }), "dor:lombar": r({ nota: "fictício" }) };
+  const ficam = (c: (typeof CATEGORIAS)[number]) => Object.keys(rascunhosSemCategoria(itens, c));
+  assert.deepEqual(ficam("comida"), ["dor:lombar"], "apagar Comida mantém a nota de dor");
+  assert.deepEqual(ficam("dores"), []);
+  assert.deepEqual(ficam("conversas_ia"), ["dor:lombar"]);
+  for (const c of ["treinos", "exames", "medidas", "diario", "academias"] as const) assert.deepEqual(ficam(c), ["dor:lombar"], c);
+  assert.deepEqual(ficam("midia"), ["chat", "dor:lombar"], "arquivo não é texto");
+});
+
 test("Diário leva as respostas de saúde dos Primeiros passos, e a tela diz", () => {
   assert.deepEqual(chavesDoPerfil("diario"), ["barreira", "acompanhar"]);
   assert.match(FICHA_DA_CATEGORIA.diario.efeito, /atrapalha o treino.*quer cuidar/);

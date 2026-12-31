@@ -1,14 +1,16 @@
 // #739 Rascunhos de tela no aparelho: o que a pessoa escreveu e ainda não salvou (check-in, checkout, recap, comida e folhas). Presos à
 // conta dona, com validade de 48 h (core); somem ao enviar, descartar, sair ou apagar a conta (limparNavegador esvazia o localStorage).
 // É dado de saúde no aparelho: nunca senha, código, token ou texto de laudo. Telas sob demanda o usam: fora do JS inicial.
-import { anotarCampos, assinatura, camposValidos, rascunhoVencido } from "@ciclo/core";
+import { anotarCampos, assinatura, camposValidos, rascunhoVencido, rascunhosSemCategoria } from "@ciclo/core";
 import type { CamposRascunho } from "@ciclo/core";
 import { S, commit } from "./index.ts";
-import { SERVER } from "../api/index.ts";
+import { SERVER, souContaEmRevisao } from "../api/index.ts";
 import { CHAVE_RASCUNHOS, donoConfere, donoDoAparelho, limparVencidos } from "./dono.ts";
 import { aoSair, aoVoltar } from "../ciclo-vida/index.ts";
 import { filaGravada } from "../api/index.ts";
 import { CHAVE_SAIU } from "../saida/marca.ts";
+import { PURGA, type Purga } from "../api/purga.ts";
+import { lsGet } from "../util.ts";
 
 /** Grava pouco depois da última tecla; ao sair da frente, na hora. */
 export const ATRASO_MS = 300;
@@ -18,6 +20,7 @@ type Itens = Record<string, Item>;
 // sem rede o app abre sem conta carregada: vale a dona do que está no aparelho (./dono.ts). Aba de conta que já não é a dona: nenhuma.
 const contaDona = (): string => {
   if (!SERVER) return "demo";
+  if (souContaEmRevisao()) return ""; // #634 conta parada (exclusão, bloqueio ou revisão): nada se mostra nem se grava
   const c = (S.account?.id as string | undefined) ?? donoDoAparelho();
   return c && donoConfere(c) ? c : "";
 };
@@ -127,8 +130,10 @@ export function fotografar(): () => boolean {
   return () => {
     fotos.delete(foto);
     if (!c || conta() !== c || marcaDeSaida() !== saidaAoAbrir) return false;
-    let voltou = false;
-    for (const [id, it] of antes) if (!enviados.has(id) && primeiro.get(id) === assinatura(lerRascunho(id) ?? null)) { pendentes.set(id, it); voltou = true; }
+    // uma eliminação por categoria depois do toque (nesta aba ou noutra) vale também para a foto
+    let repor = Object.fromEntries(antes), voltou = false;
+    for (const p of lsGet<Purga[]>(PURGA, [])) if (p.em >= t0 && p.conta === c) repor = rascunhosSemCategoria(repor, p.categoria);
+    for (const [id, it] of Object.entries(repor)) if (!enviados.has(id) && primeiro.get(id) === assinatura(lerRascunho(id) ?? null)) { pendentes.set(id, it); voltou = true; }
     descarregar();
     return voltou;
   };

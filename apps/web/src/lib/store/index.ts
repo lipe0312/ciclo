@@ -86,8 +86,8 @@ const keySessao = () => LS + (SERVER ? ":srv" : ":demo") + ":sessao";
 const sessaoViva = (s: any) => !!s && !s.finishedAt && C.resolveSession(s, Date.now()).status !== "fechado_auto";
 /** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
  *  Rascunho com dado de saúde não mora aqui: o que volta depois de recarregar vai para ./rascunhos.ts, preso à conta e com prazo (#739: check-in,
- *  checkout, recap e Comida). Exceção: a resposta de dor articular do fim do treino (`fb.joint`) volta com a sessão do dia e sai dos dias
- *  anteriores na abertura seguinte. O do Chat (`inboxDraft`) segue só em memória. */
+ *  checkout, recap e Comida; #757: nota de dor e mensagem do Chat). Exceção: a resposta de dor articular do fim do treino (`fb.joint`) volta
+ *  com a sessão do dia e sai dos dias anteriores na abertura seguinte. O do Chat (`inboxDraft`) não entra aqui: a tela dele o guarda lá. */
 const UI_PERSISTE = ["daysLeft", "minutes", "gymId", "focus", "crowded", "mode", "format", "swapsToday", "locked", "planSource", "minutesSet", "treinoVisto",
   "ckDate", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
 export function uiPersistivel(ui: Record<string, any>): Record<string, unknown> {

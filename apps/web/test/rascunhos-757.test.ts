@@ -41,6 +41,7 @@ async function abrirPagina() {
         export { S } from "./src/lib/store/index.ts";
         export { Toast } from "./src/lib/aviso/toast.tsx";
         export { limparNavegador } from "./src/screens/conta/comum.tsx";
+        export { limparCopias } from "./src/screens/conta/limpar-aparelho.ts";
         export { openSheet, closeSheet, Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
         export { LimiteTela } from "./src/lib/erro-app/limite.tsx";
         export { default as Chat } from "./src/screens/claude/index.tsx";
@@ -69,6 +70,8 @@ beforeEach(() => { localStorage.clear(); recusa = null; semRede = false; rota = 
 
 const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 const guardado = () => localStorage.getItem("ciclo:v1:rascunhos") ?? "";
+/** Espera a condição (até 2 s): com a máquina cheia, o efeito e o pedaço que baixa sob demanda passam do `tick` fixo. */
+const ate = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await tick(10); };
 const montados: [any, No][] = [];
 /** Desmonta no fim: a tela do Chat deixa um intervalo ligado, que seguraria o processo. */
 test.afterEach(() => { for (const [m, r] of montados.splice(0)) m.render(null, r); });
@@ -139,7 +142,7 @@ test("laudo: nada é guardado no aparelho e o rascunho que sobrou é apagado", a
   localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-a", itens: { exame: { em: Date.now(), v: { n: "x", t: "laudo cru (fictício)" } }, "ck:x": { em: Date.now(), v: 1 } } }));
   const c = await comIa();
   montar(c, c.Exames);
-  await tick();
+  await ate(() => !guardado().includes("laudo cru"));
   assert.ok(!guardado().includes("laudo cru"), "apagado ao abrir os exames");
   assert.ok(guardado().includes("ck:x"), "os outros ficam");
 });
@@ -267,6 +270,54 @@ test("a conta trocada logo depois do descarte não tem os rascunhos tocados", as
   localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-b", itens: { n: { em: Date.now(), v: "de B" } } }));
   await tick(700);
   assert.ok(guardado().includes("de B"), guardado());
+});
+
+test("Desfazer não traz de volta o que uma eliminação por categoria tirou, nesta aba ou noutra", async () => {
+  const a = await comIa();
+  const semear = () => { a.gravarRascunho("dor:lombar", { nota: "dor (fictícia)" }); a.gravarRascunho("chat", { t: "conversa (fictícia)" }); a.descarregar(); };
+  const descartar = () => descartando(a, () => { a.apagarRascunho("dor:lombar"); a.apagarRascunho("chat"); });
+  semear();
+  let desfazer = await descartar();
+  a.limparCopias("dores", "conta-a");
+  desfazer();
+  assert.equal(a.lerRascunho("dor:lombar"), undefined);
+  assert.equal(a.lerRascunho("chat"), undefined, "o texto do Chat também pode falar de dor");
+
+  semear();
+  await tick();
+  desfazer = await descartar();
+  a.limparCopias("comida", "conta-a");
+  desfazer();
+  assert.deepEqual(a.lerRascunho("dor:lombar"), { nota: "dor (fictícia)" }, "o que a eliminação não tira volta");
+  assert.equal(a.lerRascunho("chat"), undefined);
+});
+
+test("conta parada (#634) não recupera nem mostra o rascunho do Chat nem o da dor", async () => {
+  const semear = () => localStorage.setItem("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-a", itens: {
+    chat: { em: Date.now(), v: { t: "pergunta guardada (fictícia)" } },
+    "dor:lombar": { em: Date.now(), v: { niv: 2, tipo: "muscular", quando: "sempre", ex: "", nota: "nota guardada (fictícia)" } } } }));
+  semear();
+  localStorage.setItem("ciclo:v1:revisao", JSON.stringify("carencia")); // a marca que o 423 deixa no aparelho
+  const a = await comIa();
+  const r = await TRAZ(a);
+  assert.equal(composer(r).value, "");
+  assert.equal(a.S.ui.inboxDraft ?? "", "");
+  assert.equal(botao(r, /Descartar mensagem/), undefined);
+  const t = await telaDaDor(a);
+  assert.equal(a.dor.sel, null);
+  assert.equal(botao(t.r, /Descartar nota/), undefined);
+  assert.equal(a.lerRascunho("chat"), undefined);
+  assert.ok(guardado().includes("pergunta guardada"), "fica para quem desfizer o pedido, dentro das 48 h");
+
+  // o bloqueio chega com a página aberta, e a liberação devolve
+  localStorage.clear(); semear();
+  const b = await comIa();
+  assert.ok(b.lerRascunho("chat"));
+  rota = (metodo) => (metodo === "GET" ? undefined : Response.json({ error: "x", code: "conta_carencia" }, { status: 423 }));
+  await b.send("POST", "/api/pains", {}).catch(() => {});
+  assert.equal(b.lerRascunho("chat"), undefined);
+  assert.equal(b.lerRascunho("dor:lombar"), undefined);
+  assert.ok(guardado().includes("nota guardada"));
 });
 
 // ---------- o Chat retomado em rede lenta ----------
@@ -433,7 +484,7 @@ test("erro dentro da folha fica na folha, com saída; a tela de baixo continua",
   try {
     for (const conteudo of [() => m.h(Quebra, {}), () => { throw new Error("no próprio conteúdo"); }]) {
       m.openSheet(conteudo);
-      await tick();
+      await ate(() => !!botao(raiz, "Tentar de novo"));
       assert.match(texto(raiz), /tela de baixo/);
       assert.match(texto(raiz), /Não consegui montar esta folha/);
       // um título só

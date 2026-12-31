@@ -194,6 +194,8 @@ Isso é **identificador indireto** de baixo risco, não anonimização garantida
 
 Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). A fonte que o código usa é `packages/core/src/titular.ts` (tabelas, campos, cópias e avisos), com testes que falham se uma tabela ou um campo do perfil ficar sem decisão. **Cópias derivadas:** `busca`, `mcp_previa`, `inbox`, `conversa_msg` e `chat_proposta` saem pelas linhas **ligadas** à categoria (ação do pedido, tipo da prévia, ferramenta da proposta, fonte da busca), nessa ordem. O que não dá para ligar com certeza (`claude_memory`, mensagens livres do Chat, pedidos que misturam assuntos) é **avisado na tela antes de confirmar** ("apague também Conversas e memória da IA").
 
+**Rascunhos no aparelho (#739, #757):** apagar uma categoria também tira, do aparelho onde foi confirmado, os rascunhos de tela que podem conter o dado (`RASCUNHOS` em `titular.ts`): a mensagem do Chat não enviada sai com as Conversas e com qualquer categoria de texto; a nota de dor, com Dores. Conta parada não vê nem grava rascunho. Apagar a conta limpa o aparelho onde foi pedido; nos outros, o rascunho vale por até 48 h desde a última mudança e o vencido sai na abertura seguinte do app. O texto do formulário de exame nunca é guardado.
+
 | Categoria (nome na tela) | Tabelas | Observação |
 |---|---|---|
 | Treinos | `session`, `set_log`, `exercise_skip`, `week_plan`, `day_plan`, `day_override`, `plan_edit`, `attendance`, `cardio_log`, `rest_timer`, `exercicio_personalizado` | Zera cargas, gráficos e a semana. Cópias: linhas de treino em `busca` e `mcp_previa` |

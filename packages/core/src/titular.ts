@@ -452,6 +452,8 @@ export function filaSemCategoria<T extends { method: string; path: string; body?
 const RASCUNHOS: Readonly<Record<string, readonly Categoria[]>> = {
   ck: ["diario"], co: ["diario"], cardio: ["treinos"], comida: ["comida"], beb: ["comida"], acad: ["academias"],
   recap: ["diario", "treinos", "comida", "medidas", "dores"], // texto livre sobre o período inteiro: não dá para separar
+  // #757 a mensagem do Chat é texto livre sobre qualquer assunto: sai com tudo o que pode conter (midia é arquivo); a nota de dor, com Dores
+  chat: ["conversas_ia", "diario", "treinos", "comida", "medidas", "dores", "exames", "academias"], dor: ["dores"],
 };
 const CAMPOS_NO_RASCUNHO: Partial<Record<Categoria, readonly string[]>> = { ...CAMPOS_NO_DIARIO, medidas: ["weightKg", "pesoTxt"] };
 /** Os rascunhos sem o que recriaria a categoria apagada: o de check-in ou checkout perde só o campo dela; os outros saem. Começo
