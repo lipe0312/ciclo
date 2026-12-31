@@ -63,7 +63,7 @@ Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no consol
 ```
 1. LOCAL      npm run dev:cenario -- semi · npm run check a cada commit · npm run gate antes do PR
 2. PR         CI (.github/workflows/ci.yml): check + e2e (Chrome headless) + deploy-dry + gitleaks. Qualquer um vermelho = PR vermelho
-3. MERGE      deploy.yml, job "staging" sozinho, depois do mesmo CI verde: migrations no staging → deploy com APP_VERSION=<commit> → smoke
+3. MERGE      deploy.yml, job "staging" sozinho, depois do mesmo CI verde: confere o commit no ar → migrations no staging → deploy com APP_VERSION=<commit> → smoke
 4. ENSAIO     você abre o staging (https://ciclo-staging.<conta>.workers.dev) e testa no iPhone
 5. PRODUÇÃO   Actions → deploy → Run workflow (ref já na main, padrão main) → você aprova no environment production →
               anota o ponto de restauração do D1 → migrations → deploy com APP_VERSION=<commit> → smoke → confere o commit no ar
@@ -72,6 +72,16 @@ Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no consol
 - **A produção só sai pelo Actions.** O `npm run deploy` local recusa e aponta para cá. Só em emergência (Actions fora do ar): `CICLO_DEPLOY_LOCAL=1 npm run deploy`; depois, rode o deploy pelo Actions para a versão no ar voltar a ser um commit conferido.
 - **Versão no ar = commit.** O CI faz `wrangler deploy --var APP_VERSION:<sha>` e o `/api/health` devolve `{ ok, version, ambiente }` (`ambiente`: `"staging"` no staging, `null` na produção). No local continua `dev`.
 - **Smoke** (`node scripts/smoke.mjs <url> --sha <commit> --ambiente staging|producao`): `/api/health` 200 com o ambiente e o commit, `/` 200 com CSP, `/mcp` sem token → 401, `/api/state` sem sessão → 401. Com `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` no ambiente, manda o *service token* do Cloudflare Access (staging fechado, #167). A saída nunca mostra cabeçalho nem corpo.
+- **O staging não volta no tempo (#756).** Merges seguidos disparam vários deploys, e a CI do mais antigo pode terminar por último. Antes das migrations, o job lê o `version` do `/api/health` do staging e compara no git (`scripts/staging-commit.mjs`). Os deploys esperam numa fila (`concurrency` com `queue: max`), um por vez.
+
+  | Commit publicado em relação ao commit do job | O job |
+  |---|---|
+  | é anterior, ou é o mesmo (rerun) | publica |
+  | é mais novo | **não publica** (sem migrations nem deploy) e termina verde com o aviso "commit ultrapassado" |
+  | health fora do ar, sem commit válido ou staging nunca publicado | publica, com aviso |
+  | fora do histórico ou de outra linha (branch) | publica, com aviso |
+
+  Para publicar uma versão antiga de propósito, use o disparo manual (seção Rollback). "Re-run" de um run de push também é recusado se o commit dele for mais antigo que o publicado.
 - **Os jobs de deploy só rodam em `lipe0312/ciclo`** (fork não publica nada) e nunca cancelam um deploy em andamento. O CI nunca usa `pull_request_target`: PR de fork roda sem segredo.
 
 ### O que cada environment do GitHub precisa (Settings → Environments; ligar é a #167)
@@ -130,6 +140,7 @@ Regras:
 
 ## Rollback
 - **Código:** `npx wrangler rollback --config apps/worker/wrangler.jsonc` (produção) ou `--env staging` (staging) volta para a versão anterior; `npx wrangler deployments list` mostra as últimas (até 100). O rollback não mexe no banco.
+- **Staging, voltar para um commit:** Actions → deploy → **Run workflow** → `ambiente: staging` e `ref` = commit, tag ou branch **já na main**. Roda o `check`, as migrations que faltarem, o deploy e o smoke, sem a conferência de commit mais antigo. Antes, cancele os runs de push ainda pendentes (e não use "Re-run" neles): um commit mais novo que o `ref` escolhido conta como avanço e publica de novo o que você tirou. O próximo merge também publica o mais novo. O `ambiente` padrão é `production` (que continua pedindo a aprovação): confira antes de rodar.
 - **Dados:** o job de produção anota no resumo (Actions → o run → Summary) o **ponto de restauração do D1** de antes das migrations. Para voltar: `npx wrangler d1 time-travel restore ciclo-db --bookmark=<o anotado>` (até 7 dias no plano grátis). Restaurar apaga o que foi escrito depois desse ponto: avise os convidados antes.
 - **Migrações no padrão "expandir e depois contrair":** numa entrega, só acrescente (tabela, coluna, índice). `DROP` ou `RENAME` só numa entrega **seguinte**, quando nenhum código no ar usa mais o que sai. Assim o rollback do código nunca encontra um banco que ele não entende. Migração aplicada nunca é editada: corrige-se com outra.
 
