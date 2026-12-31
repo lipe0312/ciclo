@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { S, commit } from "../../lib/store/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
-import { apagarRascunho, contaDoRascunho, descarregar, gravarRascunho, lerRascunho, mexidoHa } from "../../lib/store/rascunhos.ts";
+import { apagarRascunho, apagarSeEnviado, contaDoRascunho, descarregar, gravarRascunho, lerRascunho, mexidoHa } from "../../lib/store/rascunhos.ts";
 import { aoSair } from "../../lib/ciclo-vida/index.ts";
 import { abrirConversa, chat, novaConversa } from "./conversa.ts";
 
@@ -42,7 +42,7 @@ export function guardarChat(texto: string) {
 }
 /** Enviado (ou já na fila): sai, a não ser que outra coisa tenha sido escrita enquanto isso. */
 export function chatEnviado(texto: string) {
-  if (lerRascunho<Guardado>(ID)?.t.trim() === texto) apagarRascunho(ID, true);
+  apagarSeEnviado<Guardado | undefined>(ID, (g) => g?.t.trim() === texto);
 }
 export function descartarChat() { S.ui.inboxDraft = ""; apagarRascunho(ID); commit(); }
 /** `#chat?texto=`: o texto do link entra no composer; o que estava por enviar não some calado. */

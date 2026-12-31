@@ -2,7 +2,7 @@
 // conta dona, com validade de 48 h (core); somem ao enviar, descartar, sair ou apagar a conta (limparNavegador esvazia o localStorage).
 // É dado de saúde no aparelho: nunca senha, código, token ou texto de laudo. Telas sob demanda o usam: fora do JS inicial.
 import { anotarCampos, assinatura, camposValidos, rascunhoVencido, rascunhosSemCategoria } from "@ciclo/core";
-import type { CamposRascunho } from "@ciclo/core";
+import type { CamposRascunho, Categoria } from "@ciclo/core";
 import { S, commit } from "./index.ts";
 import { SERVER, souContaEmRevisao } from "../api/index.ts";
 import { CHAVE_RASCUNHOS, donoConfere, donoDoAparelho, limparVencidos } from "./dono.ts";
@@ -10,7 +10,7 @@ import { aoSair, aoVoltar } from "../ciclo-vida/index.ts";
 import { filaGravada } from "../api/index.ts";
 import { CHAVE_SAIU } from "../saida/marca.ts";
 import { PURGA, type Purga } from "../api/purga.ts";
-import { lsGet } from "../util.ts";
+import { lsGet, lsSet } from "../util.ts";
 
 /** Grava pouco depois da última tecla; ao sair da frente, na hora. */
 export const ATRASO_MS = 300;
@@ -18,12 +18,14 @@ interface Item { em: number; v: unknown }
 type Itens = Record<string, Item>;
 
 // sem rede o app abre sem conta carregada: vale a dona do que está no aparelho (./dono.ts). Aba de conta que já não é a dona: nenhuma.
-const contaDona = (): string => {
+const donaAgora = (): string => {
   if (!SERVER) return "demo";
-  if (souContaEmRevisao()) return ""; // #634 conta parada (exclusão, bloqueio ou revisão): nada se mostra nem se grava
   const c = (S.account?.id as string | undefined) ?? donoDoAparelho();
   return c && donoConfere(c) ? c : "";
 };
+/** #634 Conta parada (exclusão, bloqueio ou revisão): nada se lê, mostra nem grava; apagar continua valendo (#757). */
+const parada = () => SERVER && souContaEmRevisao();
+const contaDona = () => (parada() ? "" : donaAgora());
 const marcaDeSaida = () => { try { return localStorage.getItem(CHAVE_SAIU); } catch { return null; } };
 /** Saíram da conta (aqui ou noutra aba) depois que esta página abriu: nada do que ela tem volta para o aparelho. */
 const saidaAoAbrir = marcaDeSaida();
@@ -94,9 +96,16 @@ export function migrarRascunho(de: string, para: string) {
   if (!it) return;
   pendentes.set(para, it); pendentes.set(de, null); descarregar();
 }
+/** O gravado com a conta parada: só para apagar. */
+function doParado(id: string, tirar = false): unknown {
+  const c = donaAgora(), g = lsGet<{ conta?: string; itens?: Itens } | null>(CHAVE_RASCUNHOS, null), it = c && g?.conta === c ? g.itens?.[id] : undefined;
+  if (it && tirar) { delete g!.itens![id]; if (Object.keys(g!.itens!).length) lsSet(CHAVE_RASCUNHOS, g); else localStorage.removeItem(CHAVE_RASCUNHOS); }
+  return it?.v;
+}
 /** Enviado ou descartado: some já. `enviado`: o Desfazer de um descarte nunca o traz de volta. */
 export function apagarRascunho(id: string, enviado = false) {
   if (enviado) anotar(id, null, true);
+  if (parada()) { pendentes.delete(id); return void doParado(id, true); }
   if (lerRascunho(id) === undefined && !pendentes.has(id)) return;
   if (!enviado) anotar(id, null);
   pendentes.set(id, null); descarregar();
@@ -139,6 +148,25 @@ export function fotografar(): () => boolean {
   };
 }
 
+// ---------- eliminação por categoria: a memória também larga o que saiu (#757) ----------
+type Fica = (id: string) => boolean;
+const memorias: ((fica: Fica) => void)[] = [];
+/** Tela que guarda texto em memória própria: zera o que é de um rascunho que a eliminação tirou. */
+export const aoEliminar = (f: (fica: Fica) => void) => void memorias.push(f);
+export function esquecerDaMemoria(categoria: Categoria) {
+  for (const [id, it] of pendentes) if (it) { const resto = rascunhosSemCategoria({ [id]: it }, categoria)[id]; if (resto) pendentes.set(id, resto); else pendentes.delete(id); }
+  const fica: Fica = (id) => id in rascunhosSemCategoria({ [id]: { v: 0 } }, categoria);
+  if (!fica("chat")) S.ui.inboxDraft = "";
+  if (!fica("comida")) S.ui.foodDraft = "";
+  memorias.forEach((f) => f(fica));
+}
+// outra aba apagou: esta esquece também, e as telas abertas remontam (o mesmo caminho do Desfazer)
+if (typeof addEventListener === "function") addEventListener("storage", (e: StorageEvent) => {
+  const p = e.key === PURGA ? lsGet<Purga[]>(PURGA, []).at(-1) : undefined;
+  if (!p || p.conta !== conta()) return;
+  esquecerDaMemoria(p.categoria); dispatchEvent(new Event("ciclo:rascunho-voltou")); commit(); // o evento de lib/erro-app/limite.tsx
+});
+
 // ---------- formulários com registro salvo por trás ----------
 /** O que do rascunho ainda vale sobre o salvo de agora (apagado ou mudado em outro lugar não volta). */
 export const camposDe = (id: string, salvo: object): CamposRascunho => camposValidos(lerRascunho<CamposRascunho>(id) ?? {}, salvo);
@@ -150,8 +178,13 @@ export function mexerCampos(id: string, salvo: object, mudanca: object): CamposR
 }
 /** O rascunho só some quando o envio chegou (ou entrou na fila): fechado no meio, ele volta. Mexeu de novo enquanto isso: fica. */
 export function apagarDepoisDeEnviar(id: string, envio: Promise<unknown>) {
+  descarregar(); // o que está no aparelho é o que vai: a conta pode parar no meio do envio, e a memória some
   const enviado = assinatura(lerRascunho(id));
-  void envio.then((r) => { if (r !== "erro" && (r !== "fila" || filaGravada()) && assinatura(lerRascunho(id)) === enviado) apagarRascunho(id, true); }, () => {});
+  void envio.then((r) => { if (r !== "erro" && (r !== "fila" || filaGravada())) apagarSeEnviado(id, (v) => assinatura(v) === enviado); }, () => {});
+}
+/** Saiu (ou entrou na fila): sai do aparelho se o guardado ainda é o enviado, mesmo que a conta tenha parado no envio. */
+export function apagarSeEnviado<T = unknown>(id: string, ehEle: (v: T) => boolean) {
+  if (ehEle((parada() ? doParado(id) : lerRascunho(id)) as T)) apagarRascunho(id, true);
 }
 /** Depois de um envio aceito ou posto na fila: só apaga se a fila foi mesmo gravada no aparelho (#739). */
 export function apagarEnviado(id: string) { if (filaGravada()) apagarRascunho(id, true); }

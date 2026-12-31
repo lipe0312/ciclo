@@ -320,6 +320,120 @@ test("conta parada (#634) não recupera nem mostra o rascunho do Chat nem o da d
   assert.ok(guardado().includes("nota guardada"));
 });
 
+// ---------- #757 revisão LGPD: envio com a conta parada, eliminação sem recarregar e noutra aba ----------
+const parada = () => Response.json({ error: "x", code: "conta_carencia" }, { status: 423 });
+/** A conta foi liberada: a marca do aparelho sai e a página é outra. */
+const liberada = async () => { localStorage.removeItem("ciclo:v1:revisao"); rota = () => undefined; return comIa(); };
+
+test("conta parada no envio: o que foi para a fila sai do aparelho e não volta como rascunho (dor e Chat)", async () => {
+  const a = await comIa();
+  let t = await telaDaDor(a);
+  a.escolher("lombar"); await tick();
+  t = await telaDaDor(a);
+  rota = (metodo, caminho) => (metodo === "POST" && caminho === "/api/pains" ? parada() : undefined);
+  digitar(porId(t.r, "dorNota"), "nota que vai na fila (fictícia)");
+  await ate(() => guardado().includes("vai na fila")); // já no aparelho, como quando a pessoa para antes de salvar
+  botao(t.r, "Salvar e ajustar o treino")!.click();
+  await ate(() => a.queue.length > 0 && !guardado().includes("vai na fila"));
+  assert.equal(a.queue.length, 1, "entrou na fila");
+  assert.ok(!guardado().includes("vai na fila"), guardado());
+  let b = await liberada();
+  assert.equal(b.lerRascunho("dor:lombar"), undefined);
+
+  localStorage.clear();
+  rota = (metodo, caminho) => (caminho === "/api/account/ia" ? Response.json({ conector: "ativo", chaves: [] })
+    : metodo === "POST" && caminho === "/api/inbox" ? parada() : undefined);
+  const c = await comIa();
+  const r = chat(c); await tick(80);
+  digitar(composer(r), "pedido que vai na fila (fictício)");
+  await ate(() => guardado().includes("vai na fila"));
+  composer(r).dispatch("keydown", { key: "Enter", shiftKey: false, isComposing: false });
+  await ate(() => c.queue.length > 0 && !guardado().includes("vai na fila"));
+  assert.equal(c.queue.length, 1);
+  assert.ok(!guardado().includes("vai na fila"), guardado());
+  b = await liberada();
+  assert.equal(b.lerRascunho("chat"), undefined);
+});
+
+test("descartada a nota, salvar a dor sem ela: o Desfazer não a traz de volta", async () => {
+  const a = await comIa();
+  a.gravarRascunho("x", "descartada"); a.descarregar();
+  const desfazer = await descartando(a, () => a.apagarRascunho("x"));
+  a.apagarDepoisDeEnviar("x", Promise.resolve("fila"));
+  await tick();
+  desfazer();
+  assert.equal(a.lerRascunho("x"), undefined);
+});
+
+test("conta parada: apagar continua permitido; ler, mostrar e gravar, não", async () => {
+  const a = await comIa();
+  a.gravarRascunho("x", "guardado antes"); a.gravarRascunho("y", "fica"); a.descarregar();
+  localStorage.setItem("ciclo:v1:revisao", JSON.stringify("carencia"));
+  const b = await comIa();
+  assert.equal(b.lerRascunho("y"), undefined);
+  b.gravarRascunho("z", "novo"); b.descarregar();
+  b.apagarEnviado("x");
+  assert.ok(!guardado().includes("guardado antes"), guardado());
+  assert.ok(guardado().includes("fica") && !guardado().includes("novo"));
+  b.apagarRascunho("y");
+  assert.equal(guardado(), "");
+});
+
+const purgou = () => dispatchEvent(Object.assign(new Event("storage"), { key: "ciclo:v1:purga" }));
+
+test("apagar categoria sem recarregar: a memória larga o que é dela, e uma tecla não regrava", async () => {
+  const a = await comIa();
+  let t = await telaDaDor(a);
+  a.escolher("lombar"); await tick();
+  t = await telaDaDor(a);
+  digitar(porId(t.r, "dorNota"), "nota em memória (fictícia)");
+  a.S.ui.inboxDraft = "mensagem em memória (fictícia)"; a.S.ui.foodDraft = "comida em memória (fictícia)";
+
+  a.limparCopias("comida", "conta-a");
+  assert.equal(a.S.ui.foodDraft, ""); assert.equal(a.S.ui.inboxDraft, "");
+  assert.equal(a.dor.nota, "nota em memória (fictícia)", "Comida não mexe na dor");
+
+  a.S.ui.inboxDraft = "outra (fictícia)";
+  a.limparCopias("midia", "conta-a");
+  assert.equal(a.S.ui.inboxDraft, "outra (fictícia)", "arquivo não é texto");
+
+  a.limparCopias("dores", "conta-a");
+  assert.equal(a.S.ui.inboxDraft, "");
+  assert.equal(a.dor.nota, ""); assert.equal(a.dor.sel, null);
+  await tick(400);
+  assert.ok(!guardado().includes("nota em memória"), guardado());
+});
+
+test("outra aba com o Chat ou a dor abertos: a eliminação zera o campo, e a tecla seguinte não regrava o texto", async () => {
+  comRascunho("c1"); servidorDoChat(() => Response.json({ mensagens: [] }));
+  const b = await comIa();
+  const r = montar(b, () => b.h(b.LimiteTela, { chave: "chat" }, b.h(b.Chat, { route: { screen: "chat", parts: ["chat"], query: {} } })));
+  await tick(80);
+  digitar(composer(r), "texto inteiro da outra aba (fictício)"); // ainda no atraso de gravar
+  const a = await comIa();
+  a.limparCopias("conversas_ia", "conta-a");
+  purgou();
+  await ate(() => composer(r)?.value === "");
+  assert.equal(composer(r).value, "");
+  digitar(composer(r), composer(r).value + "z");
+  await tick(400);
+  assert.ok(!guardado().includes("texto inteiro"), guardado());
+  assert.ok(guardado().includes('"t":"z"'), "o que se escreve depois vale");
+
+  localStorage.clear(); rota = () => undefined;
+  const d = await comIa();
+  let t = await telaDaDor(d);
+  d.escolher("lombar"); await tick();
+  t = await telaDaDor(d);
+  digitar(porId(t.r, "dorNota"), "nota da outra aba (fictícia)");
+  const e = await comIa();
+  e.limparCopias("dores", "conta-a");
+  purgou();
+  await tick(400);
+  assert.equal(porId(t.r, "dorNota"), undefined, "o painel fecha");
+  assert.ok(!guardado().includes("nota da outra aba"), guardado());
+});
+
 // ---------- o Chat retomado em rede lenta ----------
 const IA_CHAVE = { usa: [{ provedor: "claude", acesso: ["chave"] }], principal: "claude" };
 function servidorDoChat(c1: () => Promise<Response> | Response) {

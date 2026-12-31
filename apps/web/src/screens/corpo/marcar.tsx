@@ -6,7 +6,7 @@ import * as C from "@ciclo/core";
 import { S, commit } from "../../lib/store/index.ts";
 import { activePlan } from "../../lib/store/regras.ts";
 import { send } from "../../lib/api/index.ts";
-import { apagarDepoisDeEnviar, apagarRascunho, gravarSeMexeu, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { aoEliminar, apagarDepoisDeEnviar, apagarRascunho, gravarSeMexeu, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
 import { AvisoRascunho, descartarComDesfazer } from "../../lib/store/aviso-rascunho.tsx";
 import { avisarErro } from "../../lib/aviso/index.tsx";
 import { uid } from "../../lib/util.ts";
@@ -53,6 +53,7 @@ function preencher(id: string) {
 const limparPainel = () => Object.assign(D, { niv: null, tipo: null, quando: "durante exercício", ex: "", nota: "", viz: null });
 // ---------- #757 a nota ainda não salva sobrevive a recarregar, presa à conta (lib/store/rascunhos.ts); uma por região ----------
 const RASC = "dor:";
+aoEliminar((fica) => { if (!fica(RASC)) { D.sel = null; limparPainel(); } });
 type RascunhoDor = Pick<typeof D, "niv" | "tipo" | "quando" | "ex" | "nota">;
 function guardarNota() {
   if (!D.sel || (dono !== undefined && (S.account?.id ?? null) !== dono)) return; // o painel é de outra conta: não grava

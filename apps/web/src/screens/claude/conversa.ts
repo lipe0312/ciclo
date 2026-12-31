@@ -9,6 +9,7 @@ import { toast } from "../../lib/ui/index.tsx";
 import { uid } from "../../lib/util.ts";
 import { sendInbox } from "./caixa.tsx";
 import { chatEnviado } from "./rascunho-chat.ts";
+import { descarregar } from "../../lib/store/rascunhos.ts";
 import { adiarAprovacao, propostaEmRegistro, type PropostaChat } from "./proposta.tsx";
 
 export type Papel = "usuario" | "aviso" | "ia" | "sem_ia" | "pedido" | "chave";
@@ -62,6 +63,7 @@ export async function enviar(e: Envio): Promise<void> {
   const v = CH.validarMensagem(S.ui.inboxDraft ?? "");
   if (!v.ok) { toast(v.erro); return; }
   const anexo = chat.anexo;
+  descarregar(); // #757 o que está no aparelho é o que vai: se a conta parar no envio, é isto que se apaga
   const destino = CH.destinoEnvio(e.modo, chat.paraRotina);
   chat.msgs.push(msg("usuario", v.texto, { anexo: anexo ? anexo.nome : null }));
   if (destino === "rascunho") {

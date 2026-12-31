@@ -152,6 +152,13 @@ test("#757 rascunho do Chat sai com as conversas e com qualquer categoria de tex
   assert.deepEqual(ficam("midia"), ["chat", "dor:lombar"], "arquivo não é texto");
 });
 
+test("#757 a confirmação avisa da mensagem do Chat não enviada só nas categorias que a tiram do aparelho", () => {
+  for (const c of CATEGORIAS) {
+    const sai = !("chat" in rascunhosSemCategoria({ chat: { v: 1 } }, c));
+    assert.equal(/mensagem do Chat ainda não enviada neste aparelho também sai/.test(FICHA_DA_CATEGORIA[c].efeito), sai, c);
+  }
+});
+
 test("Diário leva as respostas de saúde dos Primeiros passos, e a tela diz", () => {
   assert.deepEqual(chavesDoPerfil("diario"), ["barreira", "acompanhar"]);
   assert.match(FICHA_DA_CATEGORIA.diario.efeito, /atrapalha o treino.*quer cuidar/);
