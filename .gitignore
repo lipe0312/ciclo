@@ -24,3 +24,7 @@ docs/reunioes/
 # animações (#675): malha, quadros e clipes são gerados; os clipes moram no R2
 scripts/animacoes/.saida/
 __pycache__/
+# backup cifrado do D1 e do R2 (#780): fica fora do projeto; aqui é só a segunda trava
+*.cifrado
+ciclo-backup-*/
+ciclo-diario-*/

@@ -94,7 +94,7 @@ O campo `token` (`ciclo_…`) aparece **uma vez**: guarde no gerenciador de senh
 **8. Depois de ligado**
 - Lighthouse mobile (Chrome → DevTools → Lighthouse → Mobile) em Hoje, Treino, Diário, Comida e Claude: meta ≥ 90 em performance e acessibilidade.
 - `npx wrangler tail --cwd apps/worker` por alguns minutos de uso: sem erro, CPU baixa.
-- Backup: o D1 tem **Time Travel** (restaurar a um minuto dos últimos dias: `npx wrangler d1 time-travel info ciclo-db`). O `d1 export` não funciona com a tabela de busca (FTS5); use o **Exportar** da tela Conta para um JSON seu.
+- Backup: o D1 tem **Time Travel** (restaurar a um minuto dos últimos dias: `npx wrangler d1 time-travel info ciclo-db`). O `d1 export` não funciona com a tabela de busca (FTS5); use o **Exportar** da tela Conta para um JSON seu. Cópia cifrada do banco **e das fotos**, com ensaio de restauração: `npm run backup`, por enquanto **proibido em dado real** (`docs/runbook-backup.md`).
 
 **8b. Proteção de custo e robôs (#56, manual do dono)**
 - Painel → **Billing → Notifications**: crie alertas de uso do **R2** e do **Workers**. Confirme que a conta está no plano **Workers Free** (sem o Paid, excesso dá erro e não cobrança).

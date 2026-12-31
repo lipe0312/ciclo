@@ -2,6 +2,7 @@
 // URLs de preview abertas, migration com transação (o D1 remoto recusa) e o build do front ausente.
 // `npm run deploy` roda isto antes de tudo; `node scripts/predeploy.mjs` também funciona sozinho.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,9 +37,37 @@ export function limitesBordaProblems(c, rotulo) {
   return p;
 }
 
+/** #780 Os nomes que a produção pode ter: o par de sempre ou o par datado de uma restauração (`ciclo-db-r20270105` com `ciclo-media-r20270105`).
+ *  Os dois andam juntos: banco de um lado e arquivos do outro misturaria dois momentos. Staging e nome solto não passam. */
+export const parDeProducao = (banco, bucket) => /^ciclo-db(-r\d{8})?$/.test(banco ?? "") && bucket === banco.replace("ciclo-db", "ciclo-media");
+
+/** #780 O nome do banco no git e o id no secret mudam em lugares diferentes: esquecer o secret publicaria no banco antigo. Por isso o git guarda
+ *  a impressão (SHA-256) do id junto do nome, e o deploy compara com o id que recebeu. O id é um UUID sorteado: da impressão não se volta a ele. */
+export const BANCO_PRODUCAO = `${ROOT}scripts/banco-producao.json`;
+const lerBancoProducao = () => JSON.parse(readFileSync(BANCO_PRODUCAO, "utf8"));
+const impressaoDoId = (id) => createHash("sha256").update(String(id).trim().toLowerCase()).digest("hex");
+const dbDe = (cfg) => (cfg.d1_databases ?? []).find((d) => d.binding === "DB");
+/** Da saída de `wrangler d1 info <nome> --json`: nome e id vêm juntos da Cloudflare, e o nome tem de ser o do wrangler.jsonc. */
+export function fixarBanco(texto, cfg) {
+  let d;
+  try { d = JSON.parse(texto.slice(texto.indexOf("{"))); } catch { /* a mensagem abaixo */ }
+  if (!d?.name || !UUID_RE.test(d.uuid ?? "")) throw new Error("não recebi a saída de `npx wrangler d1 info <banco> --json` (fez o wrangler login?)");
+  const nome = dbDe(cfg)?.database_name;
+  if (d.name !== nome) throw new Error(`o banco informado é ${d.name}, e o do wrangler.jsonc é ${nome}: troque os nomes antes ou informe o banco certo`);
+  return { nome, impressao: impressaoDoId(d.uuid) };
+}
+/** Banco restaurado (nome datado) só passa com a impressão dele. No PR não há id; no deploy, o id recebido tem de bater. */
+function bancoProblems(cfg, banco) {
+  const { database_name: nome, database_id: id } = dbDe(cfg) ?? {};
+  if (!nome || (nome === "ciclo-db" && !banco.impressao)) return [];
+  if (banco.nome !== nome || !banco.impressao) return [`scripts/banco-producao.json não é do banco ${nome}: rode \`npx wrangler d1 info ${nome} --json | node scripts/predeploy.mjs --fixar-banco\``];
+  if (id && !PLACEHOLDER_RE.test(id) && impressaoDoId(id) !== banco.impressao) return [`o database_id deste deploy não é o do banco ${nome}: o secret D1_DATABASE_ID do environment production ainda aponta para outro banco`];
+  return [];
+}
+
 /** Problemas que valem para qualquer checkout (testados no `npm test`). */
-export function staticProblems(cfg, migrations) {
-  const p = [];
+export function staticProblems(cfg, migrations, banco = lerBancoProducao()) {
+  const p = bancoProblems(cfg, banco);
   const vars = cfg.vars ?? {};
   for (const k of ["DEV_NO_AUTH", "CENARIO_NOME", "CENARIO_CTRL", "MCP_TOKEN", "ESPELHO_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "ANALYTICS_SALT", "DEV_TUNNEL", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS]) if (k in vars) p.push(`wrangler.jsonc: "${k}" não pode estar em vars (dev ou segredo; use wrangler secret put)`);
   try { const o = new URL(vars.PUBLIC_ORIGIN ?? ""); if (o.protocol !== "https:" || o.pathname !== "/" || o.hostname === "localhost") throw 0; } catch { p.push('wrangler.jsonc: vars.PUBLIC_ORIGIN precisa ser a origem https de produção (ex.: "https://ciclo.<conta>.workers.dev"); é a origem do passkey'); }
@@ -48,8 +77,10 @@ export function staticProblems(cfg, migrations) {
   for (const r of ["/api/*", "/auth/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*"]) if (!first.includes(r)) p.push(`wrangler.jsonc: assets.run_worker_first sem "${r}"`);
   p.push(...limitesBordaProblems(cfg, "wrangler.jsonc"));
   const db = (cfg.d1_databases ?? []).find((d) => d.binding === "DB");
-  if (!db || db.database_name !== "ciclo-db" || db.migrations_dir !== "migrations") p.push("wrangler.jsonc: binding DB (ciclo-db, migrations) ausente");
-  if (!(cfg.r2_buckets ?? []).some((b) => b.binding === "MEDIA")) p.push("wrangler.jsonc: binding MEDIA (R2) ausente");
+  const r2 = (cfg.r2_buckets ?? []).find((b) => b.binding === "MEDIA");
+  if (!db || db.migrations_dir !== "migrations") p.push("wrangler.jsonc: binding DB (ciclo-db, migrations) ausente");
+  if (!r2) p.push("wrangler.jsonc: binding MEDIA (R2) ausente");
+  if (db && r2 && !parDeProducao(db.database_name, r2.bucket_name)) p.push("wrangler.jsonc: DB e MEDIA precisam ser ciclo-db e ciclo-media, ou o par restaurado com a mesma data (ciclo-db-rAAAAMMDD e ciclo-media-rAAAAMMDD)");
   const seen = new Set();
   for (const { name, sql } of migrations) {
     const m = MIG_RE.exec(name);
@@ -63,7 +94,7 @@ export function staticProblems(cfg, migrations) {
 }
 
 /** #58: o env.staging nunca pode tocar a produção (Worker, D1, R2) nem levar variável de dev/segredo. `cfg` = wrangler.jsonc inteiro. */
-export function stagingProblems(cfg) {
+export function stagingProblems(cfg, banco = lerBancoProducao()) {
   const p = [];
   const st = cfg.env?.staging;
   if (!st) return ["wrangler.jsonc: env.staging ausente"];
@@ -75,6 +106,8 @@ export function stagingProblems(cfg) {
   else {
     if (!/-staging$/.test(sdb.database_name ?? "") || sdb.database_name === prod.db?.database_name) p.push("env.staging: D1 precisa ser próprio (*-staging), nunca o da produção");
     if (sdb.database_id === prod.db?.database_id && !/^0{8}-/.test(sdb.database_id ?? "")) p.push("env.staging: database_id igual ao da produção");
+    // #780 no CI o id da produção não está na config do staging: compara com a impressão dele, quando já foi gravada
+    if (banco.impressao && !PLACEHOLDER_RE.test(sdb.database_id ?? "0") && impressaoDoId(sdb.database_id) === banco.impressao) p.push("env.staging: o database_id é o do banco de produção (confira o secret D1_DATABASE_ID do environment staging)");
     if (sdb.migrations_dir !== "migrations") p.push("env.staging: migrations_dir precisa ser migrations");
   }
   if (!sr2) p.push("env.staging: binding MEDIA ausente (bindings não são herdados)");
@@ -220,6 +253,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   let alvoArg, cfgArg;
   try { alvoArg = argDe(argv, "--gerar-config") ?? argDe(argv, "--url"); cfgArg = argDe(argv, "--config"); } catch (e) { sair(e.message); }
+  if (argv.includes("--fixar-banco")) { // #780: na máquina do dono, depois de uma restauração; a saída do `d1 info` vem pela entrada
+    try { writeFileSync(BANCO_PRODUCAO, JSON.stringify(fixarBanco(readFileSync(0, "utf8"), readWrangler())) + "\n"); } catch (e) { sair(e.message); }
+    console.log("✔ scripts/banco-producao.json gravado (só o nome e a impressão do id): inclua no PR");
+    process.exit(0);
+  }
   if (argv.includes("--url")) { // #164: URL pública do ambiente (o CI passa para o smoke)
     try { console.log(urlDoAmbiente(readWrangler(), alvoArg)); } catch (e) { sair(e.message); }
     process.exit(0);
