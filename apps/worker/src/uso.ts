@@ -17,6 +17,7 @@ import { aceitesVigentesSql, catalogoDe, eventosDe } from "./consent.ts";
 import { ehProducao, hmacHex, somarEscrita, usoGlobal } from "./limites.ts";
 import { valorDeDev } from "./ambiente.ts";
 import { exigirFaceIdAdmin } from "./auth-conta.ts";
+import { contaLiberada } from "./conta-revisao.ts";
 import { conformidade, painelUso, periodoUso, semanasFechadas } from "@ciclo/core/uso-painel";
 import type { AceitesPorVersao, LinhaUso } from "@ciclo/core/uso-painel";
 
@@ -149,7 +150,7 @@ export async function rodarUso(env: Env, now = Date.now()) {
   const ativos = (dia: string) => {
     const ini = inicioDoDiaUso(dia);
     return env.DB.prepare(`INSERT INTO uso_agregado (dia, evento, chave, pessoas, eventos)
-      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4 AND ${aceite.sql} >= ?6 HAVING COUNT(*) >= ?5
+      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4 AND ${contaLiberada("user.id")} AND ${aceite.sql} >= ?6 HAVING COUNT(*) >= ?5
       ON CONFLICT(dia, evento, chave) DO UPDATE SET pessoas = max(pessoas, excluded.pessoas), eventos = max(eventos, excluded.eventos)`)
       .bind(dia, EVENTO_ATIVOS, ini, ini + 86_400_000, USO_MIN_GRUPO, aceite.exigidos, ...aceite.args);
   };

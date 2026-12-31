@@ -2,7 +2,7 @@
 // Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv } from "./fakes.ts";
+import { call, executarPedidos, makeEnv } from "./fakes.ts";
 
 test("barreira e acompanhar: PATCH valida, export leva e apagar a conta remove", async () => {
   const env = makeEnv(), a = (m: string, p: string, body?: unknown) => call(env, m, p, { user: "ana", body });
@@ -15,6 +15,7 @@ test("barreira e acompanhar: PATCH valida, export leva e apagar a conta remove",
   const linhas = (t: string) => env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1`).get(uid).n as number;
   assert.equal(linhas("profile"), 1);
   assert.equal((await a("DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env);
   assert.equal(linhas("profile"), 0);
   assert.equal(linhas("profile_history"), 0);
 });

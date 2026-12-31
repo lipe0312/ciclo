@@ -34,7 +34,11 @@ const carregarRevisao = () => import("./revisao.tsx").then((m) => m.Revisao);
 /** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
 const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
-type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "criada";
+/** #620 a conta em exclusão (ou bloqueada a pedido) e a consulta pública do pedido: cada tela só baixa para quem precisa dela. */
+const carregarCarencia = () => import("./carencia.tsx").then((m) => m.Carencia);
+const carregarPedido = () => import("./pedido.tsx").then((m) => m.Pedido);
+
+type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao" | "carencia" | "criada";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
 function irPara(h: string, como?: "mesma") { limparPasso(); location.hash = h; reterCache(como); location.reload(); }
@@ -45,10 +49,10 @@ export default function Entrar({ route }: { route: Route }) {
   const codigoUrl = route.screen === "convite" ? route.parts[0] ?? "" : q.convite ?? "";
   const [codigoConvite, setCodigoConvite] = useState(codigoUrl);
   const [guardado] = useState(() => (codigoUrl || q.modo ? null : passoGuardado())); // #741 a página recarregou no meio: volta para o mesmo passo
-  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : !guardado || guardado.passo === "google" ? "inicio" : guardado.passo;
+  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" || q.modo === "carencia" ? q.modo : !guardado || guardado.passo === "google" ? "inicio" : guardado.passo;
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
-  useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
+  useEffect(() => { if (q.modo === "revisao" || q.modo === "carencia") setModo(q.modo); }, [q.modo]); // #565 marcada com o #entrar já aberto
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
@@ -130,10 +134,11 @@ export default function Entrar({ route }: { route: Route }) {
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setErroCampo(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
+  if (route.screen === "pedido") return <Casca lado={false}><Tarde key="pedido" carregar={carregarPedido} /></Casca>;
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const rodape = <p class="entrar-rodape small sub"><a class="link44 tx" href="#termos">Termos</a> · <a class="link44 tx" href="#privacidade">Privacidade</a></p>;
+  const rodape = <p class="entrar-rodape small sub"><a class="link44 tx" href="#termos">Termos</a> · <a class="link44 tx" href="#privacidade">Privacidade</a> · <a class="link44 tx" href="#pedido">Consultar exclusão</a></p>;
   const marca = !largo && <Marca cls="en-marca" />;
   const errou = (tipo: "padrao" | "google") => erro && onde === tipo && <ErroEn id={`er-${tipo}`}>{erro}</ErroEn>;
   const ir = (m: Modo) => () => { setErro(""); setErroCampo(""); setModo(m); };
@@ -164,8 +169,9 @@ export default function Entrar({ route }: { route: Route }) {
       <p class="sub" id="en-aviso">A página recarregou, e os códigos de recuperação só aparecem uma vez. Se não deu tempo de guardar, gere outros em Conta → Segurança.</p></div>
     <div class="en-pe"><Botao v="pri" grande cheio onClick={() => irPara("#hoje", "mesma")}>Abrir o app</Botao></div>
   </Casca>;
-  if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
-  if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
+  // a `key` troca a tela: sem ela, ir da carência para a consulta (ou da revisão para a carência) mudava só a URL
+  const tela = { revisao: carregarRevisao, carencia: carregarCarencia, aceite: carregarReaceite }[modo as string];
+  if (tela) return <Casca lado={false}><Tarde key={modo} carregar={tela} volta={volta} /></Casca>;
 
   if (modo === "convite") return <Casca>
     <TopoEn voltar={inicio} rotulo="Convite" />

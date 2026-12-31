@@ -9,7 +9,7 @@ import { detalheDoErro } from "./detalhe.ts";
 const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 /** Rota pública sem conta neste aparelho = sem sessão: nem manda (o servidor recusaria). Com conta, relata em qualquer rota. */
 const semSessao = (hash: string) => {
-  if (!/^#(entrar|convite|privacidade|termos|seguranca)\b/.test(hash)) return false;
+  if (!/^#(entrar|convite|privacidade|termos|seguranca|pedido)\b/.test(hash)) return false;
   try { return localStorage.getItem("ciclo:v1:conta") === null; } catch { return true; }
 };
 

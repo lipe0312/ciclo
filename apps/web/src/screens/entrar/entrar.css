@@ -155,3 +155,14 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
   .en-etapas .et-agora{border-color:var(--acc)}
   .en-etapas .et-agora .en-ic{color:var(--acc)}
 }
+/* #620 conta parada e consulta do pedido */
+.rea>p,.rea .note p{margin:0}
+.rea .note>div{display:grid;gap:var(--sp-2)}
+.cr-pedido{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
+.cr-pedido h2{font-size:17px;margin:0}
+.cr-pedido p{margin:0}
+.cr-cod{word-break:break-all;user-select:all;-webkit-user-select:all}
+#pd-cod{letter-spacing:-.03em;padding-inline:var(--sp-2b)} /* os 32 caracteres cabem em 360 px */
+.pd-resp{display:grid;gap:var(--sp-1b)}
+.pd-resp h2{outline:none;font-size:18px;margin:0}
+.pd-resp p{margin:0}

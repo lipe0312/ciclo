@@ -943,12 +943,14 @@ test("T11. conta de administração: não envia nem pergunta", async () => {
   assert.deepEqual([enviados, m.estadoDaFila().orfaos, fila().length], [[], 0, 1]);
 });
 
-test("T12. item antigo, sem conta e sem o campo: retido espera; sem marca sai como antes", async () => {
+test("T12. item antigo, sem conta e sem o campo: retido espera; sem marca pergunta, nunca sobe sozinho (#619)", async () => {
   deA(); ls(QK, [comida({})]); await passar();
   semSinal = true; const m = await abrirNa("#hoje"); semSinal = false; await m.flush();
   assert.deepEqual(enviados, []);
   const n = await abrirComSinal("conta-a");
-  assert.deepEqual([enviados, n.estadoDaFila().orfaos], [["POST /api/food conta-a"], 0]);
+  assert.deepEqual([enviados, n.estadoDaFila().orfaos], [[], 1]);
+  n.API.enviarOrfaos(); await n.flush();
+  assert.deepEqual([enviados, n.estadoDaFila().orfaos], [["POST /api/food conta-a"], 0], "a pessoa disse que é dela");
 });
 
 // ---------- as respostas à pergunta ----------

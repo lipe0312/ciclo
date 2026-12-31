@@ -26,6 +26,7 @@ before(async () => {
     stdin: {
       contents: `export { Exames, FormExame } from "./src/screens/diario/exames.tsx";
         export { api, setHttpErrorHandler } from "./src/lib/api/index.ts";
+        export { Faixa, hideFaixa } from "./src/lib/faixa/index.tsx";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -190,4 +191,22 @@ test("#355 a 422 do servidor diz onde procurar o nome (com o rótulo Nome: do la
     assert.match(t, /Parece haver o nome de uma pessoa no texto \(após Dr\., Sra\., senhora, Dona, prof\., paciente ou “Nome:”, ou um sobrenome solto\)\. Tire o nome e confira de novo\./);
     assert.ok(botao(r, "Conferir antes de enviar"), "voltou para o texto");
   } finally { (globalThis as any).fetch = antes; }
+});
+
+test("#619 sem sessão, aceite pendente ou conta parada: o laudo não fica no aparelho e o aviso diz o que fazer", async () => {
+  for (const [status, code] of [[401, "entrar"], [403, "aceite"], [423, "conta_em_carencia"]] as const) {
+    M.hideFaixa("exame");
+    (globalThis as any).fetch = async () => Response.json({ error: "x", code }, { status });
+    const r = document.createElement("div") as unknown as No, topo = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Faixa, {}), topo);
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, "Vitamina D 32,4 ng/mL (ref. 30 a 100)"); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    botao(r, "Enviar")!.click(); await tick(); await tick(); await tick();
+    M.render(null, topo); M.render(M.h(M.Faixa, {}), topo);
+    assert.match(texto(topo), /O exame não foi enviado.*[Cc]ole o texto ou escolha o PDF de novo depois/, code);
+    assert.ok(!Object.values({ ...(globalThis as any).localStorage }).join("").includes("Vitamina"));
+    for (const k of ["ciclo:v1:queue"]) assert.doesNotMatch((globalThis as any).localStorage.getItem(k) ?? "", /Vitamina/);
+    M.render(null, topo); M.render(null, r);
+  }
 });

@@ -16,7 +16,8 @@ export const ORIGEM = { origin: "http://localhost:8791", rpId: "localhost" };
 let ipN = 0;
 /** Cada cerimônia sai de um "IP" diferente para o limite de /auth/* não atrapalhar (ele tem teste próprio). */
 export const ip = () => ({ "CF-Connecting-IP": `10.0.${(ipN >> 8) & 255}.${ipN++ & 255}` });
-export const envConta = (extra: Record<string, unknown> = {}) => makeEnv({ DEV_NO_AUTH: undefined, MCP_TOKEN: undefined, OWNER_SETUP_CODE: SETUP, OWNER_EMAIL: DONO_EMAIL, ...extra });
+// TITULAR_EXECUTOR: como na produção depois de o dono ligar; desligado, apagar conta ou categoria é recusado (503)
+export const envConta = (extra: Record<string, unknown> = {}) => makeEnv({ TITULAR_EXECUTOR: "1", DEV_NO_AUTH: undefined, MCP_TOKEN: undefined, OWNER_SETUP_CODE: SETUP, OWNER_EMAIL: DONO_EMAIL, ...extra });
 export const cookieDe = (r: { headers: Headers }) => (r.headers.get("set-cookie") ?? "").split(";")[0];
 
 export interface Conta { cookie: string; auth: Autenticador; codigos?: string[]; status: number; data: any }
@@ -77,4 +78,9 @@ export async function entrar(env: any, auth: Autenticador, mexer: Record<string,
   const credential = await assinar(auth, { ...ORIGEM, challenge: opt.data.options.challenge, ...mexer });
   const r = await call(env, "POST", "/auth/login", { body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
   return { ...r, cookie: cookieDe(r) };
+}
+
+/** O espelho é só da conta de treino do dono do app (22/12): o `OWNER_EMAIL` do ambiente passa a ser o desta conta. */
+export function doDono(env: any, uid: string) {
+  env.OWNER_EMAIL = env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(uid).email;
 }

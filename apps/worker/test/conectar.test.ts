@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { MAX_MCP_TOKENS, TOKEN_IDLE_MS } from "@ciclo/core";
 import { TOOLS, toolNamesListadas } from "../src/mcp.ts";
 import { USER_TABLES, deleteAccount } from "../src/db.ts";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
 
 const D = "2026-11-05";
@@ -163,6 +163,7 @@ test("apagar a conta pela tela: tokens, sessões, passkeys e R2 somem; o resto c
 
   assert.equal((await as("DELETE", "/api/account", { body: { confirm: "apagar" } })).status, 400, "a tela manda APAGAR depois de a pessoa digitar");
   assert.equal((await as("DELETE", "/api/account", { body: { confirm: "APAGAR" } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   for (const t of ["mcp_token", "sessions", "passkeys", "recovery_codes"]) assert.equal(n(t), 0, t);
   assert.ok(![...env.MEDIA.m.keys()].some((k: string) => k.includes(uid)), "R2 da conta");
   assert.equal((await mcp(env, tok.token, "ciclo_estado", { date: D })).status, 401);
@@ -171,14 +172,16 @@ test("apagar a conta pela tela: tokens, sessões, passkeys e R2 somem; o resto c
   assert.equal((await mcp(env, dTok.token, "ciclo_estado", { date: D })).status, 200);
   assert.equal((await call(env, "DELETE", "/api/account", { user: d.cookie, body: { confirm: "APAGAR" } })).status, 409, "a administração não sai com outras contas");
   assert.equal((await call(env, "DELETE", "/api/account", { user: dt.cookie, body: { confirm: "APAGAR" } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal((await call(env, "DELETE", "/api/account", { user: d.cookie, body: { confirm: "APAGAR" } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?1").get(donaUid).n, 0, "convites que a dona criou");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 0);
 });
 
 test("USER_TABLES cobre toda tabela com coluna user_id (as migrations de verdade)", () => {
   const db = makeEnv().DB.raw;
-  const EXCECOES: string[] = []; // tabela com user_id que NÃO deve ser apagada com a conta (nenhuma hoje)
+  const EXCECOES = ["pedido_titular"]; // tabela com user_id que NÃO é apagada com a conta: a prova do pedido fica, sem o vínculo (#616)
   const tabelas = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r: any) => r.name as string)
     .filter((t: string) => db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info(?1) WHERE name = 'user_id'").get(t).n > 0);
   assert.deepEqual(tabelas.filter((t: string) => !EXCECOES.includes(t)).sort(), [...USER_TABLES].sort());

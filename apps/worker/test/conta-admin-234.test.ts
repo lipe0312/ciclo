@@ -9,7 +9,7 @@ import { MSG_IA_CONTA_ADMIN, ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { call, mcp } from "./fakes.ts";
-import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar, doDono } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { INVITE_ADMIN_MS } from "@ciclo/core";
 
@@ -129,6 +129,7 @@ test("export da conta de treino: sem convites, log de administração nem dado d
   const admin = await registrar(env, cadastro(inv.data, "Admin Fictício"));
   const adminId = await uidDe(env, admin.cookie);
   const biaId = await uidDe(env, bia.cookie);
+  doDono(env, uid);
   assert.equal((await call(env, "PUT", `/api/account/people/${uid}/espelho`, { user: admin.cookie, body: { autorizado: true } })).status, 200);
   const exp = await call(env, "GET", "/api/account/export", { user: d.cookie });
   assert.equal(exp.status, 200);
@@ -160,6 +161,7 @@ test("espelho_autorizado: só a conta de administração liga e desliga, com Fac
   assert.equal((await put(admin.cookie, "nao-existe", { autorizado: true })).status, 404);
   assert.equal((await put(admin.cookie, adminId, { autorizado: true })).status, 404, "a administração não recebe espelho");
   // com Face ID recente liga; a lista mostra; desliga
+  doDono(env, uid);
   const on = await put(admin.cookie, uid, { autorizado: true });
   assert.equal(on.status, 200, on.text); assert.equal(on.data.espelhoAutorizado, true);
   assert.equal(flag(env, uid), 1);

@@ -10,7 +10,7 @@
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-27 | `817cca152f875eb606231fdb666735a8f80c427384b26aad2a850431bce98838` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-27 | `bb9b35d6c3fc33e685ee0bab8fd40d0e7801488d9d56b965573434bc446b6d28` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
 | [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-27 | `89629d6fe4da3394e9adff3e40696bbcfbf2c54fcbc1d29780a56ea6a6174dbc` |
 <!-- hashes:fim -->
@@ -63,6 +63,7 @@ O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data
 - Conferir quais chaves de IA do controlador estão definidas em produção (a Política diz que o provedor é operador dele).
 - Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).
 - Definir `CONTATO_EMAIL` (canal do titular) no ambiente.
+- **Ligar quem apaga:** `TITULAR_EXECUTOR` = `1` na produção (e antes no staging, para ensaiar). Nasce desligado de propósito: sem ele, apagar conta ou categoria é recusado com aviso e a Política promete o que o app não faz. Passo a passo e como conferir: [deploy](../05-deploy-gratis.md#ligar-a-exclusão-de-dados-titular_executor).
 - Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker é o da documentação da Cloudflare (até 7 dias, plano grátis e pago), **a confirmar no painel**.
 - Conferir a lista de regiões da Cloudflare citada na Política e o provedor de IA usado no Chat do app (a Política diz que o provedor é operador do controlador).
 

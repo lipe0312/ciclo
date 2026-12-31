@@ -8,10 +8,10 @@ import { configOpenai, fonteOpenai } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 import { catalogoDe, eventosDe } from "./consent.ts";
-import { foraDeRevisao } from "./conta-revisao.ts";
+import { contaLiberada } from "./conta-revisao.ts";
 
 const contaPodeEnviar = async (env: Env, uid: string) =>
-  !!(await env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND deleted_at IS NULL AND ${foraDeRevisao("?1")}`).bind(uid).first());
+  !!(await env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND deleted_at IS NULL AND ${contaLiberada("?1")}`).bind(uid).first());
 
 export async function podeEnviar(env: Env, uid: string, destino: DestinoEnvio): Promise<DecisaoEnvio> {
   const cat = catalogoDe(env);

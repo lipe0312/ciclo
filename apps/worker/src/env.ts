@@ -41,6 +41,7 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;   // #170 (ADR-0017): client id do OAuth do Google (`wrangler secret put`). Sem ele OU sem o secret, o Google fica desligado (nenhum botão, rotas 404).
   GOOGLE_CLIENT_SECRET?: string; // #170: client secret do Google (`wrangler secret put`; nunca em vars nem no git). Só vai no corpo da troca do código.
   KEK_V1?: string;             // #88: chave-mestra (KEK) do cofre de chaves de API, 32 bytes em base64 (`wrangler secret put KEK_V1`). Sem ela, cadastrar chave fica desligado. Rotação: KEK_V2… (ADR-0015).
+  TITULAR_EXECUTOR?: string;   // #618: "1" apaga os pedidos vencidos, "0" não, "restauracao" só reconcilia com o diário externo (docs/18 §6.2). Sem valor: ligado só em dev e teste.
   ESPELHO_TOKEN?: string;      // #216: SÓ no staging — token "espelho:ler" da conta de treino do dono na produção (`wrangler secret put ESPELHO_TOKEN --env staging`). Sem ele o cron registra erro "config".
   ESPELHO_ORIGEM?: string;     // #216: SÓ no staging — origem https da produção (vars do env.staging). O cron só chama `<origem>/api/espelho/export`.
   VAPID_SUBJECT?: string;      // opcional: mailto:… ou https://… exigido por alguns serviços de push (padrão: mailto:ciclo@example.com)
@@ -59,8 +60,14 @@ export interface AuthUser {
   reauthVia?: "passkey" | "recuperacao" | "google" | null;
   /** #288: como esta sessão entrou ("passkey", "recuperacao" ou "google"); a administração sem passkey só recadastra a passkey. */
   loginVia?: "passkey" | "recuperacao" | "google" | null;
+  /** #621: quando esta sessão nasceu (o Face ID de novo não muda): a volta do Google, há pouco, desfaz o que veio do contato. */
+  sessaoEm?: number | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
+  /** #617 pedido de eliminação da conta em andamento, ou #621 "bloqueada" a pedido. Com valor, o uso fica barrado (conta-carencia.ts). */
+  carencia?: import("./conta-carencia.ts").Carencia;
+  /** #617 a credencial que abriu ou confirmou a sessão é nova e veio do Google: não confirma a eliminação da conta até aqui. */
+  apagarApos?: number | null;
   /** #565 conta em revisão (idade de menor declarada): o uso fica barrado (conta-revisao.ts). */
   emRevisao?: boolean;
   /** #622 id do token do MCP (a conexão): a prévia que mexe em dado de saúde só se confirma nela. */
