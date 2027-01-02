@@ -10,6 +10,13 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
+// relógio fixo em 30/12/2026 (o tempo segue andando): o prazo ATE abaixo precisa estar no futuro e o VENCIDO no passado
+const Real = Date, desvio = Real.parse("2026-12-30T12:00:00-03:00") - Real.now();
+globalThis.Date = class extends Real {
+  constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(Real.now() + desvio); }
+  static now() { return Real.now() + desvio; }
+} as DateConstructor;
+
 const WEB = join(import.meta.dirname, "..");
 const nav = instalarNavegador("#hoje");
 let focado: No | null = null;
