@@ -11,6 +11,13 @@ import { No, instalarNavegador } from "./mini-dom.ts";
 import { assentar } from "./ate.ts";
 import { call, makeEnv } from "../../worker/test/fakes.ts";
 
+// Relógio numa quarta ao meio-dia (São Paulo), andando: a conta fictícia treina seg, qua e sex, e num dia de folga a semana não tem
+// plano onde reaplicar o treino salvo. Antes de o app e o Worker carregarem: os dois leem a data daqui.
+const Real = Date, desvio = Real.parse("2026-12-30T12:00:00-03:00") - Real.now();
+globalThis.Date = class extends Real {
+  constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(Real.now() + desvio); }
+  static now() { return Real.now() + desvio; }
+} as DateConstructor;
 instalarNavegador("#treino");
 const si = globalThis.setInterval;
 (globalThis as any).setInterval = (f: () => void, ms: number) => { const t = si(f, ms); (t as any).unref?.(); return t; };
