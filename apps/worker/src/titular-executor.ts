@@ -16,7 +16,7 @@ import { subirVersao } from "./versao.ts";
 /** Por quanto tempo o hash do token do espelho de uma conta apagada fica, para o staging saber. */
 const MARCA_ESPELHO_MS = 30 * 86_400_000;
 /** Marca no R2 (fora do D1) de quando a restauração em curso começou a ser reconciliada. */
-const PREFIXO_RESTAURACAO = "titular-restauracao/";
+export const PREFIXO_RESTAURACAO = "titular-restauracao/";
 /** Quantos pedidos o cron faz por vez (os demais ficam para a hora seguinte). */
 const POR_VEZ = 5;
 const modoConfigurado = (env: Env, temArquivos: boolean) => modoDoExecutor(env.TITULAR_EXECUTOR,

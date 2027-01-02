@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // scripts JS (sem tipos)
 import { cabecalhosAccess, lerArgs, smoke } from "../../../scripts/smoke.mjs";
-import { configComDbId, guardaDeployLocal, readMigrations, readWrangler, stagingProblems, staticProblems, urlDoAmbiente } from "../../../scripts/predeploy.mjs";
+import { configComDbId, fixarBanco, guardaDeployLocal, readMigrations, readWrangler, stagingProblems, staticProblems, urlDoAmbiente } from "../../../scripts/predeploy.mjs";
 
 const ROOT = new URL("../../../", import.meta.url);
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -125,15 +125,17 @@ test("predeploy com a config nova: database_id injetado só no ambiente certo; o
   const dbDe = (c: any) => c.d1_databases.find((d: any) => d.binding === "DB").database_id;
   assert.match(dbDe(cfg), /^0{8}-/, "repositório público: placeholder no topo");
   assert.match(dbDe(cfg.env.staging), /^0{8}-/, "repositório público: placeholder no staging");
-  const st = configComDbId(cfg, ID, "staging");
+  // #780 a impressão vai explícita: a do arquivo real é de outro id, e este teste roda no PR e no deploy depois de uma restauração
+  const bancoDe = (uuid: string) => fixarBanco(JSON.stringify({ uuid, name: cfg.d1_databases[0].database_name }), cfg);
+  const st = configComDbId(cfg, ID, "staging"), outro = bancoDe("99999999-2222-4333-8444-555555555555");
   assert.equal(dbDe(st.env.staging), ID);
   assert.match(dbDe(st), /^0{8}-/, "staging não toca o id da produção");
   assert.match(dbDe(cfg.env.staging), /^0{8}-/, "não muta o original");
-  assert.deepEqual([...staticProblems(st, readMigrations()), ...stagingProblems(st)], []);
+  assert.deepEqual([...staticProblems(st, readMigrations(), outro), ...stagingProblems(st, outro)], []);
   const pr = configComDbId(cfg, ID, "production");
   assert.equal(dbDe(pr), ID);
   assert.match(dbDe(pr.env.staging), /^0{8}-/);
-  assert.deepEqual([...staticProblems(pr, readMigrations()), ...stagingProblems(pr)], []);
+  assert.deepEqual([...staticProblems(pr, readMigrations(), bancoDe(ID)), ...stagingProblems(pr, bancoDe(ID))], []);
   for (const ruim of ["", undefined, "00000000-0000-0000-0000-000000000000", "nao-e-uuid", `${ID}\nx`]) assert.throws(() => configComDbId(cfg, ruim, "staging"), /D1_DATABASE_ID/);
   assert.equal(dbDe(configComDbId(cfg, " ABCDEF12-2222-4333-8444-555555555555 ", "production")), "abcdef12-2222-4333-8444-555555555555", "colado com espaço/maiúscula");
   assert.throws(() => configComDbId(cfg, ID, "preview"), /staging \| production/);
