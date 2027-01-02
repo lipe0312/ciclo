@@ -43,6 +43,7 @@ Um Worker na Cloudflare serve o app (PWA em Preact), a API, o servidor OAuth e o
 | [09 · Teste local](docs/09-teste-local.md) | roteiro de ponta a ponta antes do deploy |
 | [10 · Chat](docs/10-chat.md) | conectar com URL + Face ID (OAuth), regra/assinatura/API paga, rotina sem Mac |
 | [11 · Testar antes de subir](docs/11-testar-antes-de-subir.md) | cenários locais (vazio, semi, dono), roteiros manual e e2e |
+| [18 · Direitos do titular](docs/18-direitos-do-titular.md) · [runbook](docs/runbook-direitos-do-titular.md) | pedidos da LGPD; o passo a passo do dono para pedidos, falhas e restauração |
 | [DESIGN](docs/DESIGN.md) · [ADRs](docs/adr) · [Concepção v2](docs/00-concepcao-v2.md) | |
 
 ## Licença
