@@ -19,6 +19,8 @@ import { IcEn } from "./en-icones.tsx";
 import { erroCodigoRecuperacao } from "./convite.ts";
 import { abrirPasso, guardarPasso, limparPasso, passoGuardado } from "./passo.ts";
 import { Tarde } from "./tarde.tsx";
+import { AvisoGoogle } from "./aviso-google.tsx"; // #642
+import { corpoAvisoGoogle } from "@ciclo/core/aviso-google";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o beforeinstallprompt desde o pacote inicial
@@ -115,6 +117,7 @@ export default function Entrar({ route }: { route: Route }) {
       else if (pediuRobo) setErro("Complete a verificação contra robôs e tente de novo.");
       else if (e instanceof HttpError && e.status === 429) setErro("Muitas tentativas agora. Espere um pouco e tente de novo.");
       else if (e instanceof TypeError) setErro("Confira a conexão com a internet e tente de novo.");
+      else if (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "aviso_google") setErro(e.message); // #642 app de antes do texto novo
       else setErro("Não deu para abrir o Google. Tente de novo.");
       // o botão travou durante o pedido e perdeu o foco: ele volta a quem falhou (ou ao título, se a tela mudou)
       focar(() => (modoAgora.current !== modo ? titulo.current : modo === "recuperar" ? campoRec.current : (tipo === "google" ? botGoogle : botPadrao).current));
@@ -124,7 +127,7 @@ export default function Entrar({ route }: { route: Route }) {
     }
   };
   const entrarComGoogle = () => run(async () => {
-    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...(voltaLimpa !== "#hoje" ? { volta: voltaLimpa } : {}), ...ts() });
+    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...(voltaLimpa !== "#hoje" ? { volta: voltaLimpa } : {}), ...corpoAvisoGoogle(), ...ts() });
     if (typeof r?.url !== "string" || !r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
     if (voltaLimpa !== "#hoje") guardarPasso("google", { volta: voltaLimpa });
     location.assign(r.url);
@@ -224,7 +227,8 @@ export default function Entrar({ route }: { route: Route }) {
         <Botao v="pri" grande cheio refEl={botPadrao} disabled={busy || !!sem || faltaRobo} aria-describedby={erro && onde === "padrao" ? "er-padrao" : undefined}
           onClick={() => run(async () => { const antes = contaDoAparelho(); entrou(await entrarComPasskey(ts()), antes); })}>{faceId(bemVindo ? "Face ID / digital" : "Entrar com Face ID")}</Botao>
         {errou("padrao")}
-        {st?.google && <Botao grande cheio refEl={botGoogle} disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : undefined}>
+        {st?.google && <AvisoGoogle id="av-google" />}
+        {st?.google && <Botao grande cheio refEl={botGoogle} disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : "av-google"}>
           {acao === "google" ? <IcEn nome="carregando" cls="gira" /> : <span class="en-g" aria-hidden="true" />}{acao === "google" ? "Abrindo o Google…" : "Continuar com o Google"}</Botao>}
         {errou("google")}
         {!bemVindo && <p class="small sub en-centro" role="note">O piloto é só por convite.</p>}

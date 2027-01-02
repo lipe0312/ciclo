@@ -1,7 +1,7 @@
 // #558 (D-06) Segurança: o detalhe de cada Linha do grupo "Entrar" abre numa folha. A folha re-renderiza junto com o app, não com a
 // tela, então cada uma guarda o próprio estado e relê os aparelhos ao mudar. O fluxo não muda: apagar passkey é BotaoPerigo
 // (segurar ou 2 toques) + Face ID e nunca deixa a conta sem passkey; adicionar pede o Face ID recente; o Google conecta e desconecta
-// como antes (desconectar em 2 toques + Face ID, travado sem passkey).
+// como antes (desconectar em 2 toques + Face ID, travado sem passkey). #642 o aviso (e o aceite, quando valer) fica junto do Conectar.
 import { useEffect, useState } from "preact/hooks";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
@@ -10,6 +10,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { comFaceId, criarPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "../entrar/webauthn.ts";
+import { PasskeyAntes, faltaPasskey, useAceiteGoogle } from "../entrar/aceite-google.tsx";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Grupo } from "./grupo.tsx";
@@ -75,6 +76,8 @@ export function FolhaPasskeys({ estado, onMudou }: { estado: () => EstadoSeguran
 /** Google (#170): conectar abre o Google; desconectar em 2 toques + Face ID, travado quando é o único jeito de entrar. */
 export function FolhaGoogle({ estado, onMudou }: { estado: () => EstadoSeguranca; onMudou: () => Promise<void> }) {
   const { busy, erro, act } = useAcao(onMudou);
+  const aceite = useAceiteGoogle();
+  const [perdida, setPerdida] = useState(false); // #642 tem passkey na conta, mas não neste aparelho
   const { google, passkeys } = estado();
   if (!google) return <div class="aj seg-folha"><SheetHead kicker="Segurança" title="Entrar com o Google" /><p class="small sub" role="status">Indisponível agora.</p></div>;
   return <div class="aj seg-folha">
@@ -82,13 +85,14 @@ export function FolhaGoogle({ estado, onMudou }: { estado: () => EstadoSeguranca
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {google.conectado ? <>
       <p class="small sub">Conectado com <b class="conta-quebra">{google.email}</b> desde {dia(google.desde)}. Você também entra com ele, em qualquer aparelho.</p>
-      {passkeys === 0 && <p class="small sub">É o seu único jeito de entrar: adicione uma passkey antes de desconectar.</p>}
+      {(passkeys === 0 || perdida) && <PasskeyAntes motivo={passkeys === 0 ? "unico" : "perdida"} onFeito={async () => { toast("Passkey criada neste aparelho"); setPerdida(false); await onMudou(); }} />}
       <BotaoPerigo cls="full" aviso="Você continua entrando com a passkey. Toque de novo em 3 s." rotulo={busy === "g" ? "Aguardando o Face ID…" : "Desconectar Google"} armado="Toque de novo: você segue com a passkey" disabled={!!busy || passkeys === 0} onConfirmar={() =>
-        act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); closeSheet(); })} />
+        act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")).catch((e) => { setPerdida(faltaPasskey(e) === "perdida"); throw e; }); toast("Google desconectado"); closeSheet(); })} />
     </> : <>
-      <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC). O Google fica sabendo quando você entra no Ciclo.</p>
-      <Botao v="pri" cheio disabled={!!busy} onClick={() => act("g", async () => {
-        const r = await comFaceId(() => api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "vincular" }));
+      <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC).</p>
+      {aceite.no}
+      <Botao v="pri" cheio disabled={!!busy} aria-describedby="av-google" onClick={() => aceite.pronto() && act("g", async () => {
+        const r = await comFaceId(() => api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "vincular", ...aceite.corpo() }));
         if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
         location.assign(r.url);
       })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</Botao>

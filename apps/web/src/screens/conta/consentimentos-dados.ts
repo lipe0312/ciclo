@@ -6,6 +6,8 @@ import { pedeControlador } from "@ciclo/core/textos-vigentes";
 import { buscarControlador, completo } from "../legal/controlador-do-aceite.tsx";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { antesDeLigar, definirDetalhado } from "../../lib/uso.ts";
+import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
+import { faltaPasskey } from "../entrar/aceite-google.tsx";
 import { dia, versaoBR } from "./comum.tsx";
 
 export interface ItemTela {
@@ -33,6 +35,7 @@ export function useConsentimentos() {
   const [erroCarga, setErroCarga] = useState<"offline" | "erro" | null>(null); // sem conexão não é erro do servidor
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [semPasskey, setSemPasskey] = useState<"unico" | "perdida" | null>(null); // #642 retirar o Google sem a passkey à mão
 
   const carregar = async () => {
     setErroCarga(null);
@@ -61,16 +64,18 @@ export function useConsentimentos() {
   /** Retira o aceite. `confirmar` só depois de a pessoa ver a consequência (o servidor exige para o que bloqueia a conta). */
   const retirar = async (i: ItemTela, confirmar = false): Promise<boolean> => {
     if (ocupado) return false;
-    setOcupado(true); setAviso("");
+    setOcupado(true); setAviso(""); setSemPasskey(null);
+    const google = i.item === "transferencia_google"; // #642 desconecta um jeito de entrar: pede o Face ID
+    const pedir = () => api<{ itens?: unknown }>("POST", "/api/account/consent/revogar", { itens: { [i.item]: true }, controle: "privacidade", ...(confirmar ? { confirmar: true } : {}) });
     try {
-      const r = await api<{ itens?: unknown }>("POST", "/api/account/consent/revogar", { itens: { [i.item]: true }, controle: "privacidade", ...(confirmar ? { confirmar: true } : {}) });
+      const r = await (google ? comFaceId(pedir) : pedir());
       if (i.item === "medicao_detalhada") definirDetalhado(false);
       setItens(soVigentes(r.itens));
       return true;
-    } catch (e) { setAviso(falha(e)); return false; }
+    } catch (e) { if (google) setSemPasskey(faltaPasskey(e)); setAviso(google ? erroPasskey(e) : falha(e)); return false; }
     finally { setOcupado(false); }
   };
 
-  return { itens, erroCarga, aviso, ocupado, carregar, ligarDetalhada, retirar };
+  return { itens, erroCarga, aviso, ocupado, semPasskey, passkeyCriada: () => { setSemPasskey(null); setAviso(""); }, carregar, ligarDetalhada, retirar };
 }
 export type Consentimentos = ReturnType<typeof useConsentimentos>;

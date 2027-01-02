@@ -12,6 +12,7 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { Esqueleto } from "../../lib/aviso/index.tsx";
 import { versaoBR } from "./comum.tsx";
 import { Grupo } from "./grupo.tsx";
+import { PasskeyAntes } from "../entrar/aceite-google.tsx"; // #642
 import { FalhaCarga } from "./falha-carga.tsx";
 import { MedicaoDetalhada } from "./medicao-detalhada.tsx";
 import { FraseAceita } from "./frase-aceita.tsx";
@@ -54,6 +55,7 @@ function Item({ i, c, dona, aberto, abrir, t }: { i: ItemTela; c: Estados; dona:
       <span class="note warn"><Icon id="warn" /><span>{bloqueia && "Retirar é parar de usar o app. "}{i.consequencia?.texto}</span></span>
       {bloqueia && <Botao cheio href="#conta/dados"><Icon id="copy" />Exportar e apagar</Botao>}
       <Botao v="perigo" cheio disabled={c.ocupado} onClick={() => void retirar()}>{c.ocupado ? "Retirando…" : "Retirar o consentimento"}</Botao>
+      {c.semPasskey && i.item === "transferencia_google" && <PasskeyAntes motivo={c.semPasskey} onFeito={() => { toast("Passkey criada neste aparelho"); c.passkeyCriada(); }} />}
       <Botao v="texto" onClick={() => abrir(null)}>Cancelar</Botao>
     </span>}
   </Linha>;

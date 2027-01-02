@@ -29,7 +29,7 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
     assert.equal(d.item, i);
     assert.match(d.versao, /^\d{4}-\d{2}-\d{2}$/); assert.ok(d.versao.length <= 20);
     assert.equal(typeof d.obrigatorio, "boolean"); assert.equal(typeof d.revogavel, "boolean");
-    assert.ok(["so_le_exporta_apaga", "nenhum", "apagar_conta", "apagar_detalhes"].includes(d.efeitoRevogar), i);
+    assert.ok(["so_le_exporta_apaga", "nenhum", "apagar_conta", "apagar_detalhes", "desconectar_google"].includes(d.efeitoRevogar), i);
     assert.equal(d.efeitoRevogar === "apagar_conta", !d.revogavel, "só o que não revoga manda apagar a conta");
   }
   // saúde e transferência: separados, obrigatórios e revogáveis (revogar = a conta só lê, exporta e apaga; sem Face ID, com confirmação)
@@ -40,7 +40,7 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
   assert.equal(CATALOGO.medicao_detalhada.efeitoRevogar, "apagar_detalhes");
   // as transferências opcionais: desligadas, revogáveis sem efeito na conta, cada uma com o seu operador e o momento de pedir (aoLigar)
   for (const [i, nome] of [["transferencia_google", "Google"], ["transferencia_off", "Open Food Facts"], ["transferencia_osm", "OpenStreetMap"]] as const) {
-    assert.deepEqual([CATALOGO[i].vigente, CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [false, false, true, "nenhum"], i);
+    assert.deepEqual([CATALOGO[i].vigente, CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [false, false, true, i === "transferencia_google" ? "desconectar_google" : "nenhum"], i); // #642
     assert.deepEqual(CATALOGO[i].operadores!.map((o) => o.nome), [nome]); assert.ok(CATALOGO[i].aoLigar);
   }
   assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"]); // #624 a IA também pode ser o Gemini

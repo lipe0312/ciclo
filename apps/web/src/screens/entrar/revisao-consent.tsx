@@ -5,8 +5,12 @@ import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { comFaceId } from "./webauthn.ts";
+import { faltaPasskey } from "./aceite-google.tsx";
 
 interface Item { item: string; rotulo: string; estado?: string; revogavel?: boolean; consequencia?: { texto?: string } }
+/** #642 retirar o Google pede a passkey, e em revisão a conta não cria uma nova. */
+const SEM_PASSKEY = "Para desconectar o Google é preciso confirmar com uma passkey da conta, e a conta em revisão não cria uma nova. Sem ela, use o contato desta tela para pedir a retirada.";
 const codigo = (e: unknown) => (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : undefined);
 
 export function Consentimentos({ conta, onOutraConta }: { conta: string | null; onOutraConta: () => void }) {
@@ -17,12 +21,13 @@ export function Consentimentos({ conta, onOutraConta }: { conta: string | null; 
   const pedir = async (f: () => Promise<{ itens?: Item[] }>, falhou: string) => {
     setErro(""); setBusy(true);
     try { const r = await f(); setItens((Array.isArray(r?.itens) ? r.itens : []).filter((i) => i.estado === "aceito" || i.estado === "revogado")); setPerguntando(""); }
-    catch (e) { if (codigo(e) === "conta_mudou") onOutraConta(); else setErro(falhou); }
+    catch (e) { if (codigo(e) === "conta_mudou") onOutraConta(); else setErro(faltaPasskey(e) ? SEM_PASSKEY : falhou); }
     setBusy(false);
   };
   const ler = () => pedir(() => api("GET", "/api/account/consents", undefined, undefined, conta), "Não deu para abrir os consentimentos. Confira a internet e tente de novo.");
   useEffect(() => { void ler(); }, []);
-  const retirar = (item: string) => pedir(() => api("POST", "/api/account/consent/revogar", { itens: { [item]: true }, confirmar: true, controle: "privacidade" }, undefined, conta),
+  const revogar = (item: string) => api("POST", "/api/account/consent/revogar", { itens: { [item]: true }, confirmar: true, controle: "privacidade" }, undefined, conta);
+  const retirar = (item: string) => pedir(() => (item === "transferencia_google" ? comFaceId(() => revogar(item)) : revogar(item)), // #642 desconecta: pede o Face ID
     "Não deu para retirar agora. Tente de novo.");
 
   return <div class="aj dd"><Cartao tag="section" cls="conta-sec" aria-labelledby="rv-cons">

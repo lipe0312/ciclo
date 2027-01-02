@@ -15,6 +15,8 @@
 #cad-email-d{overflow-wrap:anywhere}
 .cad-ou{text-align:center;margin:0}
 .cad-check .link44{display:inline;min-height:0}
+.en-google-ac{display:grid;gap:var(--sp-2b)} /* #642 aviso e aceite do Google, junto do botão */
+.en-google,.en-google-ac p{margin:0;line-height:1.4;overflow-wrap:anywhere}
 .legal-txt h3{font-size:15px;margin:14px 0 4px}
 .legal-txt ul{margin:6px 0;padding-left:18px;display:grid;gap:6px}
 .legal-txt p{margin:4px 0}

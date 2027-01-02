@@ -12,6 +12,8 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { sair } from "../conta/comum.tsx";
 import { exportHref } from "../conta/dados.tsx";
 import { comFaceId, erroPasskey } from "./webauthn.ts";
+import { linkGoogle } from "@ciclo/core/aviso-google"; // #642
+import { AvisoGoogle } from "./aviso-google.tsx";
 
 export interface PedidoConta { id: string; tipo: C.TipoPedido; estado: C.EstadoPedido; codigo: string | null; executarEm: number | null; /** #621 pelo contato e ainda sem resposta: não há data */ semData?: boolean; origem?: "app" | "canal"; recebidoEm?: number | null }
 type Com = "agora" | "agora_google" | "passkey" | "google" | "canal";
@@ -139,7 +141,8 @@ export function Carencia({ volta }: { volta: string }) {
     {s.volta && (st.com === "google"
       ? <>
         <p class="small sub">Para {p ? "desfazer" : "liberar"}, entre de novo com o Google e volte a esta tela em até 5 minutos. Vale porque o pedido chegou pelo contato.</p>
-        <Botao v="pri" grande cheio href="/auth/google/inicio?intencao=entrar">Entrar de novo com o Google</Botao>
+        <AvisoGoogle />
+        <Botao v="pri" grande cheio href={linkGoogle()}>Entrar de novo com o Google</Botao>
         <p class="small sub">Não consegue? Escreva para {contato}.</p>
       </>
       : st.com === "canal"
@@ -150,7 +153,8 @@ export function Carencia({ volta }: { volta: string }) {
         <Botao v="pri" grande cheio disabled={busy} onClick={() => void desfazer()}>{busy ? "Aguarde…" : st.com === "passkey" ? `${acao} com Face ID` : acao}</Botao>
         {st.com === "passkey" && st.comGoogle && <>
           <p class="small sub">Sem a passkey? O pedido chegou pelo contato: entre de novo com o Google e volte a esta tela em até 5 minutos. Ou escreva para {contato}.</p>
-          <Botao grande cheio href="/auth/google/inicio?intencao=entrar">Entrar de novo com o Google</Botao>
+          <AvisoGoogle />
+          <Botao grande cheio href={linkGoogle()}>Entrar de novo com o Google</Botao>
         </>}
         {st.com === "passkey" && !st.comGoogle && <p class="small sub">Esta conta tem passkey, e o Google sozinho não desfaz: confirme com o Face ID (passkey). Sem ela, saia e entre com um código de recuperação, ou escreva para {contato}.</p>}
       </>)}

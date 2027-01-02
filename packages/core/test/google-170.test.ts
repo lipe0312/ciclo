@@ -50,7 +50,7 @@ test("URL de autorização: host fixo, code + S256, escopos mínimos, select_acc
   assert.equal(u.origin + u.pathname, GOOGLE_AUTH_URL);
   const q = Object.fromEntries(u.searchParams);
   assert.deepEqual(q, {
-    client_id: CLIENT, redirect_uri: "https://ciclo.exemplo.workers.dev/auth/google/callback", response_type: "code", scope: "openid email profile",
+    client_id: CLIENT, redirect_uri: "https://ciclo.exemplo.workers.dev/auth/google/callback", response_type: "code", scope: "openid email",
     state: "a".repeat(32), nonce: "n1", code_challenge: "c1", code_challenge_method: "S256", prompt: "select_account", max_age: String(GOOGLE_MAX_AGE_S),
   });
 });
@@ -66,9 +66,9 @@ test("lerIdTokenSemAssinatura: só JWT de 3 partes com payload JSON objeto", () 
   for (const x of [null, 1, "", "a.b", "a.b.c.d", "x.@@.y", `x.${b64urlEncode(new TextEncoder().encode("[1]"))}.y`, "x." + "a".repeat(20_000) + ".y"]) assert.equal(lerIdTokenSemAssinatura(x), null, String(x).slice(0, 20));
 });
 
-test("claims boas: sub, e-mail normalizado e nome/sobrenome (sem foto nem perfil)", () => {
+test("claims boas: só sub, e-mail normalizado e hora do login; nome e foto, mesmo que venham, são ignorados (#642)", () => {
   const r = validarIdToken(lerIdTokenSemAssinatura(jwt(BOM)), want);
-  assert.deepEqual(r, { ok: true, valor: { sub: "109876543210", email: "ana@exemplo.com", nome: "Ana", sobrenome: "Fictícia", authTime: null } });
+  assert.deepEqual(r, { ok: true, valor: { sub: "109876543210", email: "ana@exemplo.com", authTime: null } });
   const t = validarIdToken({ ...BOM, auth_time: S - 30 }, want);
   assert.equal(t.ok && t.valor.authTime, (S - 30) * 1000, "auth_time em ms");
   assert.equal((validarIdToken({ ...BOM, auth_time: "x" }, want) as any).valor.authTime, null, "auth_time inválido = desconhecido");
