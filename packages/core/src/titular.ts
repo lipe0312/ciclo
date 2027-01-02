@@ -2,6 +2,7 @@
 // Especificação: docs/18-direitos-do-titular.md §4 (estados), §5 (categorias) e §6.1 (prazos). Regra pura: o Worker só chama.
 import { faceIdRecente, hojeCadastro } from "./cadastro.ts";
 import { PREVIA_TIPOS } from "./comida-conversa.ts";
+import { CAMPO_DO_PERFIL } from "./correcao.ts";
 import { ACAO_REVISAR_TREINO } from "./treino-gerado.ts";
 import { faceIdAdminOk, type ReauthVia } from "./papeis.ts";
 
@@ -154,7 +155,7 @@ export const TABELAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 };
 /** Só saem (inteiras) na eliminação da conta: sem elas a conta não entra. De `profile_history`, por categoria, saem só os campos. */
 export const TABELAS_SO_DA_CONTA: readonly string[] = [
-  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "invites", "admin_log", "conta_evento", "rate_limit",
+  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "categoria_corte", "invites", "admin_log", "conta_evento", "rate_limit",
   "auth_challenge", "mcp_token", "oauth_code", "oauth_code_usado", "push_subscription", "user_google", "chave_ia", "chave_ia_uso", "chave_ia_evento",
   "chave_ia_chamada", "espelho_uso", "espelho_token", "espelho_conta",
 ];
@@ -453,6 +454,50 @@ export function filaSemCategoria<T extends { method: string; path: string; body?
     if (categoria === "dores" && q.path.endsWith("/skip") && body.reason === "dor") return [{ ...q, body: { ...body, reason: "outro" } }];
     return [q];
   });
+}
+
+// ---- #646 o corte: a escrita feita antes de a pessoa apagar a categoria não traz o dado de volta, venha do aparelho que vier ----
+/** Quando cada categoria foi apagada pela última vez (relógio do servidor). */
+export type Cortes = Partial<Record<Categoria, number>>;
+/** As categorias apagadas depois (ou no mesmo instante) de uma escrita feita em `hora` (horaDaEscrita, envio-unico.ts). */
+export const categoriasAntes = (cortes: Cortes, hora: number): Categoria[] => CATEGORIAS.filter((c) => cortes[c] !== undefined && cortes[c] >= hora);
+/** A escrita pode gravar numa categoria? O perfil tem conferência própria (perfilSemApagadas). Apagar nunca traz nada de volta. */
+export const tocaCategoria = (method: string, path: string) => {
+  const recurso = path.split("?")[0]!.split("/")[2] ?? "";
+  return method !== "DELETE" && Object.values(ESCRITAS_DA_CATEGORIA).some((r) => r.includes(recurso));
+};
+/** Para comparar: campo nulo ou lista vazia é como não ter o campo. */
+const semVazios = (v: unknown) => JSON.stringify(v, (_k, x) => (x === null || (Array.isArray(x) && !x.length) ? undefined : x));
+/** A escrita sem o que é das categorias; `item` null = não sobra nada. `tiradas`: as que tinham mesmo algum dado nela. */
+export function escritaSemApagadas<T extends { method: string; path: string; body?: unknown }>(item: T, categorias: readonly Categoria[]): { item: T | null; tiradas: Categoria[] } {
+  if (item.method === "DELETE") return { item, tiradas: [] };
+  const tiradas: Categoria[] = [];
+  let fica = item;
+  for (const c of categorias) {
+    const [resto] = filaSemCategoria([fica], c);
+    if (!resto) return { item: null, tiradas: [...tiradas, c] };
+    if (semVazios(resto.body) !== semVazios(fica.body)) { tiradas.push(c); fica = resto; }
+  }
+  return { item: fica, tiradas };
+}
+/** O perfil de uma escrita sem os campos das categorias. `inteiro` (PUT): campo que falta seria apagado, então fica o salvo de agora.
+ *  Peso e altura não entram: são escrita condicional (conferirCampos, #630). */
+export function perfilSemApagadas(data: Record<string, unknown>, salvo: Record<string, unknown> | null | undefined, categorias: readonly Categoria[], inteiro: boolean): { data: Record<string, unknown>; tiradas: Categoria[] } {
+  const out = { ...data }, tiradas = new Set<Categoria>(), condicionais: readonly string[] = Object.values(CAMPO_DO_PERFIL);
+  for (const c of categorias) for (const k of chavesDoPerfil(c)) {
+    if (condicionais.includes(k)) continue;
+    if (Object.hasOwn(out, k) && out[k] != null && semVazios(out[k]) !== semVazios(salvo?.[k])) tiradas.add(c);
+    delete out[k];
+    if (inteiro && salvo?.[k] !== undefined) out[k] = salvo[k];
+  }
+  return { data: out, tiradas: [...tiradas] };
+}
+
+/** O aviso do que não foi gravado (até 200 caracteres: o app não mostra frase maior vinda do servidor). */
+export function textoApagadas(categorias: readonly Categoria[]): string {
+  const nomes = categorias.map((c) => FICHA_DA_CATEGORIA[c].nome);
+  const quais = nomes.length > 3 ? "estes dados" : nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0] ?? "estes dados";
+  return `Você apagou ${quais} depois deste registro, e essa parte não foi salva. Se ainda vale, registre de novo.`;
 }
 
 /** #739 Rascunhos de tela guardados no aparelho, pelo começo do id: a categoria do que há neles. */

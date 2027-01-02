@@ -73,3 +73,32 @@ export function dependeDe(item: EscritaNaFila, antes: EscritaNaFila): boolean {
 /** Prazo de um pedido (ms): rede morta não segura a fila nem a tela. */
 export const prazoDoPedido = (path: string, arquivo: boolean) =>
   arquivo ? 300_000 : /^\/api\/(chat|inbox|week|dev|account\/chaves)\b/.test(path) ? 90_000 : 25_000;
+
+// ---- #772/#646 a hora que vale para uma escrita ----
+// Uma regra só decide a ordem entre duas mudanças (#772), quem vence entre dois aparelhos (#630) e se a escrita é de antes de a pessoa
+// apagar a categoria (#646): vale a hora em que a escrita foi FEITA, no relógio do servidor. O app descobre a diferença entre os dois
+// relógios pelas respostas e carimba o item quando ele nasce; a demora da rede não entra na conta.
+/** Cabeçalho da escrita: `<hora>.<espera>` em ms. `hora`: quando foi feita, no relógio do servidor. `espera`: há quanto tempo. */
+export const FEITA_HEADER = "X-Ciclo-Feita";
+/** Cabeçalho da resposta: a hora do servidor. */
+export const AGORA_HEADER = "X-Ciclo-Agora";
+/** Cabeçalho da resposta: categorias apagadas que a escrita trazia e que não foram gravadas. */
+export const APAGADO_HEADER = "X-Ciclo-Apagado";
+export interface Feita { hora?: number; espera?: number }
+const inteiro = (n: number | undefined) => (n === undefined ? "" : String(Math.max(0, Math.floor(n))));
+export const escreverFeita = (f: Feita) => `${inteiro(f.hora)}.${inteiro(f.espera)}`;
+/** null = sem a informação (app antigo) ou valor estranho. */
+export function lerFeita(v: string | null | undefined): Feita | null {
+  const m = /^(\d{0,15})\.(\d{0,15})$/.exec(v ?? "");
+  if (!m || (!m[1] && !m[2])) return null;
+  return { ...(m[1] ? { hora: Number(m[1]) } : {}), ...(m[2] ? { espera: Number(m[2]) } : {}) };
+}
+/** Quando a escrita foi feita, no relógio do servidor. Com o relógio do aparelho sempre errado do mesmo jeito, as duas contas dão a hora
+ *  certa. Se ele mudou no meio, elas discordam e vale a mais antiga: na dúvida, a escrita nunca passa por mais nova do que é. */
+export const horaDaEscrita = (f: Feita | null, agora: number): number => (f ? Math.min(agora, f.hora ?? agora, agora - (f.espera ?? 0)) : agora);
+/** Hora do servidor menos a do aparelho. A resposta chega sempre depois de o servidor dizer a hora: a amostra fica até `ida` ms (a duração
+ *  do pedido) abaixo da diferença real, nunca acima. Vale o que já se sabia se couber nessa margem; fora dela, a amostra. */
+export function acertarDesvio(atual: number | null, servidor: number, aparelho: number, ida: number): number {
+  const amostra = Math.floor(servidor - aparelho);
+  return atual !== null && atual >= amostra && atual <= amostra + ida ? atual : amostra;
+}

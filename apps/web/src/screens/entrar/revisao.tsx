@@ -11,9 +11,9 @@ import { sair } from "../conta/comum.tsx";
 import { SeusDados } from "../conta/dados.tsx";
 import { Consentimentos } from "./revisao-consent.tsx";
 
-interface Conta { account?: { id?: string; name?: string | null; email?: string | null }; emRevisao?: boolean; revisaoAte?: number | null }
+interface Conta { account?: { id?: string; name?: string | null; email?: string | null }; emRevisao?: boolean; revisaoAte?: number | null; carenciaAte?: number; carenciaEstado?: C.EstadoPedido; carenciaSemData?: boolean }
 interface Legal { controlador?: { email?: string | null } }
-interface Estado { conta: string | null; quem: string | null; marcada: boolean; ate: number | null; email: string | null }
+interface Estado { conta: string | null; quem: string | null; marcada: boolean; ate: number | null; email: string | null; /** #646 a conta também está marcada para sair */ saida: string | null }
 
 export function Revisao({ volta }: { volta: string }) {
   const [st, setSt] = useState<Estado | null>(null);
@@ -27,7 +27,8 @@ export function Revisao({ volta }: { volta: string }) {
       const id = c?.account?.id ?? null;
       if (exibida.current && id !== exibida.current) return setFalha("outra_conta");
       exibida.current = id;
-      setSt({ conta: id, quem: c?.account?.email ?? c?.account?.name ?? null, marcada: !!c?.emRevisao, ate: c?.revisaoAte ?? null, email: l?.controlador?.email ?? null });
+      setSt({ conta: id, quem: c?.account?.email ?? c?.account?.name ?? null, marcada: !!c?.emRevisao, ate: c?.revisaoAte ?? null, email: l?.controlador?.email ?? null,
+        saida: c?.carenciaAte == null ? null : c.carenciaSemData ? "Pediram para apagar a sua conta. Ainda não há data." : C.textoDaFaixa(c.carenciaAte, c.carenciaEstado ?? "em_carencia", Date.now()) });
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) { location.hash = "#entrar"; location.reload(); return; }
       setFalha(souContaEmRevisao() ? "sem_servidor" : "erro"); // a marca do aparelho: o aviso aparece também sem rede
@@ -56,6 +57,9 @@ export function Revisao({ volta }: { volta: string }) {
   return <div class="rea cad-form">
     <h1 ref={titulo} tabIndex={-1}>Sua conta está em revisão</h1>
     <p class="sub">Uma idade abaixo de {C.IDADE_MINIMA} anos foi informada nesta conta. O app é só para maiores de {C.IDADE_MINIMA}, por isso o uso está pausado até a revisão. Não gravamos no seu perfil a idade que você acabou de informar.</p>
+    {st?.saida && <div class="note warn" role="note"><Icon id="warn" /><div>
+      <p><strong>{st.saida}</strong> É outro pedido, à parte da revisão.</p>
+      <Botao v="pri" cheio href={`#entrar?modo=carencia&volta=${encodeURIComponent(volta)}`}>Ver o pedido e desfazer</Botao></div></div>}
     <p>A administração decide em até {C.PRAZO_REVISAO_DIAS} dias{st?.ate ? ` (até ${C.dataCurtaRevisao(st.ate)})` : ""}. Nada é apagado sozinho.</p>
     <p>Depois desse prazo, a administração pode apagar a conta: exporte os seus dados antes ou peça uma cópia.</p>
     <p>Foi erro de digitação? {st?.email

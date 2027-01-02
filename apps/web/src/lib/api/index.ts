@@ -1,6 +1,6 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
 import { IDADE_MINIMA } from "@ciclo/core";
-import { ENVIO_HEADER, ENVIO_TENTATIVAS, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
+import { AGORA_HEADER, APAGADO_HEADER, ENVIO_HEADER, ENVIO_TENTATIVAS, FEITA_HEADER, acertarDesvio, escreverFeita, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
 import { CONFERIR, aConfirmar, marcaAtual, sessaoAtual } from "../store/reter.ts";
@@ -16,7 +16,9 @@ export type Q = { method: string; path: string; body?: unknown; conta?: string; 
   /** o servidor recusou de vez: o motivo */ falha?: string; /** a pessoa tocou em "Tentar de novo" */ insistiu?: boolean;
   /** #739 nasceu sem se saber de quem era o aparelho: a marca daquele momento. Não sai enquanto não ganhar `conta`. */ semDono?: string | number;
   /** #739 PUT sem dono: contas que já salvaram um mais novo no mesmo endereço (para elas ele não conta nem vai) */ velho?: string[];
-  /** #739 sem dono: contas que responderam "não são meus" (a pergunta some para elas) */ naoDe?: string[] };
+  /** #739 sem dono: contas que responderam "não são meus" (a pergunta some para elas) */ naoDe?: string[];
+  /** #772 quando foi feita, no relógio do servidor (`em` é no do aparelho) */ feita?: number;
+  /** #774 a última eliminação por categoria já aplicada a este item */ purga?: number; /** era sem dono e a pessoa disse "são meus" */ adotado?: boolean };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -29,6 +31,26 @@ export const contaDoAparelho = (): string | null => perfilDaConta.atual() ?? ult
 /** #360 409 conta_mudou de um pedido da tela: recarrega o app na conta do cookie (trocável no teste). */
 export const recarga = { app: () => location.reload() };
 export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");
+// ---- #772/#646 a hora de cada escrita (a regra é do core: envio-unico.ts) ----
+const RELOGIO = "ciclo:v1:relogio";
+/** Hora do servidor menos a deste aparelho, pelas respostas. null = nenhuma ainda. */
+let desvio = lsGet<number | null>(RELOGIO, null), ultimaFeita = 0;
+function acertarRelogio(r: Response, ida: number) {
+  const servidor = Number(r.headers.get(AGORA_HEADER));
+  if (!servidor) return;
+  const novo = acertarDesvio(desvio, servidor, Date.now(), Math.ceil(ida));
+  if (novo !== desvio) { desvio = novo; lsSet(RELOGIO, novo); }
+}
+/** `em` (relógio do aparelho) no relógio do servidor. Duas no mesmo instante saem em ordem. */
+export function noServidor(em: number): number | undefined {
+  if (desvio === null) return;
+  const h = em + desvio;
+  return (ultimaFeita = h <= ultimaFeita && ultimaFeita - h < 50 ? ultimaFeita + 1 : h);
+}
+type Carimbo = Pick<Q, "em" | "feita">;
+/** O cabeçalho que diz quando a escrita foi feita. Item de uma versão antiga sem hora nenhuma vai como 0: mais velho que tudo. */
+export const carimbo = (q: Carimbo): Record<string, string> =>
+  ({ [FEITA_HEADER]: escreverFeita(q.em === undefined ? { hora: 0 } : { hora: q.feita ?? (desvio === null ? undefined : q.em + desvio), espera: Date.now() - q.em }) });
 export let queue: Q[] = lsGet<Q[]>(QK, []);
 // #565 idade de menor guardada na fila (antes desta versão): sai do aparelho sem ser enviada, para não travar de novo uma conta
 // liberada. O resto do item segue como PATCH: um PUT sem a idade apagaria a que o servidor tem.
@@ -51,10 +73,11 @@ export function conferirFila(): Q[] {
   const disco = lsGet<Q[]>(QK, []), ids = new Set(disco.map(idDe)), foi = (q: Q) => vistos.has(idDe(q)) && !ids.has(idDe(q));
   for (let i = queue.length; i--;) if (foi(queue[i]!)) queue.splice(i, 1);
   for (const q of [...noAr.keys()]) if (foi(q)) noAr.delete(q);
-  for (const q of queue) { // #739 o que a outra aba já soube do item (dono, coberto, "não são meus") a cópia daqui não desfaz (sem conta e sem o campo é o item antigo, ainda sem resposta: #619)
+  for (const q of [...queue, ...noAr.keys()]) { // #739 o que a outra aba já soube do item (dono, coberto, "não são meus") a cópia daqui não desfaz (sem conta e sem o campo é o item antigo, ainda sem resposta: #619)
     const d = disco.find((x) => idDe(x) === idDe(q));
     if (!d) continue;
     if (q.semDono !== undefined && d.semDono === undefined && d.conta) { q.conta = d.conta; delete q.semDono; }
+    if (d.purga && d.purga > (q.purga ?? 0)) { q.body = d.body; q.purga = d.purga; } // #774 outra aba apagou uma categoria: o dado não volta pela cópia daqui
     for (const k of ["velho", "naoDe"] as const) if (d[k]) q[k] = [...new Set([...(q[k] ?? []), ...d[k]!])];
   }
   return disco.filter((q) => !vistos.has(idDe(q)));
@@ -116,7 +139,7 @@ export function orfaos(): Q[] {
 export function enviarOrfaos(): number {
   const meus = orfaos(), conta = contaConfirmada();
   if (!conta || !meus.length) return 0;
-  for (const q of meus) { q.conta = conta; delete q.semDono; }
+  for (const q of meus) { q.conta = conta; q.adotado = true; delete q.semDono; }
   changed();
   void flush().catch(() => {});
   return meus.length;
@@ -166,12 +189,13 @@ export class HttpError extends Error {
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
 }
 
-export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual(), chave?: string): Promise<T> {
+export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual(), chave?: string, feita?: Carimbo): Promise<T> {
+  const agora = Date.now(), quando = method === "GET" ? undefined : feita ?? { em: agora, feita: noServidor(agora) }; // #772 a hora é a deste toque, não a de quando sair
   // #740 a foto leva a chave do próprio conteúdo: tentar de novo depois de uma resposta perdida não duplica
-  const ir = async () => requisitar<T>(method, path, body, raw, conta, false, raw && path.startsWith("/api/media") ? await import("./fila.ts").then((m) => m.chaveDoArquivo(path, raw)) : chave);
+  const ir = async () => requisitar<T>(method, path, body, raw, conta, false, raw && path.startsWith("/api/media") ? await import("./fila.ts").then((m) => m.chaveDoArquivo(path, raw)) : chave, quando);
   // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
   if (saidaPendente()) return import("../saida/concluir.ts").then((m) => m.depoisDaSaida(path, ir, HttpError));
-  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, body, ir));
+  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, body, ir, queue.includes(feita as Q)));
   return ir();
 }
 
@@ -199,12 +223,14 @@ async function mesmaConta() {
 /** #322 Texto do pedido recusado porque outra aba girou o cookie desta sessão (ele segue válido): não repete, não vai para #entrar. */
 export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false, chave?: string): Promise<T> {
-  const g0 = giros;
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false, chave?: string, feita?: Carimbo): Promise<T> {
+  const g0 = giros, t0 = performance.now();
   lembrarConta(conta);
   // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
   const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
   if (chave) quem[ENVIO_HEADER] = chave; // #740
+  if (feita) Object.assign(quem, carimbo(feita));
+  const hora = feita?.feita;
   const semRede = () => erroHumano(new TypeError(SEM_REDE));
   const pedido = fetch(path, {
     method, credentials: "same-origin",
@@ -216,8 +242,17 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
     girando.add(fim);
   }
   const r = await pedido.catch(() => { throw semRede(); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
+  acertarRelogio(r, performance.now() - t0);
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json().catch(() => { throw semRede(); }) : null; // #740 resposta cortada no meio = não sabemos: vale como sem rede
   if (r.ok && !data && method !== "GET" && path.startsWith("/api/")) throw semRede(); // #740 a página de login do Wi-Fi responde 200: não é o nosso servidor
+  // #646 o servidor tirou dado de uma categoria apagada depois desta escrita
+  const apagadas = r.headers.get(APAGADO_HEADER);
+  if (apagadas || data?.code === "categoria_apagada") {
+    // o relógio do aparelho mudou com o app aberto: uma escrita de agora pareceu antiga. Com a hora certa, vai de novo uma vez
+    const certa = feita?.em !== undefined && desvio !== null && Math.abs(Date.now() - feita.em) < 60_000 ? feita.em + desvio : 0;
+    if (!r.ok && hora !== undefined && certa > hora + 1000) return requisitar<T>(method, path, body, raw, conta, quieto, chave, { em: feita!.em, feita: certa });
+    void import("./releitura.ts").then((m) => m.perdeu(r.ok && apagadas, conta), () => {});
+  }
   // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
   // cookie novo, já chegou ou é esperada aqui) E o cookie atual é da mesma conta aberta no app; senão, "tente de novo".
   if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0) && await mesmaConta()) return data as T;
@@ -302,6 +337,8 @@ export function paraAdministracao() {
 
 let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem curta na tela (toast): erro HTTP (com `e`) e aviso de dado pessoal removido
 export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
+/** Aviso curto pelo mesmo canal. */
+export const avisar = (msg: string) => onHttpError(msg);
 /** #740 Recusa de um item da fila: a pessoa fica sabendo pelo mesmo aviso. */
 export const avisarRecusa = (e: HttpError) => onHttpError(e.message, e);
 
@@ -315,7 +352,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), em, ...(perfil ? {} : { chave: uid() }) };
+  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), em, feita: noServidor(em), ...(perfil ? {} : { chave: uid() }) };
   // #739 sem dono e sem poder sair agora: só guarda. Sem conta conhecida mas sem retenção, a escrita direta segue (quem está no
   // aparelho é a sessão de agora); se cair na fila, fica sem dono.
   if (!perfil && item.semDono !== undefined && !podeSairAgora()) { if (!saidaPendente()) { queue.push(item); changed(); } return null; }
@@ -330,7 +367,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     await flush();
     await fila.minhaVez(item, queue, noAr);
     if (item.semDono !== undefined && !podeSairAgora()) throw new Error("sem dono"); // #739 alguém entrou nas esperas: fila, não a sessão dele
-    const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave); // sempre com o dono do item
+    const r = await api<T>(method, path, body, undefined, item.conta ?? null, item.chave, item); // sempre com o dono do item
     conferirSerie(method, path, r);
     pousou();
     if (fila.superar(item, queue)) changed();
@@ -354,7 +391,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
  *  #740 Devolve o item (com a chave), ou null se a pessoa está saindo. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()): Q | null {
   if (saidaPendente()) return null;
-  const item: Q = { method, path, body, ...donoDoItem(conta), em: Date.now(), chave: uid() };
+  const em = Date.now(), item: Q = { method, path, body, ...donoDoItem(conta), em, feita: noServidor(em), chave: uid() };
   queue.push(item); changed();
   void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {});
   return item;

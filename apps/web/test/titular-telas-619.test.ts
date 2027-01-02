@@ -74,8 +74,8 @@ beforeEach(() => {
 });
 
 test("apagar categoria: consequência, cópias e Exportar antes; só confirma com a palavra, limpa fila e cópias e não anuncia sucesso", async () => {
-  M.queue.length = 0;
-  M.queue.push({ method: "POST", path: "/api/exames", body: { x: 1 } }, { method: "POST", path: "/api/sessions", body: { x: 2 } });
+  M.queue.length = 0; M.S.account = { id: "conta-ana" };
+  M.queue.push({ method: "POST", path: "/api/exames", body: { x: 1 }, conta: "conta-ana" }, { method: "POST", path: "/api/sessions", body: { x: 2 }, conta: "conta-ana" });
   nav.mem.set("ciclo:v1:srv:2026-12-23", "{}"); nav.mem.set("ciclo:aparencia", "{}");
   responder = (x) => x.p === "/api/titular/dados" ? Response.json(DADOS)
     : x.p === "/api/titular/pedidos" ? Response.json({ pedido: pedido({ tipo: "eliminar_categoria", categoria: "exames", estado: "aguardando_confirmacao" }) }, { status: 201 })
@@ -94,7 +94,7 @@ test("apagar categoria: consequência, cópias e Exportar antes; só confirma co
   assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false, "a cópia de tela saiu");
   assert.equal(nav.mem.has("ciclo:aparencia"), true);
   assert.doesNotMatch(texto(raiz!), /apagado e conferido|Apagado com sucesso/i);
-  M.queue.length = 0;
+  M.queue.length = 0; M.S.account = null;
 });
 
 test("Meus pedidos: só o comprovado diz que apagou; executando, falhou e expirado dizem a verdade", async () => {
@@ -284,12 +284,12 @@ test("conta marcada: Seus dados não oferece apagar de novo e as telas levam ao 
   assert.equal(achar("Confirmar agora")!.getAttribute("href"), "#conta/dados/guarda/exames");
 });
 
-test("limpar o aparelho: treino aberto só sai em Treinos; rascunho filtrado só na mesma conta; sem conta, item com dono fica", () => {
+test("limpar o aparelho: treino aberto só sai em Treinos; rascunho filtrado só na mesma conta; item de outra conta ou sem dono fica", () => {
   const rascunho = () => JSON.parse(nav.mem.get("ciclo:pp-rascunho")!);
   const semear = (conta: string) => {
     M.S.session = { id: "s1" };
     nav.mem.set("ciclo:v1:srv:sessao", '{"id":"s1"}'); nav.mem.set("ciclo:v1:srv:2026-12-23", "{}");
-    nav.mem.set("ciclo:pp-rascunho", JSON.stringify({ conta, data: { weightKg: 70, diet: { kcal: 2000 } } }));
+    nav.mem.set("ciclo:pp-rascunho", JSON.stringify({ conta, data: { weightKg: 70, diet: { kcal: 2000 } }, de: { weightKg: 71, age: 30 }, em: { weightKg: 1, diet: 2 } }));
   };
   const DELA = { "ck:2026-12-23": { em: Date.now(), v: { pesoTxt: { de: "x", v: "71" }, energy: { de: "x", v: 2 } } }, "comida:texto": { em: Date.now(), v: { texto: "fictício" } } };
   for (const dona of ["conta-ana", "conta-bia"]) {
@@ -302,11 +302,11 @@ test("limpar o aparelho: treino aberto só sai em Treinos; rascunho filtrado só
   semear("conta-ana"); M.limparCopias("medidas", "conta-ana");
   assert.equal(M.S.session.id, "s1"); assert.ok(nav.mem.has("ciclo:v1:srv:sessao"));
   assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false);
-  assert.deepEqual(rascunho().data, { diet: { kcal: 2000 } });
+  assert.deepEqual(rascunho(), { conta: "conta-ana", data: { diet: { kcal: 2000 } }, de: { age: 30 }, em: { diet: 2 } }, "#646 o que fica guarda de onde partiu e desde quando espera");
   semear("conta-bia"); M.limparCopias("medidas", "conta-ana");
   assert.equal(rascunho().data.weightKg, 70, "rascunho de outra conta não muda");
-  semear("conta-ana"); M.limparCopias("exames", null);
-  assert.deepEqual(M.queue.map((q: any) => q.conta), ["conta-bia"], "sem conta conhecida, item com dono fica");
+  // #774 o sem dono não some calado: ninguém sabe de quem é, e a pergunta de #739 decide
+  for (const conta of ["conta-ana", null]) { semear("conta-ana"); M.limparCopias("exames", conta); assert.deepEqual(M.queue.map((q: any) => q.conta), ["conta-bia", undefined]); }
   assert.equal(rascunho().data.weightKg, 70);
   semear("conta-ana"); M.limparCopias("treinos", "conta-ana");
   assert.equal(M.S.session, null); assert.equal(nav.mem.has("ciclo:v1:srv:sessao"), false);

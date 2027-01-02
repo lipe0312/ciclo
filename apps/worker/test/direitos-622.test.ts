@@ -237,7 +237,7 @@ test("apagar do cadastro: as cópias só saem se a pessoa pedir", async () => {
 
 // ---------- export ----------
 // lista independente do código: chave nova no export (ou que sumiu) precisa mudar aqui e em docs/export.md
-const CHAVES = ["formato", "exportadoEm", "user", "admin_log", "attendance", "busca", "cardio_log", "chat_proposta", "chave_ia", "chave_ia_chamada", "chave_ia_evento",
+const CHAVES = ["formato", "exportadoEm", "user", "admin_log", "attendance", "busca", "cardio_log", "categoria_corte", "chat_proposta", "chave_ia", "chave_ia_chamada", "chave_ia_evento",
   "chave_ia_uso", "checkin", "checkout", "claude_heartbeat", "claude_memory", "consent", "conta_evento", "conta_versao", "conversa", "conversa_msg", "day_override", "day_plan",
   "diet_target_history", "envio_unico", "espelho_conta", "espelho_token", "espelho_uso", "exercicio_personalizado", "exercise_skip", "food_item", "food_log", "food_nao_comi",
   "gym", "gym_weekday", "health_exam", "inbox", "invites", "mcp_previa", "mcp_token", "meal_template", "measurement", "media", "medicao_detalhada", "pedido_titular", "pedidos_pelo_contato",

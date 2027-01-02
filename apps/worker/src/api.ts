@@ -3,6 +3,7 @@
 import { CAMPO_DO_PERFIL, ROTAS_ADMIN_POR_CODIGO, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, MUSCULOS_DO_PLANO, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
+import { FEITA_HEADER, horaDaEscrita, lerFeita } from "@ciclo/core/envio-unico";
 import { campoPii } from "@ciclo/core/pii";
 import { planoDaSessao } from "@ciclo/core/sessao-dia";
 import type { AuthUser, Env } from "./env.ts";
@@ -10,6 +11,7 @@ import { GYM_ID, HttpError, date, id, int, isDate, json, lerBytesLimitado, num, 
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { imprimirArquivo, jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
+import { comApagadas, semApagadas } from "./categoria-corte.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
@@ -80,6 +82,7 @@ on("GET", "/api/version", async (_req, env, _p, u) => json({ version: await vers
 on("GET", "/api/state", async (req, env, _p, u) => {
   const url = new URL(req.url);
   const today = date(url.searchParams.get("date"));
+  const lidoEm = Date.now(); // #646 o app devolve esta hora com o perfil inteiro: diz de quando é a cópia
   const contaVersao = await versaoDaConta(env, u.id); // #114 lida ANTES dos dados: escrita no meio só gera uma recarga a mais, nunca perde mudança
   await closeStaleSessions(env, u.id);
   const [profile, gyms, week, dayPlan, hist, media, meas, personalizados] = await Promise.all([
@@ -96,7 +99,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
   // Treino desatualizado: impressão do perfil na hora em que o treino foi gerado (o app compara com o perfil de hoje).
   const profileFp = dayPlan?.plan ? await planProfileFingerprint(env, u.id, dayPlan.createdAt) : null;
   return json({
-    contaVersao, account: await account(env, u), onboarding: onboarding(u),
+    contaVersao, lidoEm, account: await account(env, u), onboarding: onboarding(u),
     profile: profile ?? {}, gyms, week, history, historyGym, historyRecent, media: media.results, measures: meas.results.reverse(), personalizados,
     features: { ai: !!env.AI, media: !!env.MEDIA },
     dayPlan: dayPlan?.plan ? { plan: dayPlan.plan, source: dayPlan.source, gym_id: dayPlan.gymId, created_at: dayPlan.createdAt, profileFp } : null, version: env.APP_VERSION,
@@ -188,7 +191,7 @@ function lerDe(v: unknown) {
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
 const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; de?: unknown; espera?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; de?: unknown; espera?: unknown; lido?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
@@ -199,14 +202,16 @@ const profileBody = async (req: Request, env: Env, uid: string) => {
   const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
   if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
   // #630 o que o aparelho tinha antes de mudar peso, altura e idade; sem isto é app antigo (só preenche campo vazio). `espera`: há
-  // quantos ms a escrita esperava na fila. Sem `de` nem `contaEsperada` é a aba de um app antigo, que não sabe perguntar.
-  const de = lerDe(b.de), espera = num(b.espera, "espera", 0, Number.MAX_SAFE_INTEGER, false) ?? undefined;
-  return { data: b.data, pedido: c.pedido, como: { de, espera, tela: true, recusar: de === undefined && b.contaEsperada === undefined } };
+  // quantos ms os valores esperavam antes de a escrita nascer (rascunho) ou, no app antigo, antes de sair da fila. #772 `feita`: quando
+  // a pessoa fez a mudança, no relógio daqui (null = app antigo, na hora). #646 `lido`: quando o app leu o perfil que está mandando. Sem `de` nem `contaEsperada` é a aba de um app antigo, que não sabe perguntar.
+  const de = lerDe(b.de), espera = num(b.espera, "espera", 0, Number.MAX_SAFE_INTEGER, false) ?? undefined, lido = num(b.lido, "lido", 0, Number.MAX_SAFE_INTEGER, false) ?? undefined;
+  const cabecalho = lerFeita(req.headers.get(FEITA_HEADER)), feita = cabecalho || espera !== undefined ? horaDaEscrita(cabecalho, Date.now()) - (espera ?? 0) : undefined;
+  return { data: b.data, pedido: c.pedido, como: { de, feita, lido, tela: true, recusar: de === undefined && b.contaEsperada === undefined } };
 };
 const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
   const { data, pedido, como } = await profileBody(req, env, uid);
   const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, como);
-  return json({ ok: true, ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
+  return comApagadas(json({ ok: true, ...(r.reler ? { reler: true } : {}), ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) }), r.tiradas);
 };
 on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.
@@ -859,7 +864,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
-      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => r.h(req, env, (m.groups ?? {}) as Record<string, string>, quem, ctx));
+      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => semApagadas(req, env, u.id, (r2) => r.h(r2, env, (m.groups ?? {}) as Record<string, string>, quem, ctx)));
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)

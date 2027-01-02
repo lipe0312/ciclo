@@ -10,6 +10,7 @@ import {
   ORFAOS, USER_TABLES, alvosDaConta, apagarDoR2, contarAlvos, deleteAccount, diaSql, donaComOutras, listarR2, marcarOrfaos, mediaPrefix,
 } from "./db.ts";
 import type { Env } from "./env.ts";
+import { marcarCorte } from "./categoria-corte.ts";
 import { DIA_R2_TOTAL } from "./limites.ts";
 import { subirVersao } from "./versao.ts";
 
@@ -161,7 +162,7 @@ async function apagarConta(env: Env, uid: string): Promise<string[]> {
 const tetoSql = (n: number) => `COALESCE(?${n}, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + ${FOLGA_DO_LOTE_MS})`;
 /** `corte`/`teto` valem no que se apaga; o que conta como sobra é outra regra (`condicaoDeSobra`): o que o DELETE pulou e pode ser antigo. */
 function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: number, teto: number | null, zerarSemData: boolean) {
-  const apagar: D1PreparedStatement[] = [], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
+  const apagar: D1PreparedStatement[] = [marcarCorte(env, uid, categoria, corte)], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
   const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
   /** A condição (constante do core) com `corte` no parâmetro `n` e o teto no `n + 1`; null = sem data. */
   const ligar = (c: string | null | undefined, n: number) => c?.replaceAll("?corte", `?${n}`).replaceAll("?teto", tetoSql(n + 1)) ?? null;

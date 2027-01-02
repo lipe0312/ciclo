@@ -5,6 +5,7 @@ import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
 import { definirAmbienteLog, erroInterno, foiPrevista, logarErro } from "./erro-log.ts";
 import { ERRO_APP_PATH, handleErroApp } from "./erro-app.ts";
+import { AGORA_HEADER } from "@ciclo/core/envio-unico";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp, recusarMcp } from "./mcp.ts";
 import { purgePrevias } from "./mcp-previa.ts";
@@ -160,6 +161,7 @@ async function rotear(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     // #234 handleEspelho só aceita conta de treino com espelho_autorizado (ligado pela conta de administração)
     if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);
     const res = url.pathname === ERRO_APP_PATH ? await handleErroApp(req, env, a.user.id) : await handleApi(req, env, a.user, ctx); // #744
+    res.headers.set(AGORA_HEADER, String(Date.now())); // #772 o app acerta por aqui a diferença entre os relógios
     // sessão renovada no uso (30 dias a partir de agora, até o teto de 180); a rota pode ter limpado o cookie (sair) e isso vence
     if (a.setCookie && !res.headers.has("Set-Cookie")) res.headers.append("Set-Cookie", a.setCookie);
     return res;

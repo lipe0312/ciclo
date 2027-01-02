@@ -125,6 +125,10 @@ export function conferirCampos(patch: unknown, atual: Record<string, unknown> | 
   return { patch: out, conflitos };
 }
 
+/** #772 Campos que vieram na escrita, não valeram e não pedem escolha (a pessoa não os mudou): o aparelho está com um valor velho e relê. */
+export const naoGravados = (patch: unknown, gravado: Record<string, unknown>, conflitos: readonly Conflito[]): CampoCopiado[] =>
+  COPIADOS.filter((c) => tem(obj(patch), c) && (obj(patch)[c] ?? null) !== (gravado[c] ?? null) && !conflitos.some((x) => x.campo === c));
+
 /** Uma versão do perfil de treino no histórico (ordem cronológica), só com o que se corrige. `dia`: o de São Paulo. */
 export interface LinhaCopia { id: number; dia: string; weightKg?: number | null; heightCm?: number | null; age?: number | null }
 export interface PlanoCopias {

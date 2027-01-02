@@ -86,7 +86,7 @@ Detalhes em `03-seguranca.md`.
 
 | Grupo | Tabelas |
 |---|---|
-| Conta e acesso | `user` · `passkeys` · `sessions` · `invites` · `recovery_codes` · `auth_challenge` · `consent` · `ui_pref` · `conta_versao` · `envio_unico` · `conta_evento` · `entrada_falha_dia` |
+| Conta e acesso | `user` · `passkeys` · `sessions` · `invites` · `recovery_codes` · `auth_challenge` · `consent` · `ui_pref` · `conta_versao` · `envio_unico` · `categoria_corte` · `conta_evento` · `entrada_falha_dia` |
 | Conectores e IA | `mcp_token` · `oauth_client` · `oauth_request` · `oauth_code` · `mcp_previa` · `chave_ia` · `chave_ia_uso` · `chave_ia_evento` · `cerebro_gasto` · `claude_memory` · `claude_heartbeat` · `conversa` · `conversa_msg` · `inbox` |
 | Treino | `profile` · `profile_history` · `gym` · `gym_weekday` · `week_plan` · `day_plan` · `day_override` · `session` · `set_log` · `exercise_skip` · `attendance` · `cardio_log` · `rest_timer` · `push_subscription` · `plan_edit` · `exercicio_personalizado` · `media` |
 | Diário e saúde | `checkin` · `checkout` · `pain` · `measurement` · `health_exam` · `reminder_state` |

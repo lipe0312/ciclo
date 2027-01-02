@@ -231,7 +231,7 @@ for (const categoria of CATEGORIAS) {
     const acao = FICA_NA_INBOX[categoria];
     if (acao) assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM inbox WHERE user_id = ? AND id = ?", c.uid, `ana-canario-${acao}`).n, 0, "o pedido da caixa daquele assunto");
     // o que é de outra categoria fica
-    const esperadas = new Set([...TABELAS_DA_CATEGORIA[categoria], "inbox", "conversa_msg", "busca", "rate_limit", "conta_versao", "mcp_previa", "chat_proposta"]);
+    const esperadas = new Set([...TABELAS_DA_CATEGORIA[categoria], "inbox", "conversa_msg", "busca", "rate_limit", "conta_versao", "mcp_previa", "chat_proposta", "categoria_corte"]);
     for (const [t, n] of Object.entries(contagem())) if (!esperadas.has(t)) assert.equal(n, antes[t], `${t} não é de ${categoria}`);
     assert.equal(um(c.env, "SELECT versao FROM conta_versao WHERE user_id = ?", c.uid).versao >= 1, true, "o app recarrega");
     assert.equal(doR2(c.env, c.uid).length, categoria === "midia" ? 0 : 1);

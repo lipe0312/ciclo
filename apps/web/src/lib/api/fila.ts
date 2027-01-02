@@ -140,13 +140,11 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     if (item.chave && !item.falha && !item.insistiu && Date.now() - (item.em ?? Infinity) > ENVIO_VALIDADE_MS) { item.falha = "Esperou mais de 30 dias neste aparelho."; mudou(); } // o servidor já não o reconheceria: só com a pessoa
     if (item.falha || (parado(item) && !temTela(item)) || Date.now() < Math.max(temTela(item) || caiu.has(item) ? 0 : item.depois ?? 0, esperaDaConta(fila, conta)) || presoPor(item, fila.slice(0, lugar))) continue;
     // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie)
-    // #630 há quanto tempo a escrita do perfil espera: se o campo foi corrigido depois, o servidor não a grava
-    const b = item.body as { espera?: number };
-    const corpo = perfil && item.em ? { ...b, espera: (b.espera ?? 0) + Math.max(0, Date.now() - item.em) } : b; // relógio atrasado não perde o item
     if (!perfil && !item.chave) { item.chave = uid(); mudou(); } // #740 item de antes da chave: gravada antes de sair
     marcarEnviando(true);
     try {
-      const r = await api(item.method, item.path, corpo, undefined, conta, item.chave);
+      // #772 com a hora em que foi feita: a demora da rede não a deixa parecer mais velha, nem a espera na fila, mais nova (#630, #646)
+      const r = await api(item.method, item.path, perfil ? { ...(item.body as object) } : item.body, undefined, conta, item.chave, item);
       tropecos = 0; caiu.delete(item); superar(item, fila);
       conferirSerie(item.method, item.path, r);
       entregue(item.body, r);
