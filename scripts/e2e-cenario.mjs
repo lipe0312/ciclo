@@ -9,6 +9,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
+import { cadastrarPeloConvite, escrever, ligarAutenticador } from "./cenarios/passkey.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
@@ -82,11 +83,6 @@ async function esperarMovimentoDaFolha(c) {
   for (const fim = Date.now() + 15_000; !(await ligado()); await sleep(100)) ok(Date.now() < fim, "o movimento da folha não ligou em 15 s");
 }
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
-async function escrever(c, seletor, valor) {
-  const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
-    const set = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; set.call(el, ${JSON.stringify(valor)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  return r;
-}
 const abrirNoCenario = async (c, tela) => { // #77 até 3 tentativas: a primeira navegação do Chrome recém-aberto às vezes perde o redirecionamento
   for (let t = 0; t < 5; t++) {
     // o `vite build --watch` do cenário (sem emptyOutDir) reconstrói o dist no lugar; "/" pode dar 404 (chrome-error) por alguns segundos
@@ -166,8 +162,7 @@ const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.queryS
  *  #204 roteiro próprio (`e2e:convite-novo`): troca o UA, instala o stub de fetch e liga o autenticador virtual, e isso
  *  não pode vazar para os Primeiros passos (cada roteiro roda num Chrome novo). */
 async function conviteNovo(c) {
-  await c.send("WebAuthn.enable", {});
-  await c.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await ligarAutenticador(c);
   await prepararConvite(c, UA_SAFARI);
   await passo("convite: o link abre a tela do convite (1 de 3)", async () => {
     await abrirConvite(c);
@@ -300,17 +295,11 @@ async function conviteNovo(c) {
 
 /** #398 O passo 2 de 3 pelo outro lado: tocar num tema e depois "Pular" mantém Reishi escuro e não grava nada. */
 async function conviteTema(c) {
-  await c.send("WebAuthn.enable", {});
-  await c.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await ligarAutenticador(c);
   await prepararConvite(c, UA_SAFARI);
   await passo("tema: até os códigos de recuperação com o convite de teste", async () => {
     await abrirConvite(c);
-    await c.clicar("Aceitar o convite");
-    ok(await escrever(c, "#cad-sobre", "Teste") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
-    await c.clicar("Continuar");
-    await passarAceite(c);
-    await c.clicar("Criar conta com Face ID");
-    ok(await c.esperar("document.querySelector('.codigos')", 10000), "não chegou aos códigos");
+    await cadastrarPeloConvite(c, { sobrenome: "Teste", email: "bia@exemplo.com", aceitar: passarAceite });
     await c.ev("document.querySelector('#app input[data-item=guardei]').click()");
     await c.clicar("Continuar");
     ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), "sem o passo do tema");

@@ -20,12 +20,16 @@ const aberta = (porta, host) => new Promise((r) => {
 export const algumaAberta = async (portas) => (await Promise.all(portas.flatMap((p) => [aberta(p, "127.0.0.1"), aberta(p, "::1")]))).some(Boolean);
 
 /**
- * Sobe `node scripts/dev-cenario.mjs <cenario> --sem-abrir --porta <porta>` num grupo próprio. Devolve { filho, log(), parar() }.
+ * Sobe `node scripts/dev-cenario.mjs <cenario> --sem-abrir --porta <porta> [...extra]` num grupo próprio. Devolve { filho, log(), parar() }.
  * Instala handlers de exit/SIGINT/SIGTERM que matam o grupo (o grupo próprio não recebe o Ctrl-C do terminal).
  */
-export function subirCenarioFilho({ cenario, porta, ctrl }) {
-  const filho = spawn(process.execPath, [fileURLToPath(new URL("../dev-cenario.mjs", import.meta.url)), cenario, "--sem-abrir", "--porta", String(porta)],
-    { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CENARIO_CTRL_PORTA: String(ctrl) }, detached: process.platform !== "win32" });
+export function subirCenarioFilho({ cenario, porta, ctrl, extra = [], sinais }) {
+  return subirFilho({ exe: process.execPath, args: [fileURLToPath(new URL("../dev-cenario.mjs", import.meta.url)), cenario, "--sem-abrir", "--porta", String(porta), ...extra], porta, ctrl, sinais });
+}
+/** O mesmo para qualquer comando que sirva na `porta` (#177: o `wrangler dev` com outra variável de ambiente).
+ *  `sinais: false` = quem chama trata o Ctrl+C (precisa do servidor de pé para limpar); o handler de exit continua matando o grupo. */
+export function subirFilho({ exe, args, cwd, porta, ctrl, sinais = true }) {
+  const filho = spawn(exe, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CENARIO_CTRL_PORTA: String(ctrl) }, detached: process.platform !== "win32" });
   let log = ""; filho.stdout.on("data", (d) => { log += d; }); filho.stderr.on("data", (d) => { log += d; });
   let vivo = true;
   const matar = (sinal) => {
@@ -33,7 +37,7 @@ export function subirCenarioFilho({ cenario, porta, ctrl }) {
     try { process.kill(-filho.pid, sinal); } catch { try { filho.kill(sinal); } catch { /* já saiu */ } }
   };
   process.on("exit", () => matar("SIGKILL"));
-  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { matar("SIGKILL"); process.exit(130); });
+  if (sinais) for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { matar("SIGKILL"); process.exit(130); });
   const livres = async (ms) => {
     const fim = Date.now() + ms;
     while (Date.now() < fim) { if (!(await algumaAberta([porta, ctrl]))) return true; await sleep(200); }
