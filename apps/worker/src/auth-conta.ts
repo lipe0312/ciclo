@@ -12,7 +12,7 @@ import {
   alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, podeMarcarEspelho, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, diaHora, executarRespondido,
-  CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
+  CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova, inicioJanela,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
@@ -1535,6 +1535,7 @@ export async function purgeAuth(env: Env, now = Date.now()) {
     env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?1 OR created_at <= ?2").bind(now, now - SESSION_MAX_MS),
     env.DB.prepare("DELETE FROM auth_challenge WHERE expires_at <= ?1").bind(now),
     env.DB.prepare("DELETE FROM invites WHERE used_at IS NULL AND expires_at <= ?1").bind(now - 30 * 86_400_000),
-    env.DB.prepare("DELETE FROM auth_rate_limit WHERE window_start <= ?1").bind(now - AUTH_LIMIT.windowMs),
+    // #774 as cotas são por dia (janela desde a meia-noite UTC): a de hoje fica, senão zerariam a cada hora
+    env.DB.prepare("DELETE FROM auth_rate_limit WHERE window_start <= ?1 AND window_start <> ?2").bind(now - AUTH_LIMIT.windowMs, inicioJanela(now, 86_400_000)),
   ]);
 }
