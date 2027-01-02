@@ -4,12 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // scripts JS (sem tipos)
-import { BRUTE, OAUTH_MASSA, Relator, Ritmo, conferirAmbiente, exigidas, lerArgs, lerSegredos, novoCofre, previewValida, quemRespondeu, urlStaging } from "../../../scripts/auditoria-177/travas.mjs";
+import { BRUTE, OAUTH_MASSA, Relator, Ritmo, conferirAmbiente, conferirConvites, exigidas, lerArgs, lerSegredos, novoCofre, previewValida, quemRespondeu, urlStaging } from "../../../scripts/auditoria-177/travas.mjs";
 import { SEM_ID_DE_OUTRA_CONTA, rotasComIdDeB } from "../../../scripts/auditoria-177/rotas.mjs";
 import { conferirAccess, conferirIdor, codigoRecusado } from "../../../scripts/auditoria-177/itens.mjs";
 import { limparContas, novaTrava } from "../../../scripts/auditoria-177/contas.mjs";
 import { cabecalhosDoPedido, portaDoChrome } from "../../../scripts/cenarios/cdp.mjs";
 import { routeSignatures } from "../src/api.ts";
+import { call } from "./fakes.ts";
+import { convite, dono, envConta, ip } from "./conta-helpers.ts";
 
 const STAGING = "https://ciclo-staging.ciclo-worker.workers.dev";
 const OK = ["--staging", "--eu-confirmo"];
@@ -274,4 +276,30 @@ test("trava de parada: depois de fechada nenhum pedido novo sai, e ela espera o 
 test("Chrome: a porta vem do arquivo que o próprio Chrome escreve no perfil novo", () => {
   assert.deepEqual(portaDoChrome("51234\n/devtools/browser/abc-1\n"), { porta: 51234, caminho: "/devtools/browser/abc-1" });
   for (const x of ["", "51234", "0\n/devtools/browser/x", "x\n/y"]) assert.equal(portaDoChrome(x), null);
+});
+
+// ---- tipo do convite: administração tomaria o papel de dona, reset tomaria a conta de outra pessoa ----
+const codigos = (...cs: string[]) => cs.map((codigo) => ({ codigo }));
+test("convites: contra o Worker de verdade, só dois convites comuns passam; administração e reset param, em qualquer posição, sem gastar nenhum", async () => {
+  const env = envConta(), d = await dono(env), como = (p: string, body: object) => call(env, "POST", p, { user: d.cookie, body });
+  const req = (m: string, p: string, o: any) => call(env, m, p, { body: o.body, headers: ip() });
+  const c1 = (await convite(env, d.cookie, { email: "c1@exemplo.com" })).data.codigo, c2 = (await convite(env, d.cookie, { email: "c2@exemplo.com" })).data.codigo;
+  const adm = (await como("/api/account/invites/admin", { email: "adm@exemplo.com", nome: "Admin" })).data.codigo;
+  assert.ok(c1 && c2 && adm);
+  const antes = JSON.stringify([env.DB.raw.prepare("SELECT * FROM invites ORDER BY id").all(), env.DB.raw.prepare("SELECT id, role FROM user").all()]);
+  assert.equal(await conferirConvites(req, codigos(c1, c2)), null);
+  for (const [par, n] of [[[adm, c2], 1], [[c1, adm], 2]] as const) {
+    const m = await conferirConvites(req, codigos(...par)); assert.match(m!, new RegExp(`AUD177_CONVITE_${n}: .*administração`)); assert.ok(!par.some((c) => m!.includes(c)), "sem o código na mensagem");
+  }
+  assert.equal(JSON.stringify([env.DB.raw.prepare("SELECT * FROM invites ORDER BY id").all(), env.DB.raw.prepare("SELECT id, role FROM user").all()]), antes, "nenhum convite gasto, a dona continua dona");
+  env.DB.raw.prepare("UPDATE invites SET user_id = (SELECT id FROM user LIMIT 1) WHERE email = 'c2@exemplo.com'").run();
+  assert.match((await conferirConvites(req, codigos(c1, c2)))!, /AUD177_CONVITE_2: .*reset/);
+  assert.match((await conferirConvites(req, codigos(c1, "ZZZZ-ZZZZ-ZZZZ-ZZZZ")))!, /AUD177_CONVITE_2: .*410/);
+});
+test("convites: na dúvida para: resposta que não diz admin:false e reset:false, página do Access, limite e queda da rede", async () => {
+  const bom = { status: 200, data: { admin: false, reset: false, emailMascarado: "a•••@exemplo.com" } };
+  const par = (segundo: any) => { let n = 0; return conferirConvites(async () => { const r = n++ ? segundo : bom; if (r instanceof Error) throw r; return r; }, codigos("a", "b")); };
+  assert.equal(await par(bom), null);
+  for (const data of [null, {}, { reset: false }, { admin: false }, { admin: "false", reset: false }, { admin: 0, reset: 0 }]) assert.match((await par({ status: 200, data }))!, /AUD177_CONVITE_2: .*não deu para confirmar/, JSON.stringify(data));
+  for (const r of [{ status: 302, data: null }, { status: 429, data: { code: "limite" } }, { status: 403, data: { code: "turnstile" } }, new Error("fetch failed")]) assert.match((await par(r))!, /não deu para confirmar/);
 });

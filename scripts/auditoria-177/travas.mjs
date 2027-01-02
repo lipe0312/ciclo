@@ -53,6 +53,20 @@ export function conferirAmbiente(health, ambienteEsperado) {
   return null;
 }
 
+/** Os dois são convites COMUNS? null = sim; senão, o motivo da recusa. Roda antes de criar qualquer conta: o de administração faria a conta
+ *  fictícia virar a dona (e a passkey dela some com o Chrome), e o de reset tomaria a conta de outra pessoa. Pergunta a POST /auth/convite,
+ *  a prévia que a tela usa: só lê, não gasta o convite. Só passa com `admin` e `reset` exatamente false; na dúvida, para. */
+export async function conferirConvites(req, contas) {
+  for (const [i, { codigo }] of contas.entries()) {
+    const nome = `AUD177_CONVITE_${i + 1}`, fim = "Nenhuma conta foi criada e nenhum convite foi gasto";
+    const r = await req("POST", "/auth/convite", { body: { convite: codigo } }).catch((e) => ({ status: `sem resposta (${e.message})`, data: null }));
+    if (r.status === 200 && r.data?.admin === true) return `${nome}: é um convite de administração: usá-lo tiraria o papel de dona da conta atual. Gere um convite comum em Conta → Pessoas. ${fim}`;
+    if (r.status === 200 && r.data?.reset === true) return `${nome}: é um link de reset de acesso de uma conta que já existe, não um convite novo. ${fim}`;
+    if (r.status !== 200 || r.data?.admin !== false || r.data?.reset !== false) return `${nome}: não deu para confirmar que é um convite comum (resposta ${r.status}${r.data?.code ? ` ${r.data.code}` : ""}; 410 = vencido, usado ou inexistente). ${fim}`;
+  }
+  return null;
+}
+
 /** Prévia de versão do próprio staging (`<versão>-ciclo-staging.<conta>.workers.dev`): devolve a origem, ou null. */
 export function previewValida(v) {
   let u; try { u = new URL(v); } catch { return null; }

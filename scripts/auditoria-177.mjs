@@ -23,7 +23,7 @@ import { Conta, criarCliente } from "./auditoria-177/cliente.mjs";
 import { apagarBanco, gerarConvites, subirComoStaging, subirServidor } from "./auditoria-177/ensaio.mjs";
 import { MARCA_A, MARCA_B, item1, item1Vencido, item2, item3, item4, item5, item6, item7, item8, item9, semear, tokenSoLeitura } from "./auditoria-177/itens.mjs";
 import { foraDaTrava, limparContas, novaTrava } from "./auditoria-177/contas.mjs";
-import { Relator, Ritmo, conferirAmbiente, exigidas, lerArgs, lerSegredos, novoCofre } from "./auditoria-177/travas.mjs";
+import { Relator, Ritmo, conferirAmbiente, conferirConvites, exigidas, lerArgs, lerSegredos, novoCofre } from "./auditoria-177/travas.mjs";
 
 const TITULOS = ["Sessão e passkey", "OAuth", "Token do MCP", "IDOR", "Espelho", "Upload malicioso", "CSP e artefato", "Força bruta", "Prompt injection pelo conector"];
 const cofre = novoCofre();
@@ -96,11 +96,16 @@ async function main() {
     if (alvo.ensaio) { aviso("subindo o app local com login"); bancoDoEnsaio = true; servidor = await subirServidor({ porta: alvo.porta, cofre }).catch((e) => { bancoDoEnsaio = !/já está em uso/.test(e.message); throw e; }); }
     else cofre.guardar(...Object.values(access), seg.tokenProducao, ...seg.contas.flatMap((c) => [c.codigo, c.codigo.replace(/-/g, ""), c.email]));
     const problema = conferirAmbiente((await req("GET", "/api/health").catch(() => null))?.data, alvo.ambienteEsperado);
-    if (problema) { errar(`✖ ${problema}`); if (servidor) { await servidor.parar(); apagarBanco(); } return 2; }
+    const recusar = async (motivo) => { errar(`✖ ${motivo}`); if (servidor) { await servidor.parar(); apagarBanco(); } return 2; };
+    if (problema) return await recusar(problema);
     dizer(`Ataque controlado da #177 contra ${url} (${alvo.ambienteEsperado ?? "local"})`);
     if (comChaveDaProducao) aviso("você passou uma chave da PRODUÇÃO: ela só serve de prova se estiver ativa lá; no fim, revogue");
     comecou = true;
     if (alvo.ensaio) { aviso("dono fictício, 2ª passkey e os dois convites"); seg = { contas: await gerarConvites({ ...servidor, req, ritmo }) }; cofre.guardar(...seg.contas.map((c) => c.codigo)); }
+
+    await ritmo.reservar({ tentativas: 2, pedidos: 2 }); // os DOIS convites, antes da primeira conta
+    const conviteErrado = await conferirConvites(req, seg.contas);
+    if (conviteErrado) return await recusar(conviteErrado);
 
     for (const [i, nome] of ["Ana", "Bia"].entries()) {
       aviso(`conta ${nome} pelo convite, com passkey`);
