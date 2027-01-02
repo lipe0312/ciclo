@@ -147,6 +147,12 @@ async function main() {
       const c = await tool(ta["ler escrever"], "ciclo_comida_corrigir", { refeicao: "cafe", fator: 0.5 });
       ok(c.previa, JSON.stringify(c));
       ok((await tool(ta["ler escrever"], "ciclo_comida_corrigir", { confirmar: c.token })).corrigido === 1, "corrigir");
+      // #730 o que foi corrigido não volta atrás: o desfazer do último envio não tem mais o que tirar
+      const n = await tool(ta["ler escrever"], "ciclo_comida_desfazer");
+      ok(n.nadaParaDesfazer && n.ficaramDeFora === 1 && !n.token, JSON.stringify(n));
+      for (const x of await comida(A)) ok((await api(A, "DELETE", `/api/food/${x.id}`)).status === 200, "limpar");
+      const e = await tool(ta["ler escrever"], "ciclo_comida_registrar", { texto: "almocei arroz e feijão", simular: true });
+      await tool(ta["ler escrever"], "ciclo_comida_registrar", { confirmar: e.token });
       const d = await tool(ta["ler escrever"], "ciclo_comida_desfazer");
       ok(d.previa && d.vaiSair.length === 1, JSON.stringify(d));
       ok((await tool(ta["ler escrever"], "ciclo_comida_desfazer", { confirmar: d.token })).desfeito === 1, "desfazer");

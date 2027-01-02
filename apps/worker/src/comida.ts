@@ -1,6 +1,6 @@
 // Comida 2.0 (#28): registros (editar/apagar), refeições salvas, calorias adaptativas e transcrição de voz.
 // Todo SQL com bind e filtrado por user_id; entrada validada com http.ts. Nada de texto do usuário em log.
-import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood, TETO_MACROS_REFEICAO } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, CONF_SUBSTITUIDA, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, mesclarMedida, adaptiveTarget, estimarComBase, estimateFood, TETO_MACROS_REFEICAO, LIMITE_PROPRIO, alimentoProprio, ehProprio, proprioGravado, validarProprio } from "@ciclo/core";
 import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
@@ -16,7 +16,7 @@ import { MSG_NAO_ACHEI } from "@ciclo/core/comida-codigo";
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
-import { CONTA_SQL, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, NAO_SUBSTITUIDA, SAI_DO_LOTE, alterou, lidos, mesmaLinha, reconciliar } from "./comida-estimativa.ts";
 
 export type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 export const MAX_AUDIO = 4 * 1024 * 1024;
@@ -58,11 +58,24 @@ interface ItemRow { key: string; name: string; kcal: number; protein: number; ca
 const ITEM_COLS = "key, name, kcal, protein, carb, fat, units, source, uses";
 const itemToAlimento = (r: ItemRow): Alimento | null => {
   const base = ALIMENTO_BY_KEY[r.key];
-  if (!base) return null;
-  let unidades: Unidade[] = base.unidades;
+  let unidades: Unidade[] = base?.unidades ?? [];
   try { const u = JSON.parse(r.units); if (Array.isArray(u) && u.length) unidades = u; } catch { /* fica a da base comum */ }
+  if (ehProprio(r.key)) return proprioGravado({ key: r.key, nome: r.name, kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, unidades }); // #763
+  if (!base) return null;
   return { ...base, nome: r.name, kcal: r.kcal, prot: r.protein, carb: r.carb, gord: r.fat, unidades, fonte: r.source };
 };
+const ACIMA_DO_TETO = "o texto soma mais de 20000 kcal ou 1000 g de proteína: confira os números ou divida em registros";
+/**
+ * #763 A estimativa do texto para gravar. Sem número no corpo (`dados`), faixa, negativo, absurdo e soma acima do teto do
+ * banco viram 400 com o conserto, nunca um erro genérico. "0 kcal" escrito é zero; sem nada, "sem dado".
+ */
+function estimativaDoTexto(text: string, base: Parameters<typeof estimarComBase>[1], dados: boolean) {
+  const est = estimarComBase(text, base), passou = est.kcal > 20000 || est.prot > 1000;
+  if (!dados && est.invalidos.length) throw new HttpError(400, `${est.invalidos[0]}. Escreva um número só.`);
+  if (!dados && passou) throw new HttpError(400, ACIMA_DO_TETO);
+  return { ...est, kcalTexto: passou ? null : est.informado ? est.kcal : est.kcal || null, protTexto: passou ? null : est.prot || null };
+}
+
 /** A base pessoal da conta, mais usados primeiro (é a ordem das sugestões do "o que falta"). */
 export async function basePessoal(env: Env, uid: string): Promise<(Alimento & { usos: number })[]> {
   const { results } = await env.DB.prepare(`SELECT ${ITEM_COLS} FROM food_item WHERE user_id = ?1 ORDER BY uses DESC, last_used_at DESC, key LIMIT ?2`)
@@ -72,7 +85,8 @@ export async function basePessoal(env: Env, uid: string): Promise<(Alimento & { 
 /** Cada alimento reconhecido vira (ou reforça) um item da base pessoal, semeado pela base comum. Teto de itens checado no mesmo comando. */
 function lembrar(env: Env, uid: string, partes: ParteReconhecida[], now: number) {
   const keys = [...new Set(partes.flatMap((p) => (p.key && ALIMENTO_BY_KEY[p.key] ? [p.key] : [])))];
-  return keys.flatMap((k) => {
+  const meus = [...new Set(partes.flatMap((p) => (ehProprio(p.key) ? [p.key!] : [])))]; // #763 só conta o uso: o item já existe
+  return [...meus.map((k) => env.DB.prepare("UPDATE food_item SET uses = uses + 1, last_used_at = ?3 WHERE user_id = ?1 AND key = ?2").bind(uid, k, now)), ...keys.flatMap((k) => {
     const a = ALIMENTO_BY_KEY[k];
     return [
       env.DB.prepare("UPDATE food_item SET uses = uses + 1, last_used_at = ?3 WHERE user_id = ?1 AND key = ?2").bind(uid, k, now),
@@ -81,7 +95,17 @@ function lembrar(env: Env, uid: string, partes: ParteReconhecida[], now: number)
         WHERE NOT EXISTS (SELECT 1 FROM food_item WHERE user_id = ?1 AND key = ?2) AND (SELECT COUNT(*) FROM food_item WHERE user_id = ?1) < ?11`)
         .bind(uid, k, a.nome, a.kcal, a.prot, a.carb, a.gord, JSON.stringify(a.unidades), a.fonte, now, MAX_ITENS_PESSOAIS),
     ];
-  });
+  })];
+}
+/** Cria ou atualiza o item da base pessoal que a pessoa escreveu (o teto de itens vale no mesmo comando). */
+async function gravarItem(env: Env, uid: string, key: string, a: Pick<Alimento, "nome" | "kcal" | "prot" | "carb" | "gord" | "unidades">) {
+  const r = await env.DB.prepare(`INSERT INTO food_item (user_id, key, name, kcal, protein, carb, fat, units, source, uses, updated_at)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'usuario', 0, ?9
+    WHERE EXISTS (SELECT 1 FROM food_item WHERE user_id = ?1 AND key = ?2) OR (SELECT COUNT(*) FROM food_item WHERE user_id = ?1) < ?10
+    ON CONFLICT (user_id, key) DO UPDATE SET name = excluded.name, kcal = excluded.kcal, protein = excluded.protein, carb = excluded.carb, fat = excluded.fat,
+      units = excluded.units, source = 'usuario', updated_at = excluded.updated_at`)
+    .bind(uid, key, a.nome, a.kcal, a.prot, a.carb, a.gord, JSON.stringify(a.unidades), Date.now(), MAX_ITENS_PESSOAIS).run();
+  if (!r.meta.changes) throw new HttpError(409, `até ${MAX_ITENS_PESSOAIS} alimentos na base`);
 }
 /** Unidades caseiras da pessoa: nome (e plural) só letras, espaço e hífen; sem plural, vale o da base comum para o mesmo nome. */
 function unidadesIn(v: unknown, base: Alimento): Unidade[] {
@@ -164,15 +188,15 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       return json({ id: fid, meal, kcal, prot: 0, bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado: false }, 201);
     }
     const given = { kcal: num(b.kcal, "kcal", 0, 20000, false), prot: num(b.protein, "protein", 0, 1000, false) };
-    const est = estimarComBase(text, await basePessoal(env, u.id)), now = Date.now();
-    const kcal = given.kcal ?? (est.kcal || null), prot = given.prot ?? (est.prot || null);
+    const est = estimativaDoTexto(text, await basePessoal(env, u.id), given.kcal != null || given.prot != null), now = Date.now();
+    const kcal = given.kcal ?? est.kcalTexto, prot = given.prot ?? est.protTexto;
     // #573 carb/gordura: só leitura a mais. Com kcal/proteína dados pelo app (refeição salva, repetição) a estimativa do texto pode
     // não ser o prato: fica o que veio no corpo, senão sem o dado (nunca um zero falso)
     const { carb, gord } = macrosIn(b, given.kcal != null || given.prot != null ? { carb: null, gord: null } : est);
     await env.DB.batch([
       ...lembrar(env, u.id, est.partes, now),
       env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at, carb, fat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10, ?11, ?12)")
-        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now(), carb, gord),
+        .bind(u.id, fid, d, text, meal, kcal, prot, est.kcalTexto, est.protTexto, Date.now(), carb, gord),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
       ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
       ...marcarEnvio(env, u.id, u.envio, fid),
@@ -188,13 +212,6 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   type LinhaPut = FoodRow & { items: string | null; raw_original: string | null; antes: string | null };
   const lerLinha = (env: Env, uid: string, fid: string) => env.DB.prepare(`SELECT ${FOOD_COLS}, items, raw_original, antes FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(uid, fid);
   const TENTATIVAS = 3;
-  /**
-   * #367 todo PUT do app tira a linha do lote do Chat (lote e foto `antes` saem): o ciclo_comida_desfazer não descarta a edição
-   * da pessoa. Das opções da issue é a mais simples e segura: não muda o sentido de `manual` (= kcal/proteína à mão, que
-   * travaria as correções pelo Chat de um texto só reestimado) e não depende de comparar `corrigido_at`, que o PUT não mexe.
-   * A linha editada fica como a pessoa deixou; o resto do envio ainda se desfaz. Constante do código, sem valor do usuário.
-   */
-  const SAI_DO_LOTE = "lote = NULL, antes = NULL";
   /**
    * Uma tentativa do PUT sobre a linha lida: a resposta, ou a linha como ficou se outra escrita a mudou entre a leitura e o
    * UPDATE (#339 relida no fim do próprio lote: o conflito não faz outra leitura). Apagada = 404; trocada pelo real = 409 (#264).
@@ -227,8 +244,8 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     let carb = cur.carb ?? null, gord = cur.fat ?? null;
     if (kcalIn != null || protIn != null) { kcal = kcalIn ?? kcal; protein = protIn ?? protein; source = "local"; confidence = null; manual = 1; } // ajuste manual do dono: o Claude não sobrescreve
     else if (cur.bebida || text !== cur.raw_text) {
-      const est = estimarComBase(text, await basePessoal(env, u.id));
-      kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
+      const est = estimativaDoTexto(text, await basePessoal(env, u.id), false);
+      kcal = kcal_est = est.kcalTexto; protein = protein_est = est.protTexto; source = "local"; confidence = null; manual = 0;
       carb = est.carb; gord = est.gord;
     }
     ({ carb, gord } = macrosIn(b, { carb, gord }));
@@ -273,19 +290,21 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   });
   // ajuste da pessoa (por 100 g): vence a base comum nos próximos registros; os antigos ficam como estão
   on("PUT", "/api/food-items/:key", async (req, env, p, u) => {
+    // #763 alimento próprio (chave "meu-…"): cadastrar e editar com os valores da porção do rótulo
+    if (ehProprio(p.key)) {
+      const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
+      const nome = (await limpador(env, u.id)).texto(str(b.nome, "nome", 200)!, LIMITE_PROPRIO.nome); // #231
+      const v = validarProprio({ ...b, nome });
+      if (!v.ok) throw new HttpError(400, v.erro);
+      await gravarItem(env, u.id, p.key, alimentoProprio(p.key, v.dados));
+      return json({ ok: true });
+    }
     const base = ALIMENTO_BY_KEY[p.key];
     if (!base) throw new HttpError(404, "alimento não encontrado");
     const b = await readJson<Record<string, unknown>>(req, 8 * 1024);
     const nome = (str(b.nome, "nome", 60, false) ?? "").trim() || base.nome;
     const kcal = num(b.kcal, "kcal", 0, 900)!, prot = num(b.prot, "prot", 0, 100)!, carb = num(b.carb, "carb", 0, 100)!, gord = num(b.gord, "gord", 0, 100)!;
-    const units = JSON.stringify(unidadesIn(b.unidades, base)), now = Date.now();
-    const r = await env.DB.prepare(`INSERT INTO food_item (user_id, key, name, kcal, protein, carb, fat, units, source, uses, updated_at)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'usuario', 0, ?9
-      WHERE EXISTS (SELECT 1 FROM food_item WHERE user_id = ?1 AND key = ?2) OR (SELECT COUNT(*) FROM food_item WHERE user_id = ?1) < ?10
-      ON CONFLICT (user_id, key) DO UPDATE SET name = excluded.name, kcal = excluded.kcal, protein = excluded.protein, carb = excluded.carb, fat = excluded.fat,
-        units = excluded.units, source = 'usuario', updated_at = excluded.updated_at`)
-      .bind(u.id, p.key, nome, kcal, prot, carb, gord, units, now, MAX_ITENS_PESSOAIS).run();
-    if (!r.meta.changes) throw new HttpError(409, `até ${MAX_ITENS_PESSOAIS} alimentos na base`);
+    await gravarItem(env, u.id, p.key, { nome, kcal, prot, carb, gord, unidades: unidadesIn(b.unidades, base) });
     return json({ ok: true });
   });
   // volta para os valores da base comum (TACO)
@@ -324,6 +343,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const name = lp.texto(str(b.name, "name", 40)!, 40), text = lp.texto(str(b.text, "text", 2000)!, 2000), meal = mealOrNull(b.meal);
     const est = estimateFood(text);
     const kcal = num(b.kcal, "kcal", 0, 20000, false) ?? (est.kcal || null), prot = num(b.protein, "protein", 0, 1000, false) ?? (est.prot || null);
+    if ((kcal ?? 0) > 20000 || (prot ?? 0) > 1000) throw new HttpError(400, ACIMA_DO_TETO);
     const tid = id();
     // o teto de 20 é checado no mesmo comando (atômico)
     const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO meal_template (user_id, id, name, meal, text, kcal, protein, created_at)

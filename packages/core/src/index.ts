@@ -20,6 +20,9 @@ export * from "./perfil.ts";
 export * from "./objetivos.ts";
 export * from "./checkup.ts";
 export * from "./comida.ts";
+export * from "./comida-texto.ts"; // #763 valores no texto, "um pão e meio", erro de digitação e origem do número
+export * from "./comida-proprio.ts"; // #763 alimento que a pessoa cadastra
+export * from "./comida-sugestao.ts"; // #763 erro de digitação e origem do número
 export * from "./alimentos.ts";
 export * from "./diario.ts";
 export * from "./alcool.ts";
@@ -96,6 +99,7 @@ export * from "./dicas.ts";
 export * from "./botao-motion.ts"; // #517 segurar para confirmar e botão que vira progresso (só fração real)
 export * from "./comida-proporcao.ts";
 export * from "./comida-macros.ts"; // #573 carboidrato e gordura: só leitura a mais e meta personalizada opcional (kcal não muda)
+export * from "./comida-desfazer.ts"; // #730 o que o desfazer do último envio deixa de fora
 export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comida: claro entra com Desfazer, vago vira prévia, "não comi", sugestões
 export * from "./faixa-aneis.ts";
 export * from "./treino-folhas.ts";

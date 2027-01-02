@@ -10,7 +10,7 @@ import type { ComidaAprovacao } from "./comida-conversa.ts";
 import { MIN_REPETICOES, mesmaCombinacao } from "./comida-repetir.ts";
 
 /** Um item estimado, só o que a decisão precisa (confiança 0..1 e "fora do plausível"). */
-export interface ItemDaConversa { conf: number; conferir: boolean }
+export interface ItemDaConversa { conf: number; conferir: boolean; /** #763 */ acima?: boolean; ignorado?: string }
 export type AcaoConversa = "registrar" | "previa" | "nao_reconheci" | "nao_comi" | "vazio";
 export interface DecisaoConversa { acao: AcaoConversa; /** só em `nao_comi` */ meal?: Meal; /** só em `nao_comi`: o dia que a frase cita ("não jantei ontem"); ausente = o dia da conversa */ dia?: "hoje" | "ontem" }
 
@@ -46,16 +46,18 @@ export function naoComiDetalhe(texto: string): { meal: Meal; dia?: "hoje" | "ont
  * do plausível ou alimento que não reconheci) vira prévia com Registrar e Ajustar; sem nenhum alimento reconhecido, pergunta
  * "registrar assim mesmo?". "Sempre" pede prévia em tudo; "Nunca" registra direto até a dúvida.
  */
-export function decidirConversa(e: { texto: string; itens: readonly ItemDaConversa[]; naoReconhecidos: readonly string[]; aprovacao?: ComidaAprovacao }): DecisaoConversa {
+export function decidirConversa(e: { texto: string; itens: readonly ItemDaConversa[]; naoReconhecidos: readonly string[]; aprovacao?: ComidaAprovacao; /** #763 há um "você quis dizer?" esperando a pessoa */ pedeConfirmacao?: boolean }): DecisaoConversa {
   const texto = e.texto.trim();
   if (!texto) return { acao: "vazio" };
   const nao = naoComiDetalhe(texto);
   if (nao) return { acao: "nao_comi", meal: nao.meal, ...(nao.dia ? { dia: nao.dia } : {}) };
   if (!e.itens.length) return { acao: "nao_reconheci" };
   const pref = e.aprovacao ?? "so_duvidas";
+  // #763 quantidade acima do limite e erro de digitação nunca entram sem a pessoa ver
+  if (e.pedeConfirmacao || e.itens.some((i) => i.acima)) return { acao: "previa" };
   if (pref === "nunca") return { acao: "registrar" };
   if (pref === "sempre") return { acao: "previa" };
-  const duvida = e.naoReconhecidos.length > 0 || e.itens.some((i) => i.conferir || i.conf < CONFIANCA_CLARA);
+  const duvida = e.naoReconhecidos.length > 0 || e.itens.some((i) => i.conferir || !!i.ignorado || i.conf < CONFIANCA_CLARA);
   return { acao: duvida ? "previa" : "registrar" };
 }
 

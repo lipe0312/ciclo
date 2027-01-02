@@ -1,7 +1,7 @@
 // #247 Estimativa do app × registro real no banco. A regra é a do core (registrosQueContam / ehEstimativa / ehRegistroReal);
 // aqui fica o espelho dela em SQL para as somas que o D1 faz direto e a reconciliação gravada no mesmo lote de toda escrita
 // de comida. Só constantes do código entram no SQL; valores sempre com bind e filtrados por user_id. Nada de texto em log.
-import { CONF_ESTIMATIVA, CONF_SUBSTITUIDA, TEXTO_NAO_LEMBRO, chaveTrava, mudouDesdeAPrevia } from "@ciclo/core";
+import { CONF_ESTIMATIVA, CONF_SUBSTITUIDA, LOTE_FORA, TEXTO_NAO_LEMBRO, chaveTrava, mudouDesdeAPrevia } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
@@ -25,6 +25,12 @@ export const CONTA_SQL = `(food_log.confidence IS NOT '${CONF_SUBSTITUIDA}' AND 
  * aparelho entre a leitura e a escrita troca a estimativa, e o UPDATE então não a reativa nem a vira manual sem kcal.
  */
 export const NAO_SUBSTITUIDA = ` AND confidence IS NOT '${CONF_SUBSTITUIDA}'`;
+/**
+ * #367 todo PUT do app (e, #730, todo "corrigir" do Chat) tira a linha do lote: o ciclo_comida_desfazer não descarta o que a
+ * pessoa ajustou. #730 o lote fica marcado em vez de apagado, para o desfazer saber qual foi o último envio e não oferecer o
+ * anterior quando nada sobrou dele. A foto `antes` sai. Constante do código, sem valor do usuário.
+ */
+export const SAI_DO_LOTE = `lote = CASE WHEN lote IS NULL OR lote GLOB '${LOTE_FORA}*' THEN lote ELSE '${LOTE_FORA}' || lote END, antes = NULL`;
 /**
  * #275/#339 trava otimista de toda escrita que parte de uma linha lida (PUT do app, corrigir e editar do MCP): o UPDATE só
  * vale se a linha ainda é a lida, coluna a coluna (`IS`, que iguala NULL). Nomes de coluna são do código; valores com bind.

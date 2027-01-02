@@ -3,7 +3,7 @@
 // OPENAI_API_KEY + teto). O texto da comida é DADO: vai entre « », sem os delimitadores do usuário; a saída é só JSON e
 // passa pelo validador (alimento só da lista de candidatos da busca, gramas plausíveis, kcal coerente com a base).
 // Qualquer desvio → fica a camada 0. Sem dependências.
-import { baseAlimentos } from "./alimentos.ts";
+import { baseAlimentos, ehProprio } from "./alimentos.ts";
 import type { Alimento } from "./alimentos.ts";
 import { normTexto } from "./comida-conversa.ts";
 import { PRATOS, TETO, rotuloConfianca } from "./porcoes.ts";
@@ -44,7 +44,8 @@ export function ordemProvedoresPorcao(c: { ai: boolean; haiku: { ligado: boolean
 export interface Candidato { id: string; nome: string; kcal: number; prot: number; gTipico: number; gMax: number }
 const ID_RE = /^(?:[a-z0-9-]{1,40}|taco:\d{1,5}|off:\d{6,14})$/;
 export function candidatosBase(pessoal: readonly Alimento[]): Candidato[] {
-  const base = baseAlimentos(pessoal).map((a): Candidato => ({ id: a.key, nome: a.nome, kcal: a.kcal, prot: a.prot, gTipico: a.unidades[0].g, gMax: Math.max(400, a.unidades[0].g * 6) }));
+  // #763 o alimento próprio não vai ao provedor: a regra o reconhece sozinha, e o nome é texto da pessoa
+  const base = baseAlimentos(pessoal).filter((a) => !ehProprio(a.key)).map((a): Candidato => ({ id: a.key, nome: a.nome, kcal: a.kcal, prot: a.prot, gTipico: a.unidades[0].g, gMax: Math.max(400, a.unidades[0].g * 6) }));
   const tem = new Set(base.map((c) => c.id));
   return [...base, ...PRATOS.filter((p) => !tem.has(p.key)).map((p): Candidato => ({ id: p.key, nome: p.nome, kcal: p.kcal, prot: p.prot, gTipico: p.porcao.g, gMax: Math.max(600, p.faixa[1] * 4) }))];
 }
@@ -110,7 +111,7 @@ export function validarPorcaoIA(raw: unknown, candidatos: readonly Candidato[]):
 
 /** A IA troca o que a regra estimou; a porção pessoal e a grama explícita da pessoa ficam; o que a IA não citou fica da regra. */
 export function mesclarItens(camada0: readonly ItemPorcao[], ia: readonly ItemPorcao[], _naoReconhecidos: readonly string[] = []): ItemPorcao[] {
-  const firmes = camada0.filter((i) => i.key && (i.origem === "pessoal" || i.conf >= 0.9));
+  const firmes = camada0.filter((i) => i.key && (i.origem === "pessoal" || i.origem === "informado" || i.acima || i.conf >= 0.9));
   const firmesK = new Set(firmes.map((i) => i.key));
   const daIA = ia.filter((i) => !firmesK.has(i.key));
   const iaK = new Set(daIA.map((i) => i.key));

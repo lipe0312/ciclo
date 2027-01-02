@@ -5,8 +5,8 @@
 // Todo texto vai por JSX (escapado); nada vira HTML. O dicionário de porções carrega só quando a Comida abre (fora do bundle inicial).
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, assinatura, propProt } from "@ciclo/core";
-import type { Meal } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, assinatura, ehProprio, origemDoRegistro, propProt } from "@ciclo/core";
+import type { Meal, OrigemRegistro } from "@ciclo/core";
 import { TETO, gramasFinais, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
@@ -43,8 +43,9 @@ export function carregarPorcoes(onPronto?: () => void): Promise<void> {
 export type Ajuste = { fator?: number; g?: number };
 export const chaveItem = (i: ItemPorcao, k: number) => `${k}:${i.key ?? i.nome}`;
 export function aplicar(i: ItemPorcao, a?: Ajuste): ItemPorcao {
-  if (!a || !i.g) return i;
-  const g = a.g ?? Math.round(i.g * (a.fator ?? 1)), f = g / i.g;
+  if (!a || (!i.g && !a.fator)) return i;
+  // #763 item sem peso (valor informado, alimento sem o peso da porção): o fator vale nos números, sem inventar gramas
+  const g = i.g ? a.g ?? Math.round(i.g * (a.fator ?? 1)) : null, f = i.g ? g! / i.g : a.fator!;
   const kcal = Math.round(i.kcal * f), prot = Math.round(i.prot * f * 10) / 10;
   // o ajuste da pessoa vale, mas quantidade fora do plausível continua pedindo conferência (mesmo teto da prévia)
   return { ...i, g, kcal, prot, conf: Math.max(i.conf, 0.9), origem: "pessoal", conferir: prot > TETO.protItem || kcal > TETO.kcalItem };
@@ -56,7 +57,7 @@ const fmtFaixa = (f: [number, number]) => `${fmt(f[0])}–${fmt(f[1])} g`;
 /** Ensina: a porção por unidade/medida vira a porção pessoal (só o alimento e a medida saem do aparelho, nunca o texto). */
 function ensinar(i: ItemPorcao, a: Ajuste): string | null {
   const final = aplicar(i, a).g;
-  if (!i.key || i.medida === "g" || !final || !(i.qtd > 0)) return null;
+  if (!i.key || ehProprio(i.key) || i.origem === "informado" || i.medida === "g" || !final || !(i.qtd > 0)) return null;
   const p: PorcaoPessoal = { alimento: i.key, medida: i.medida, gramas: Math.round(final / i.qtd) };
   const k = PESSOAIS.findIndex((x) => x.alimento === p.alimento && x.medida === p.medida);
   if (k >= 0) PESSOAIS[k] = p; else PESSOAIS.unshift(p);
@@ -87,6 +88,16 @@ const nomes = (itens: readonly ItemPorcao[], texto: string) => {
   return a.length > 1 ? `${a.slice(0, -1).join(", ")} e ${a[a.length - 1]}${n.length > 3 ? ` +${n.length - 3}` : ""}` : a[0];
 };
 const qtdDe = (i: ItemPorcao) => i.texto.replace(/ (?:de|do|da|dos|das) .+$/i, "");
+/** #763 Sem quantidade dita, a "quantidade" é o próprio nome: não repete ("Frango · frango"). */
+const qtdSemNome = (i: ItemPorcao) => { const q = qtdDe(i); return q.toLowerCase() === curto(i).toLowerCase() ? "" : q; };
+/** #763 De quem é o número: o que o app completou é dito. */
+export const DE_QUEM: Record<Exclude<OrigemRegistro, "estimativa">, string> = {
+  ajuste: "ajuste seu", informado: "informado por você",
+  "informado-kcal": "kcal informadas por você · proteína estimada", "informado-prot": "proteína informada por você · kcal estimadas",
+  "informado-sem-prot": "kcal informadas por você · sem proteína", "informado-sem-kcal": "proteína informada por você · sem kcal",
+};
+/** #763 O aviso do core como frase na tela. */
+export const frase = (a: string) => a.charAt(0).toUpperCase() + a.slice(1) + (/[.?!]$/.test(a) ? "" : ".");
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 
 type EdicaoGuardada = { de: string; dia?: string; era?: string; d: { text: string; meal: Meal | null; kcal: string; prot: string }; aj: Record<string, Ajuste>; gtxt: Record<string, string> };
@@ -117,6 +128,8 @@ export interface PropsCartao {
   /** ajustes de porção já salvos neste registro (o cartão reflete o salvo, não o texto original) e quem guarda os novos */
   ajSalvo?: Record<string, Ajuste>; onAjustes?: (a: Record<string, Ajuste>) => void;
   /** prévia: partes do texto que não reconheci (ficam fora da conta) */ fora?: readonly string[];
+  /** #763 o que dá para fazer com elas (corrigir a palavra, cadastrar) */ foraAcoes?: ComponentChildren;
+  /** prévia: número que ficou de fora ou que pode não ser o que parece */ avisos?: readonly string[];
   /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
   /** prévia de repetição: o total já registrado daquela refeição; vale enquanto o texto e as porções não mudam (o estimador pode não reconhecer o prato) */ totalFixo?: { kcal: number; prot: number };
   /** prévia: o texto do botão que registra (padrão "Registrar"; a repetição de refeição usa "Adicionar") */ rotuloRegistrar?: string;
@@ -173,8 +186,10 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const pp = propProt(tot);
   const titulo = nomes(p.itens, p.texto);
   const conferir = finais.filter((i) => i.conf < 0.6 || i.conferir);
+  const deQuem = origemDoRegistro({ kcal: somaItens(finais).kcal }, finais);
+  const quem = deQuem === "estimativa" || deQuem === "ajuste" ? "" : ` · ${deQuem === "informado" ? "valores informados por você" : DE_QUEM[deQuem]}`;
   const [estado, dica]: [EstadoDica, string] = previa
-    ? ["atencao", conferir.length ? `Confira a quantidade: ${conferir.map((i) => curto(i).toLowerCase()).join(", ")}` : "Prévia: ainda não registrado"]
+    ? ["atencao", `${conferir.length ? `Confira a quantidade: ${conferir.map((i) => curto(i).toLowerCase()).join(", ")}` : "Prévia: ainda não registrado"}${quem}`]
     : p.origem ?? ["falta", "≈ estimativa"];
   // o total do cartão é o valor registrado (Chat, ajuste seu); se os itens re-estimados não batem, ficam só nome e porção, sem números que contradigam
   const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(finais).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
@@ -221,7 +236,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     if (chaveEd) apagarEnviado(chaveEd); // só depois do envio: fechado no meio, a edição volta
     if (msg && !previa) toast(msg);
     // guarda as gramas finais (não o fator): a porção aprendida já entra nas estimativas futuras e o fator não é reaplicado (2× duas vezes ≠ 4×)
-    const fixar = () => Object.fromEntries(p.itens.flatMap((i, k) => { const c = chaveItem(i, k), g = gramasFinais(i, aj[c]); return g ? [[c, { g }] as [string, Ajuste]] : []; }));
+    const fixar = () => Object.fromEntries(p.itens.flatMap((i, k) => { const c = chaveItem(i, k), g = gramasFinais(i, aj[c]); return g ? [[c, { g }] as [string, Ajuste]] : aj[c]?.fator ? [[c, aj[c]] as [string, Ajuste]] : []; }));
     if (!previa) { const novo = mudouTexto ? {} : fixar(); p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
   };
   const apagar = () => {
@@ -246,7 +261,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       {!proposta && <BotaoIcone rotulo={`Editar: ${p.texto}`} icone="edit" cls="cm-ed" disabled={p.travado} onClick={p.onEditarBebida ?? abrir} />}
     </div>
     {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
-      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
+      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">{[qtdSemNome(i), f.g && !dif ? `${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""].filter(Boolean).map((x, n) => `${n ? " " : "· "}${x}`)}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
       {p.bebida && <li><span>{p.texto}</span><span class="num sub">{p.bebida}</span></li>}
     </ul>}
   </>;
@@ -265,14 +280,14 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       const c = chaveItem(i, k), f = finais[k], baixa = (f.conf < 0.6 || f.conferir) && !aj[c], sups = [...i.suposicoes, ...(aj[c] ? ["Ajustado por você: a próxima vem assim."] : [])];
       return <li key={c} class={`cm-ei${baixa ? " baixa" : ""}`}>
         <div class="cm-ei-cab">
-          <span class="cm-ei-t"><b>{curto(i)}</b><span class="sub num">{qtdDe(i)} · {i.faixa && !aj[c] ? `≈ ${fmt(i.g ?? 0)} g (${fmtFaixa(i.faixa)})` : `${fmt(f.g ?? 0)} g`} · {fmt(f.kcal)} kcal · {g1(f.prot)} g</span></span>
+          <span class="cm-ei-t"><b>{curto(i)}</b><span class="sub num">{qtdSemNome(i) && `${qtdSemNome(i)} · `}{i.faixa && !aj[c] ? `≈ ${fmt(i.g ?? 0)} g (${fmtFaixa(i.faixa)}) · ` : f.g ? `${fmt(f.g)} g · ` : ""}{fmt(f.kcal)} kcal · {g1(f.prot)} g</span></span>
           {sups.length > 0 && <BotaoIcone rotulo={`Suposições sobre ${i.nome}`} icone="info" aria-expanded={sup === c} onClick={() => setSup(sup === c ? null : c)} />}
         </div>
         {sup === c && <ul class="cm-sups sub">{sups.map((x) => <li key={x}>{x}</li>)}</ul>}
         {baixa && <Dica estado="atencao">Conferir a quantidade</Dica>}
         <div class="cm-ei-aj">
           <div class="cm-seg" role="group" aria-label={`Porções de ${i.nome}`}>{FRACOES.map(([v, l]) => <button key={v} type="button" aria-pressed={fator(i, k) === v} onClick={() => escolherFator(i, k, v)}>{l}</button>)}</div>
-          <label class="cm-g"><span class="sr">Gramas de {i.nome}</span><input type="text" inputMode="numeric" autocomplete="off" placeholder={String(f.g ?? "")} value={gtxt[c] ?? ""} onInput={(e) => digitarG(i, k, e.currentTarget.value)} /><span class="sub">g</span></label>
+          {!!i.g && <label class="cm-g"><span class="sr">Gramas de {i.nome}</span><input type="text" inputMode="numeric" autocomplete="off" placeholder={String(f.g ?? "")} value={gtxt[c] ?? ""} onInput={(e) => digitarG(i, k, e.currentTarget.value)} /><span class="sub">g</span></label>}
         </div>
       </li>;
     })}</ul>}
@@ -280,7 +295,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       <div class="chips" role="group" aria-label="Refeição">{MEAL_OPTS.map(([m, l]) => <Chip key={String(m)} on={d.meal === m} onClick={() => setD({ ...d, meal: m })}>{l}</Chip>)}</div></div>
     <div class="cm-tot2">
       <div><label class="f" for={`ed-kcal-${p.id}`}>Calorias (kcal)</label><input id={`ed-kcal-${p.id}`} class="input num" inputMode="decimal" placeholder={String(Math.round(tot.kcal) || "")} value={d.kcal} onInput={(e) => setD({ ...d, kcal: e.currentTarget.value })} /></div>
-      <div><label class="f" for={`ed-prot-${p.id}`}>Proteína (g)</label><input id={`ed-prot-${p.id}`} class="input num" inputMode="decimal" placeholder={String(tot.prot || "")} value={d.prot} onInput={(e) => setD({ ...d, prot: e.currentTarget.value })} /></div>
+      <div><label class="f" for={`ed-prot-${p.id}`}>Proteína (g)</label><input id={`ed-prot-${p.id}`} class="input num" inputMode="decimal" placeholder={tot.prot ? g1(tot.prot) : ""} value={d.prot} onInput={(e) => setD({ ...d, prot: e.currentTarget.value })} /></div>
     </div>
     <div class="cm-acoes cm-acoes-ed">
       <Botao v="pri" grande onClick={() => void salvar()}><Icon id="check" />{previa ? p.rotuloRegistrar ?? "Registrar" : "Salvar"}</Botao>
@@ -292,6 +307,9 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   return <Cartao tag="article" cls={`cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
     {resumoCartao}
     {previa && p.fora && p.fora.length > 0 && <Dica estado="atencao">Não reconheci: {p.fora.join(", ")}. Fica fora da conta; o Chat estima na conferência.</Dica>}
+    {previa && p.avisos?.map((a) => <Dica key={a} estado="atencao" texto>{frase(a)}</Dica>)}
+    {previa && p.foraAcoes}
+    {previa && p.itens.filter((i) => i.ignorado).map((i) => <Dica key={i.texto + i.ignorado} estado="atencao" texto>Contei {curto(i).toLowerCase()} comum: “{i.ignorado}” não entrou na conta.</Dica>)}
     <Dica estado={estado}>{dica}</Dica>
     {proposta?.dicas}
     {proposta?.acoes}

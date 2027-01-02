@@ -1,7 +1,7 @@
 // #80 "Faltam X g" com variedade: as sugestões não saem sempre de carne/frango/whey. Fica fora de alimentos.ts (e do
 // índice do core) porque o JS inicial do app está no teto: a tela de Comida carrega este módulo junto com ela.
 // Puro, sem dependências.
-import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY, ehProprio } from "./alimentos.ts";
 import type { Alimento, FaltaHoje, Unidade } from "./alimentos.ts";
 
 const MIN_PROT_UN = 5, MAX_CAND = 6;
@@ -30,7 +30,7 @@ export function faltaHojeVariada(meta: { kcal: number; protein: number }, totais
   const kcal = Math.max(0, Math.round((meta.kcal - totais.kcal) / 10) * 10);
   if (totais.prot >= meta.protein * 0.95 || prot <= 0) return { prot, kcal, sugestoes: [] };
   const evitar = new Set(o.evitar ?? []), comidos = new Set(o.comidos ?? []);
-  const proteico = (a: Alimento) => a.prot * a.unidades[0].g / 100 >= MIN_PROT_UN && a.prot >= 8 && !evitar.has(a.key);
+  const proteico = (a: Alimento) => a.prot * a.unidades[0].g / 100 >= MIN_PROT_UN && a.prot >= 8 && !evitar.has(a.key) && !ehProprio(a.key);
   let cand = base.filter(proteico);
   const variar = !!o.dia || (cand.length >= 2 && cand.every((a) => PESADAS.has(a.key)));
   if (cand.length < 2 || variar) {
