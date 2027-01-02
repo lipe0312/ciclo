@@ -254,6 +254,8 @@ Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). A fonte que o c�
 - Sem provedor de e-mail no app, a resposta é do e-mail do dono, fora do sistema (registrada por ele).
 
 ### 6.4 Runbook do dono (vai para um documento próprio; resumo)
+
+O passo a passo está em [runbook-direitos-do-titular.md](runbook-direitos-do-titular.md). Abaixo, só o resumo.
 1. Pedido por canal: aplicar a **prova forte** (6.3), abrir em Pessoas → Pedido pelo contato (e-mail do cadastro, tipo da prova e dia em que chegou), mandar o texto pronto ao **e-mail do cadastro** e marcar **Já respondi**: sem isso a conta não é apagada. Alerta de atrasado pode ser só a resposta que falta.
 2. Alerta de pedido `falhou` ou atrasado: **não há rota manual**; a rotina refaz sozinha (4.2). Conferir se o executor está ligado e a causa no log; se não resolver em um dia, abrir issue com o id do pedido (sem pessoa). Pedido de categoria que segue `falhou`: a pessoa pode pedir de novo.
 3. Restauração do banco: seção 6.2 (executor desligado, diário externo); pela cópia cifrada, `docs/runbook-backup.md`.
