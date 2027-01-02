@@ -96,7 +96,8 @@ test("Meu treino atual aceita cus_ da conta (MCP e app); de outra conta → 400"
   const env = makeEnv();
   const a = await conta(env, "ana"), b = await conta(env, "bia");
   const treino = (id: string) => ({ divisoes: [{ nome: "Pernas", grupos: ["pernas"], exercicios: [{ id, sets: 3 }, { id: "Hack_Squat", sets: 3 }] }] });
-  const s = await tool(env, a.token, "ciclo_treino_atual_salvar", { treinoAtual: treino(a.ids[1]) });
+  const pv = await tool(env, a.token, "ciclo_treino_atual_salvar", { treinoAtual: treino(a.ids[1]) });
+  const s = await tool(env, a.token, "ciclo_treino_atual_salvar", { confirmar: pv.token });
   assert.equal(s.salvo, true, JSON.stringify(s));
   const l = await tool(env, a.token, "ciclo_treino_atual");
   const it = l.treinoAtual.divisoes[0].exercicios.find((x: any) => x.id === a.ids[1]);

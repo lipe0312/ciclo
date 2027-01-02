@@ -366,7 +366,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_treino_trocar", { exercicioId: B.ex, date: D }], ["ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["biceps"], exercicios: [{ nome: "Rosca livre", grupo: "biceps" }] }] } }],
     // #95: o treino atual e as academias lidos pelo MCP são só da A; academia da B no gymId = não encontrada
     ["ciclo_treino_atual", {}], ["ciclo_planejar_dia", { date: D, daysLeft: 2, gymId: B.lug }, true], ["ciclo_salvar_treino_do_dia", { date: D, gymId: B.lug, itens: [{ id: B.ex, sets: 2 }], motivo: "t" }, true],
-    ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_preferencias", { confirmar: B.previa }, true], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }], ["ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D }],
+    ["ciclo_treino_atual_salvar", { confirmar: B.previa }, true], ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_preferencias", { confirmar: B.previa }, true], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }], ["ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D }],
     // #108 o pedido revisar_treino da B não serve para a A; a revisão da A só vê e muda o dia dela
     ["ciclo_responder_pedido", { id: B.revisao, resposta: "oi", itens: [{ id: B.ex, sets: 2 }] }, true], ["ciclo_revisar_treino", {}], ["ciclo_revisar_treino", { date: B.livre, aplicar: true }],
     // #107 a A cria o dela; o cus_ da B no treino do dia da A = id desconhecido (não salva)
