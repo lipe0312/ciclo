@@ -86,7 +86,7 @@ test("escopo: o token da A nunca lê nem escreve a B, mesmo mandando o user_id d
   };
   const B = await seed("bia", "MARCA_B");
   const A = await seed("ana", "MARCA_A");
-  const snapB = async () => { const e = (await call(env, "GET", "/api/account/export", { user: "bia" })).data; delete e.exportadoEm; delete e.user.last_seen_at; return JSON.stringify(e); };
+  const snapB = async () => { const e = (await call(env, "GET", "/api/account/export", { user: "bia" })).data; delete e.exportadoEm; delete e.user.last_seen_at; e.conta_evento = e.conta_evento.filter((x: any) => x.tipo !== "exportacao"); return JSON.stringify(e); }; // #779 a própria foto exporta
   const antes = await snapB();
   const segredos = ["MARCA_B", B.uid, B.email, B.food, B.inbox, B.tokenId];
   const semVazar = (onde: string, txt: string) => { for (const s of segredos) assert.ok(!txt.includes(s), `${onde} vazou ${s}`); };

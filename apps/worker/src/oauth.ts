@@ -13,6 +13,7 @@ import { HttpError, json, readForm, readJson, str } from "./http.ts";
 import { carenciaDaLinha, carenciaDe, codigoCarencia, colunasCarencia, respostaCarencia, textoCarencia, type Carencia, type LinhaCarencia } from "./conta-carencia.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
+import { registrarEvento } from "./conta-eventos.ts";
 import { exigirFaceId } from "./auth-conta.ts";
 import { barreiraDaConta, foraDeRevisao } from "./conta-revisao.ts";
 import { logarErro, recusaPrevista } from "./erro-log.ts";
@@ -192,8 +193,11 @@ async function autenticarCliente(req: Request, env: Env, f: Record<string, strin
 /** #235 o consumo do código ainda sem conexão: registro de oauth_code_usado com token_id vazio (gravado junto do DELETE do código). */
 const CODIGO_PENDENTE = "EXISTS (SELECT 1 FROM oauth_code_usado WHERE code_hash = ?4 AND user_id = ?2 AND token_id = '')";
 
+/** #779 quem chama /oauth/token e /oauth/revoke é o servidor do conector: o aparelho não é o da pessoa. */
+const CONECTOR_SAIU = { tipo: "conector_desligado", semAparelho: true } as const;
+
 /** Emite a conexão do código consumido. null = o código foi reusado entre o consumo e aqui (#235): nada é emitido nem revogado. */
-async function emitir(env: Env, uid: string, c: ClienteRow, now: number, escopo: string, codeHash: string) {
+async function emitir(req: Request, env: Env, uid: string, c: ClienteRow, now: number, escopo: string, codeHash: string) {
   // teto de conexões OAuth por pessoa: a mais antiga sai para caber a nova (a chave manual não conta)
   const { results } = await env.DB.prepare("SELECT id, created_at AS createdAt FROM mcp_token WHERE user_id = ?1 AND kind = 'oauth' AND revoked_at IS NULL ORDER BY created_at, rowid").bind(uid).all<{ id: string; createdAt: number }>();
   const sair = grantsParaRevogar(results, OAUTH.maxGrants);
@@ -209,19 +213,23 @@ async function emitir(env: Env, uid: string, c: ClienteRow, now: number, escopo:
     env.DB.prepare("UPDATE oauth_client SET last_used_at = ?2 WHERE id = ?1").bind(c.id, now),
   ]);
   if (!r[sair.length]?.meta.changes) return null;
+  if (sair.length) await registrarEvento(req, env, uid, CONECTOR_SAIU, now); // passou do teto: a conexão mais antiga caiu
+  await registrarEvento(req, env, uid, { tipo: "conector_ligado", semAparelho: true }, now);
   return { access_token: access, token_type: "Bearer", expires_in: OAUTH.acessoS, refresh_token: refresh, scope: escopo };
 }
 
 /** #226 reuso de código já trocado (RFC 6749 §4.1.2): revoga a conexão que ele emitiu, filtrada pelo dono do código.
  *  #235 o token_id é lido dentro da transação (a emissão pode ter acabado de ligá-lo); vazio = troca em curso, e apagar
  *  o registro já impede a emissão. Código sem registro de uso (nunca trocado, ou vencido): não faz nada. */
-async function tratarReuso(env: Env, codeHash: string, now: number): Promise<void> {
+async function tratarReuso(req: Request, env: Env, codeHash: string, now: number): Promise<void> {
   const u = await env.DB.prepare("SELECT user_id FROM oauth_code_usado WHERE code_hash = ?1 AND expires_at > ?2").bind(codeHash, now).first<{ user_id: string }>();
-  if (u) await env.DB.batch([
+  if (!u) return;
+  const r = await env.DB.batch([
     env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?2 AND kind = 'oauth' AND revoked_at IS NULL
       AND id = (SELECT token_id FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2)`).bind(codeHash, u.user_id, now),
     env.DB.prepare("DELETE FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2").bind(codeHash, u.user_id),
   ]);
+  if (r[0]?.meta.changes) await registrarEvento(req, env, u.user_id, CONECTOR_SAIU, now);
 }
 
 async function token(req: Request, env: Env, origin: string, now: number): Promise<Response> {
@@ -234,7 +242,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (typeof f.code !== "string" || !/^[0-9a-f]{64}$/.test(f.code)) return oErro("invalid_grant", "código inválido");
     if (!verifierValido(f.code_verifier)) {
       // #309 reuso com verifier malformado também é reuso (RFC 6749 §4.1.2): revoga; código ainda não trocado segue intacto (nada a tratar)
-      await tratarReuso(env, await sha256Hex(f.code), now);
+      await tratarReuso(req, env, await sha256Hex(f.code), now);
       return oErro("invalid_grant", "code_verifier inválido");
     }
     // uso único: o código sai na mesma leitura, mesmo que o resto falhe (código vazado não serve duas vezes).
@@ -248,7 +256,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     ]);
     const k = (del.results?.[0] ?? null) as { user_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: number; escopo: string | null } | null;
     if (!k) {
-      await tratarReuso(env, codeHash, now);
+      await tratarReuso(req, env, codeHash, now);
       return oErro("invalid_grant", "código vencido ou já usado");
     }
     if (k.expires_at <= now) return oErro("invalid_grant", "código vencido ou já usado");
@@ -260,7 +268,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     const bloqueada = await carenciaDe(env, u.id); // #617
     if (bloqueada != null) return contaBloqueada(bloqueada);
     if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(u.id).first<{ x: number }>())?.x) return contaEmRevisao(); // #565
-    const t = await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
+    const t = await emitir(req, env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
     return t ? json(t) : oErro("invalid_grant", "código vencido ou já usado");
   }
 
@@ -274,7 +282,8 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     const got = await sha256Hex(f.refresh_token);
     if (!row.refresh_hash || !timingSafeEqualHex(got, row.refresh_hash)) {
       // refresh já girado sendo reusado = possível roubo: derruba a conexão (OAuth 2.1 §4.3.1)
-      await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL").bind(row.id, now).run();
+      const caiu = await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL").bind(row.id, now).run();
+      if (caiu.meta.changes) await registrarEvento(req, env, row.user_id, CONECTOR_SAIU, now);
       return oErro("invalid_grant", "refresh_token reusado: conexão revogada");
     }
     if (!tokenValido({ createdAt: row.created_at, lastUsedAt: row.last_used_at, revokedAt: null }, now)) return oErro("invalid_grant", "conexão expirou por falta de uso");
@@ -301,7 +310,8 @@ async function revogar(req: Request, env: Env, now: number): Promise<Response> {
   const m = ACCESS_RE.exec(t) ?? REFRESH_RE.exec(t);
   if (m) {
     const h = await sha256Hex(t);
-    await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND kind = 'oauth' AND (hash = ?2 OR refresh_hash = ?2) AND revoked_at IS NULL").bind(m[1], h, now).run();
+    const caiu = await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND kind = 'oauth' AND (hash = ?2 OR refresh_hash = ?2) AND revoked_at IS NULL RETURNING user_id").bind(m[1], h, now).first<{ user_id: string }>();
+    if (caiu) await registrarEvento(req, env, caiu.user_id, CONECTOR_SAIU, now);
   }
   return new Response(null, { status: 200, headers: { "Cache-Control": "no-store" } });
 }

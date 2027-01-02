@@ -31,7 +31,7 @@ GET /api/diet; POST /api/diet/adapt; POST /api/transcribe; GET /api/exercicios-p
 DELETE /api/exercicios-personalizados/:id; GET /api/home; PATCH /api/home/preferencias; GET /api/evolucao; GET /api/preferencias;
 PUT /api/preferencias; POST /api/uso; GET /api/admin/uso; POST /api/chat/responder; GET /api/chat/propostas; POST /api/chat/propostas/:id/aprovar;
 POST /api/chat/propostas/:id/descartar; POST /api/chat/propostas/:id/alterar; GET /api/chat/rotinas; PUT /api/chat/rotinas/:rotina;
-GET /api/claude; POST /api/claude/memoria; PUT /api/claude/memoria/:id; DELETE /api/claude/memoria/:id; GET /api/account/devices;
+GET /api/claude; POST /api/claude/memoria; PUT /api/claude/memoria/:id; DELETE /api/claude/memoria/:id; GET /api/account/devices; GET /api/account/eventos;
 DELETE /api/account/google; DELETE /api/account/sessions/:id; POST /api/account/sessions/:id/ok; DELETE /api/account/passkeys/:id;
 POST /api/account/recovery-codes; GET /api/account/people; POST /api/account/invites; POST /api/account/invites/admin; DELETE /api/account/invites/:id;
 GET /api/account/fases; POST /api/account/fases; PATCH /api/account/fases/:id; POST /api/account/people/:id/reset; PUT /api/account/people/:id/espelho;

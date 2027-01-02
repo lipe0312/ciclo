@@ -24,7 +24,7 @@ Qualquer evento que **exponha, perca, altere ou deixe acessível sem autorizaç�
 ## 4. Passo a passo
 1. **Conter (horas):** troque primeiro, investigue depois. Segredos: [runbook](../runbook-segredo-vazou.md). Conta atacada: "Sair de todos" e revogar tokens. Código ou arquivo com dado: remover e tratar como vazado.
 2. **Registrar (no mesmo dia):** abrir a linha no registro de incidentes (seção 6), com hora em que soube.
-3. **Avaliar:** que dado, de quantas pessoas, por quanto tempo, quem pôde ver? É dado de saúde? (se sim, o risco tende a ser relevante). Houve acesso real ou só exposição teórica? Cloudflare Audit Logs e o log do Worker ajudam; **nenhum dado de pessoa** vai para o registro, só contagem.
+3. **Avaliar:** que dado, de quantas pessoas, por quanto tempo, quem pôde ver? É dado de saúde? (se sim, o risco tende a ser relevante). Houve acesso real ou só exposição teórica? Cloudflare Audit Logs e o log do Worker ajudam; no banco, `entrada_falha_dia` mostra por dia as entradas recusadas sem conta conhecida (500 = teto: tentativa em massa) e `conta_evento`, o que houve no acesso da conta afetada (180 dias, #779); **nenhum dado de pessoa** vai para o registro, só contagem.
 4. **Decidir (sem parar o relógio):** sem acesso a dado e sem risco = só registrar. Com risco ou dano relevante, ou sem como descartar = comunicar (passos 5 e 6). Meta de 3 dias úteis **interna, a validar com advogado [advogado]**.
 5. **Comunicar a ANPD** pelo formulário que ela publica para comunicação de incidente (conferir o endereço vigente no site da ANPD na hora; não fixo aqui). Conteúdo mínimo: natureza e categorias de dado, número de pessoas, medidas técnicas, riscos, o que foi feito, motivo de eventual atraso, contato do controlador.
 6. **Comunicar os titulares atingidos:** por e-mail do cadastro (não há outro provedor), usando o modelo da seção 5, em linguagem simples. **Quem não puder ser identificado ou alcançado** (e-mail inválido, conta apagada, dado de quem não tem conta): aviso **público** na página do app e em canal de fácil acesso, por **pelo menos 3 meses** (Res. CD/ANPD 15/2024, art. 9º; conferir o texto vigente). **Depois** de comunicar, **declarar à ANPD** que os titulares foram avisados, anexando **cópia do aviso enviado** e a forma de envio (comprovação do art. 9º).
@@ -61,4 +61,5 @@ Qualquer evento que **exponha, perca, altere ou deixe acessível sem autorizaç�
 Antes de abrir o piloto: ler este plano em voz alta uma vez, achar o formulário da ANPD e conferir que o dono acessa o e-mail do canal e o painel da Cloudflare. A cada incidente real ou ensaio, ajustar o texto.
 
 ## Histórico
+- 2026-12-31: passo 3 cita o registro de segurança da conta (#779).
 - 2026-12-12: primeira versão (#374).

@@ -54,6 +54,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | `push_subscription` | Quando o aviso no aparelho foi ligado |
 | `reminder_state`, `ui_pref`, `rate_limit`, `conta_versao` | Lembretes, preferências de tela, contadores de uso e versão da conta |
 | `envio_unico` | Hora de cada envio dos últimos 30 dias em 9 tipos de registro (comida, água, cardio, dor, pedido, refeição salva, edição do treino, memória e mídia) e o id do que foi criado, quando há. Evita gravar em dobro; a linha fica até vencer mesmo se o registro for apagado antes |
+| `conta_evento` | Registro de segurança dos últimos 180 dias: entradas (certas e sem sucesso), passkeys, Google, códigos novos, saídas, exportações, conectores de IA, reset de acesso, pedidos de exclusão ou bloqueio e troca de e-mail. Com `dia`, a linha é uma soma daquele dia (`vezes`): tentativas sem sucesso ou eventos iguais além de 50 em 24 h. `por` = `administracao` quando foi ela |
 | `invites`, `admin_log` | Só na conta de administração: convites e registro. E-mail e nome só aparecem no convite para ela mesma |
 | `espelho_token`, `espelho_uso`, `espelho_conta` | Espelho de testes, se autorizado |
 
@@ -70,11 +71,12 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `push_subscription.endpoint`, `push_subscription.p256dh`, `push_subscription.auth` | Quem os tem pode mandar notificação para o aparelho |
 | `pedido_titular.codigo` | Código de consulta do pedido: quem o tem consulta o estado sem entrar |
 | `pedido_titular.tentativas`, `pedido_titular.reservado_ate`, `pedido_titular.desfazendo` | Controle interno da rotina que apaga |
+| tabela `entrada_falha_dia` | Não tem ligação com conta: só o total por dia das entradas sem sucesso em que não se sabe a conta |
 | tabelas `espelho_token_apagado`, `pedido_titular_total` | Não têm ligação com a conta: o hash de um token aleatório de conta já apagada (30 dias) e o número de exclusões por mês |
 | `consent.ip_hash` | HMAC do IP, pseudônimo usado só como prova do aceite |
 | `invites.created_by`, `invites.used_by` | Identificador de conta |
 | `media.r2_key` | Caminho interno do arquivo |
-| `profile_history.id`, `set_log.id`, `consent.id`, `porcao_sombra.id`, `chave_ia_evento.id`, `chave_ia_chamada.id`, `admin_log.id`, `espelho_uso.id` | Número interno da linha |
+| `profile_history.id`, `set_log.id`, `consent.id`, `porcao_sombra.id`, `chave_ia_evento.id`, `chave_ia_chamada.id`, `admin_log.id`, `conta_evento.id`, `espelho_uso.id` | Número interno da linha |
 | `envio_unico.chave`, `envio_unico.impressao` | Códigos calculados (hash) da chave do envio e do registro ou arquivo, sem o conteúdo: só servem para reconhecer o reenvio |
 | `profile_history.rascunho` | Marca interna: versão gravada durante os Primeiros passos |
 | `profile.corrigido` | Marca interna: quando peso, altura e idade foram corrigidos, para uma escrita antiga não trazer o erro de volta |

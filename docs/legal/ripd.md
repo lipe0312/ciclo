@@ -12,7 +12,7 @@ Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, a
 | 1 | Pessoa ver dado de outra | **Isolamento por `user_id`** em toda consulta (SQL só com `bind`), tabelas com `ON DELETE CASCADE`, teste que cobre exportar e apagar | `docs/03-seguranca.md`, ADR-0007 |
 | 2 | Vazar a chave de API da pessoa | **Cifra em envelope** (AES-256-GCM, DEK por chave, KEK em secret versionado); a chave nunca volta inteira ao navegador | ADR-0015 |
 | 3 | Identificador sobrar em texto livre (exame, nota, pedido, memória da IA) | **Filtro de PII** (CPF, CNS, RG, nome, telefone, e-mail, endereço…), lista de permitidos no exame, recusa 422 se sobrar nome; **não garante**, e a Política diz isso | core `pii.ts` |
-| 4 | Roubo de conta | **Passkey** (sem senha para vazar), códigos de recuperação em hash, sessão com teto, **Face ID de novo** em ato sensível (apagar, chaves, admin), Turnstile no login | ADR-0011, ADR-0012 |
+| 4 | Roubo de conta | **Passkey** (sem senha para vazar), códigos de recuperação em hash, sessão com teto, **Face ID de novo** em ato sensível (apagar, chaves, admin), Turnstile no login; **registro de segurança** por 180 dias (`conta_evento`, #779): a pessoa vê em Conta > Segurança as entradas, as tentativas e o que mudou no acesso. **Resta:** ela só percebe se abrir a lista; as horas de entrada mostram um pouco da rotina (sem IP nem local) | ADR-0011, ADR-0012, [registro](registro-das-operacoes.md) seção 3.1 |
 | 5 | Abuso, raspagem e custo fora de controle | **Cotas** por conta e globais, limite na borda, teto de bytes e de POST | ADR-0018, ADR-0020 |
 | 6 | Dado real vazar por ambiente de teste | **Staging pseudonimizado**: o espelho leva só números, sem nome nem e-mail, por allowlist, e só com a marca explícita da conta | ADR-0020 |
 | 7 | Exame guardado além do necessário | PDF lido **no aparelho**, só linhas de resultado vão ao servidor, texto apagado na análise ou em 7 dias | ADR-0009 |
@@ -39,6 +39,7 @@ Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, a
 Carência de apagar de 7 dias (#218), medição detalhada (L-06), aceites separados e hash do texto (L-05), prazo do log do Worker, plano real do D1, DPA da Cloudflare arquivado.
 
 ## Histórico
+- 2026-12-31: risco 4, com o registro de segurança da conta (#779).
 - 2026-12-23: risco 11, com a revisão da conta (#565) e a trava dos Primeiros passos (#659).
 - 2026-12-23: risco 14 (#625).
 - 2026-12-22: riscos 11 (corrigido) e 13 a 15, a partir da [matriz de casos](matriz-de-casos.md) (#624).

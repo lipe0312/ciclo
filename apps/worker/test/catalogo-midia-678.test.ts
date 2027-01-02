@@ -173,6 +173,7 @@ test("toda tabela tem user_id, menos as desta lista (conteúdo sem dono só com 
     "catalogo_midia", // ADR-0023: clipes do catálogo, iguais para todas as contas; nunca dado de pessoa
     "user", "oauth_client", "oauth_request", "auth_falhas", "auth_rate_limit", // cadastro e portas de entrada, antes de haver sessão
     "alimento_externo", "cerebro_gasto", "fase", "geocode_gate", "texto_legal", "uso_agregado", "uso_config", "uso_dia", // globais do serviço
+    "entrada_falha_dia", // #779 só o total por dia das entradas sem sucesso em que não se sabe a conta
     "espelho_token_apagado", "pedido_titular_total", // #621/#622: só o hash de uma chave que já saiu e a soma por mês, sem dizer de quem
     "espelho_rodada", "uso_detalhado", "uso_marca_dia", // sem a conta por decisão de privacidade (#216, #377)
     "busca_config", "busca_content", "busca_data", "busca_docsize", "busca_idx", // internas do índice de busca (a `busca` tem user_id)

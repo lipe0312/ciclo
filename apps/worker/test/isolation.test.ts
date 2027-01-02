@@ -107,7 +107,9 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
 }
 const snap = async (env: any, user: string) => {
   const e = (await call(env, "GET", "/api/account/export", { user })).data;
-  delete e.exportadoEm; delete e.user.last_seen_at; delete e.rate_limit; return JSON.stringify(e); // #622 os contadores saem no export; a matriz os zera
+  delete e.exportadoEm; delete e.user.last_seen_at; delete e.rate_limit;
+  e.conta_evento = e.conta_evento.filter((x: any) => x.tipo !== "exportacao"); // #779 a própria foto exporta; os outros eventos contam
+  return JSON.stringify(e); // #622 os contadores saem no export; a matriz os zera
 };
 
 const B_ESPELHO = "b16b16b16b16b16b"; // #216 id público (fictício) do token do espelho da B
@@ -153,6 +155,19 @@ async function matriz(env: any, ana: string, bia: string) {
     }],
     ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
+    ["GET /api/account/eventos", async () => {
+      // de quem é cada linha: a B ganha a mais nova de todas e um tipo que a A não tem; o que volta tem de ser, linha a linha, o que é da A
+      const db = env.DB.raw, uid = (id: string) => db.prepare("SELECT user_id FROM mcp_token WHERE id = ?").get(id).user_id as string, [daA, daB] = [uid(A.tokenId), uid(B.tokenId)];
+      assert.notEqual(daA, daB);
+      const T = Date.now() + 60_000, por = db.prepare("INSERT INTO conta_evento (user_id, tipo, resultado, created_at) VALUES (?, ?, 'ok', ?)");
+      const novas = [por.run(daA, "codigos_novos", T), por.run(daB, "email_trocado", T + 1), por.run(daB, "codigos_novos", T + 2)].map((x) => x.lastInsertRowid);
+      const doBanco = db.prepare("SELECT tipo, created_at AS em FROM conta_evento WHERE user_id = ? ORDER BY created_at DESC, id DESC").all(daA).map((e: any) => [e.tipo, e.em]);
+      const r = await a("GET", `/api/account/eventos?user_id=${daB}`);
+      for (const id of novas) db.prepare("DELETE FROM conta_evento WHERE id = ?").run(id);
+      assert.deepEqual(r.data.eventos.map((e: any) => [e.tipo, e.em]), doBanco, "só as linhas da A");
+      assert.deepEqual(r.data.eventos[0], { tipo: "codigos_novos", meio: null, resultado: "ok", aparelho: null, por: null, vezes: 1, em: T });
+      return r;
+    }],
     ["GET /api/titular/pedidos", () => a("GET", "/api/titular/pedidos")],
     ["GET /api/titular/dados", () => a("GET", "/api/titular/dados")],
     ["POST /api/titular/pedidos", () => a("POST", "/api/titular/pedidos", { tipo: "eliminar_categoria", categoria: "treinos" }), 201],

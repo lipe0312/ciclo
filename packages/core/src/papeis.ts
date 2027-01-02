@@ -30,7 +30,7 @@ export const faceIdAdminOk = (via: ReauthVia | null | undefined, reauthAt: numbe
  *  #397 + a aparência da conta (tema, modo, vidro, gráficos): não é dado de treino; gravar pede Face ID como toda escrita dela. */
 export const ROTAS_ADMIN: readonly string[] = [
   "GET /api/version", "GET /api/account", "PATCH /api/account/perfil", "GET /api/account/export", "DELETE /api/account", "POST /api/account/consent", "GET /api/account/consents",
-  "POST /api/account/logout-all", "GET /api/account/devices", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
+  "POST /api/account/logout-all", "GET /api/account/devices", "GET /api/account/eventos", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
   "POST /api/account/sessions/:id/ok", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes",
   "GET /api/preferencias", "PUT /api/preferencias",
   // #616 o pedido que apaga a própria conta
