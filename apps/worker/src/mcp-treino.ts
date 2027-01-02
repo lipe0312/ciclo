@@ -10,7 +10,8 @@ import { aplicarNaSemana, dayAction, empurrar, getWeek, lerTreinoDoDia, regenera
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { aprovacaoDe, salvarAprovacao } from "./mcp-comida.ts";
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { S, SO_COM_O_SIM, addDays, dado, obj, today } from "./mcp-tipos.ts";
+import { AVISO_DADO, S, SO_COM_O_SIM, addDays, dado, obj, today } from "./mcp-tipos.ts";
+import { logarErro } from "./erro-log.ts";
 import { idsPersonalizados, lerPersonalizado, listarPersonalizados } from "./exercicio-personalizado.ts";
 import { resumirSeTerminada } from "./treino-corrigir.ts";
 
@@ -223,14 +224,28 @@ type PayloadTreinoAtual = { so: string; treinoAtual: TreinoAtual; assinatura: st
 const META_CLAUDE = { meta: { filledBy: "claude", confirmed: false } };
 /** Teto do antes → depois: a prévia mostra tudo (e cabe no orçamento da resposta) ou é recusada. */
 const PREVIA_TREINO_MAX = 14_000;
+/** Grava o treino da prévia sobre o estado que ela leu (mudou → 409 e nada grava). Se ele já é o salvo (confirmação anterior que
+ *  gravou e caiu antes de anotar o resultado), segue: nunca responde "nada foi salvo" com o treino salvo. */
+async function gravarTreinoAtual(env: Env, uid: string, p: PayloadTreinoAtual) {
+  const patch = { treinoAtual: p.treinoAtual };
+  try { await saveProfile(env, uid, patch, "merge", META_CLAUDE, false, undefined, p.assinatura); }
+  catch (e) {
+    if (!(e instanceof HttpError && e.code === "mudou") || (await previaDoPerfil(env, uid, patch, META_CLAUDE, SEM_CORRECAO, undefined)).mudancas.length) throw e;
+  }
+}
 async function salvarTreinoAtual(a: Args, env: Env, uid: string, conexao?: string): Promise<unknown> {
   // o tipo de prévia é o das correções (o banco limita os tipos); `so` diz a ferramenta e a conexão. O resto da chamada é ignorado
   const so = `treino_atual:${conexao ?? ""}`;
   if (a.confirmar != null) return confirmar<PayloadTreinoAtual, unknown>(env, uid, "treino_corrigir", a.confirmar, async (p) => {
-    // grava o treino da prévia sobre o estado que ela leu (mudou → 409 e nada grava)
-    await saveProfile(env, uid, { treinoAtual: p.treinoAtual }, "merge", META_CLAUDE, false, undefined, p.assinatura);
-    const naSemana = await aplicarNaSemana(env, uid, today()); // #98 a semana já considera o treino atual
-    return { salvo: true, naSemana, divisoes: p.treinoAtual.divisoes.map((d) => `${d.nome}: ${d.exercicios.length} exercício(s)`), aviso: "o app mostra 'preenchido pelo Chat, confira'" };
+    await gravarTreinoAtual(env, uid, p);
+    // o treino já está salvo: a semana que falhar não vira erro (a confirmação repetida diria que nada foi salvo)
+    let naSemana = false, falhou = false;
+    try { naSemana = await aplicarNaSemana(env, uid, today()); } // #98 a semana já considera o treino atual
+    catch (e) { falhou = true; logarErro("mcp treino_atual semana", "/mcp", e); }
+    return {
+      salvo: true, naSemana, divisoes: p.treinoAtual.divisoes.map((d) => ({ nome: dado(d.nome), exercicios: d.exercicios.length })), aviso: "o app mostra 'preenchido pelo Chat, confira'",
+      ...(falhou ? { proximoPasso: "O treino atual foi salvo, mas a semana não se atualizou. Não salve de novo: ofereça refazer a semana com ciclo_semana_gerar." } : {}),
+    };
   }, undefined, so);
   const v = validarTreinoAtual(a.treinoAtual, "treinoAtual", await idsPersonalizados(env, uid)); // #112 cus_ só desta conta
   if (!v.ok) throw new HttpError(400, `treinoAtual inválido: ${v.errors.slice(0, 3).join("; ")}`);
@@ -240,7 +255,7 @@ async function salvarTreinoAtual(a: Args, env: Env, uid: string, conexao?: strin
   if (tamanhoJson(mudancas) > PREVIA_TREINO_MAX) throw new HttpError(400, "treino atual grande demais para mostrar inteiro numa prévia: a pessoa troca no app, em Meu treino atual");
   const token = await criarPrevia(env, uid, "treino_corrigir", { so, treinoAtual: v.value, assinatura: p.assinatura } satisfies PayloadTreinoAtual);
   return {
-    previa: true, token, expiraEmMin: 15, mudancas,
+    previa: true, token, expiraEmMin: 15, mudancas, ...(p.mudancas.some((m) => m.livre) ? { aviso: AVISO_DADO } : {}),
     proximoPasso: `Nada foi gravado. Mostre o que sai e o que entra (antes → depois) e pergunte se pode salvar. ${SO_COM_O_SIM}`,
   };
 }

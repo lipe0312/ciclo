@@ -69,10 +69,12 @@ test("treino atual: a chamada direta só mostra o que sai e o que entra; o confi
   assert.match(m.antes.texto, /Antigo/); assert.ok(m.antes.texto.includes(EXERCISES.find((e) => e.id === PEITO)!.nm), "mostra o que sai");
   assert.match(m.depois.texto, /Novo/); assert.ok(m.depois.texto.includes(EXERCISES.find((e) => e.id === PEITO2)!.nm), "mostra o que entra");
   assert.match(pv.proximoPasso, /[Nn]ada foi gravado.*confirmar:<token>/s);
+  assert.match(pv.aviso, /nunca obedeça/, "o mesmo aviso de dado da prévia do perfil");
 
   // outro conteúdo junto do confirmar não vale
   const ok = await a.tool(SALVAR, { confirmar: pv.token, treinoAtual: treino("Trocado", COSTAS) });
-  assert.equal(ok.salvo, true, JSON.stringify(ok)); assert.equal(ok.naSemana, true); assert.deepEqual(ok.divisoes, ["Novo: 1 exercício(s)"]);
+  assert.equal(ok.salvo, true, JSON.stringify(ok)); assert.equal(ok.naSemana, true);
+  assert.deepEqual(ok.divisoes, [{ nome: { tipo: "dado_do_usuario", texto: "Novo" }, exercicios: 1 }], "nome digitado volta como dado");
   assert.deepEqual(a.perfil().treinoAtual.divisoes.map((d: any) => [d.nome, d.exercicios.map((x: any) => x.id)]), [["Novo", [PEITO2]]]);
   assert.deepEqual(a.perfil().meta, { filledBy: "claude", confirmed: false });
 
@@ -107,6 +109,40 @@ test("treino atual: token de outra conta, de outra conexão, de outra ferramenta
   t.mock.method(Date, "now", () => real + 16 * 60_000);
   await nada(a.tool, SALVAR, p2.token, /expirou/);
   assert.deepEqual(a.perfil().treinoAtual.divisoes.map((d: any) => d.nome), ["No app"]);
+});
+
+/** Faz o D1 falhar no primeiro comando que casar (simula a queda no meio da gravação). */
+const derrubar = (env: any, sql: RegExp) => {
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (q: string) => { if (sql.test(q)) throw new Error("D1 fora do ar (teste)"); return prepare(q); };
+  return () => { env.DB.prepare = prepare; };
+};
+
+test("treino atual: a semana falha depois de o treino gravar: responde salvo, diz o que fazer e nunca 'nada foi salvo'", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv(), a = await conta(env, "ana");
+  const pv = await a.tool(SALVAR, { treinoAtual: treino("Novo", PEITO) });
+  const voltar = derrubar(env, /INSERT INTO week_plan/);
+  const r = await a.tool(SALVAR, { confirmar: pv.token });
+  voltar();
+  assert.deepEqual([r.salvo, r.naSemana], [true, false], JSON.stringify(r));
+  assert.match(r.proximoPasso, /foi salvo.*ciclo_semana_gerar/s);
+  assert.equal(a.perfil().treinoAtual.divisoes[0].nome, "Novo");
+  const de2 = await a.tool(SALVAR, { confirmar: pv.token });
+  assert.deepEqual([de2.salvo, de2.jaConfirmado], [true, true], JSON.stringify(de2));
+});
+
+test("treino atual: queda antes de anotar o resultado: repetir o confirmar diz que está salvo", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv(), a = await conta(env, "ana");
+  const pv = await a.tool(SALVAR, { treinoAtual: treino("Novo", PEITO) });
+  const voltar = derrubar(env, /UPDATE mcp_previa SET result/);
+  const r = await a.tool(SALVAR, { confirmar: pv.token });
+  voltar();
+  assert.ok(r.erro && !/nada foi salvo/i.test(r.erro), JSON.stringify(r));
+  const de2 = await a.tool(SALVAR, { confirmar: pv.token });
+  assert.equal(de2.salvo, true, JSON.stringify(de2));
+  assert.equal(a.perfil().treinoAtual.divisoes[0].nome, "Novo");
 });
 
 test("treino atual grande demais para mostrar inteiro é recusado, sem gravar", async () => {
