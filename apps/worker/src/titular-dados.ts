@@ -1,7 +1,7 @@
 // #619 "O que o app guarda de mim" (docs/18 §3.1) e "Quem recebe seus dados" (§3.7): só leitura, só da conta da sessão.
 // Contagens por categoria (as tabelas do core, que são as que o apagar leva) e o que está ligado de verdade. Nada de conteúdo sai daqui.
 import {
-  CAMPOS_DA_CATEGORIA, CATEGORIAS, COPIAS_DA_CATEGORIA, TABELAS_DA_CATEGORIA, chavesDoPerfil, configOpenai, ehProvedorIa, tokenValido, type Categoria,
+  CAMPOS_DA_CATEGORIA, CATEGORIAS, CHAVES_DA_CATEGORIA, temChaveSql, COPIAS_DA_CATEGORIA, TABELAS_DA_CATEGORIA, chavesDoPerfil, configOpenai, ehProvedorIa, tokenValido, type Categoria,
 } from "@ciclo/core";
 import { configHaiku } from "@ciclo/core/porcao-ia";
 import type { AuthUser, Env } from "./env.ts";
@@ -16,6 +16,7 @@ const lit = (v: string | number | null) => (v === null ? "NULL" : typeof v === "
 const emOutrasTabelas = (c: Categoria) => [
   ...(CAMPOS_DA_CATEGORIA[c] ?? []).map((x) => `EXISTS (SELECT 1 FROM ${x.tabela} WHERE ${x.dono ?? "user_id"} = ?1${x.onde ? ` AND (${x.onde})` : ""} AND NOT (${
     Object.entries(x.vazio).map(([k, v]) => `${k} IS ${lit(v)}`).join(" AND ")}))`),
+  ...(CHAVES_DA_CATEGORIA[c] ?? []).map((x) => `EXISTS (SELECT 1 FROM ${x.tabela} WHERE user_id = ?1 AND ${temChaveSql(x)})`),
   ...(COPIAS_DA_CATEGORIA[c] ?? []).map((x) => `EXISTS (SELECT 1 FROM ${x.tabela} WHERE user_id = ?1 AND (${x.onde}))`),
 ].join(" OR ") || "0";
 

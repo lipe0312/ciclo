@@ -1,8 +1,8 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { CAMPO_DO_PERFIL, ROTAS_ADMIN_POR_CODIGO, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { CAMPO_DO_PERFIL, acaoDoPedido, categoriasAntes, ROTAS_ADMIN_POR_CODIGO, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, MUSCULOS_DO_PLANO, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
-import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
+import type { DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { FEITA_HEADER, horaDaEscrita, lerFeita } from "@ciclo/core/envio-unico";
 import { campoPii } from "@ciclo/core/pii";
 import { planoDaSessao } from "@ciclo/core/sessao-dia";
@@ -11,7 +11,7 @@ import { GYM_ID, HttpError, date, id, int, isDate, json, lerBytesLimitado, num, 
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { imprimirArquivo, jaEnviado, lerEnvio, marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
-import { comApagadas, semApagadas } from "./categoria-corte.ts";
+import { apagadaNoMeio, comApagadas, cortesDaConta, semApagadas } from "./categoria-corte.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
@@ -211,7 +211,7 @@ const profileBody = async (req: Request, env: Env, uid: string) => {
 const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
   const { data, pedido, como } = await profileBody(req, env, uid);
   const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, como);
-  return comApagadas(json({ ok: true, ...(r.reler ? { reler: true } : {}), ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) }), r.tiradas);
+  return comApagadas(json({ ok: true, ...(r.reler ? { reler: true } : {}), ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) }), r.tiradas, r.telaVelha);
 };
 on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.
@@ -303,9 +303,9 @@ on("PUT", "/api/checkin/:date", async (req, env, p, u) => {
   const notaF = textoLivre(str(b.note, "note", 500, false), 500, await contaPii(env, u.id)); // #166 #231 dado pessoal sai antes de gravar
   await env.DB.prepare(`INSERT INTO checkin (user_id, date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at)
     VALUES (?10, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-    ON CONFLICT(user_id, date) DO UPDATE SET sleep_h=?2, energy=?3, soreness=?4, stress=?5, food=?6, weight_kg=?7, note=?8, updated_at=?9`)
+    ON CONFLICT(user_id, date) DO UPDATE SET sleep_h=?2, energy=?3, soreness=?4, stress=?5, food=?6, weight_kg=CASE WHEN ?11 THEN ?7 ELSE weight_kg END, note=?8, updated_at=?9`) // #646 sem o campo (saiu com a categoria apagada), fica o salvo
     .bind(date(p.date), int(b.sleepH, "sleepH", 5, 9), int(b.energy, "energy", 1, 3), int(b.soreness, "soreness", 0, 2),
-      int(b.stress, "stress", 1, 3), int(b.food, "food", -1, 1), num(b.weightKg, "weightKg", 30, 250, false), notaF ? notaF.texto : null, Date.now(), u.id).run();
+      int(b.stress, "stress", 1, 3), int(b.food, "food", -1, 1), num(b.weightKg, "weightKg", 30, 250, false), notaF ? notaF.texto : null, Date.now(), u.id, b.weightKg === undefined ? 0 : 1).run();
   return json({ ok: true, ...(notaF ? campoPii(notaF) : {}) });
 });
 
@@ -329,7 +329,7 @@ on("PUT", "/api/diario/lembrete", async (req, env, _p, u) => json(await setRemin
 on("POST", "/api/diario/resumo", async (req, env, _p, u) => json(await saveDaysSummary(env, u.id, (await readJson(req, 16 * 1024)).dias, "resumo")));
 on("POST", "/api/diario/recap", async (req, env, _p, u) => json(await saveRecap(env, u.id, await readJson(req, 64 * 1024))));
 // Exame: chega só o TEXTO (o PDF é lido no aparelho, até 5 MB); o arquivo nunca vai ao servidor nem ao R2.
-on("POST", "/api/exames", async (req, env, _p, u) => json(await createExam(env, u.id, await readJson(req, 256 * 1024)), 201));
+on("POST", "/api/exames", async (req, env, _p, u) => json(await createExam(env, u.id, await readJson(req, 256 * 1024), u.hora), 201));
 on("DELETE", "/api/exames/:id", async (_req, env, p, u) => json(await deleteExam(env, u.id, p.id)));
 
 // Gera (não salva) o treino do dia com o core — o mesmo cálculo que o app faz localmente.
@@ -667,17 +667,17 @@ on("POST", "/api/pains/:id/resolve", async (_req, env, p, u) => {
 on("POST", "/api/inbox", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
   const textF = textoLivre(str(b.text, "text", 2000)!, 2000, await contaPii(env, u.id))!, text = textF.texto; // #166 #231 dado pessoal sai antes de gravar e da IA
-  const auto = classify(text);
+  const auto = classify(text), acao = acaoDoPedido(text, b.promptId);
   const preset = PROMPTS.find((x) => x.id === b.promptId);
   const tier = (b.tier ? oneOf(b.tier, "tier", TIERS) : preset?.tier ?? auto.tier) as Tier;
   const iid = id();
   await env.DB.batch([env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?6, ?1, ?2, ?3, ?4, ?5)")
-    .bind(iid, Date.now(), text, preset?.action ?? auto.action, tier, u.id), ...marcarEnvio(env, u.id, u.envio, iid)]);
+    .bind(iid, Date.now(), text, acao, tier, u.id), ...marcarEnvio(env, u.id, u.envio, iid)]);
   // #66 Cerebro: a regra responde na hora quando dá (ex.: "qual meu treino de hoje"); a API paga, se ligada, só gera/ajusta
   // treino; senão o pedido fica na fila para o Claude (rotina na nuvem ou conector). Sem `date`, vale o dia de São Paulo.
   const hoje = isDate(b.date) ? b.date : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-  const r = await responderNaCaixa(env, u.id, { id: iid, texto: text, acao: (preset?.action ?? auto.action) as Action, hoje });
-  return json({ id: iid, tier, action: preset?.action ?? auto.action, ...(r ? { status: "respondido", response: r.response, change: r.change, cerebro: r.cerebro } : { status: "pendente" }), ...campoPii(textF) }, 201);
+  const r = await responderNaCaixa(env, u.id, { id: iid, texto: text, acao, hoje });
+  return json({ id: iid, tier, action: acao, ...(r ? { status: "respondido", response: r.response, change: r.change, cerebro: r.cerebro } : { status: "pendente" }), ...campoPii(textF) }, 201);
 });
 on("POST", "/api/inbox/:id/status", async (req, env, p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
@@ -717,7 +717,7 @@ registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do p
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.
 /** F-11 (#252): interruptor da mídia de aparelho. Começa na constante do core; o objeto existe só para os testes religarem. */
 export const midiaAparelho = { ativa: MIDIA_APARELHO_ATIVA };
-export async function uploadMedia(req: Request, env: Env, uid: string, envio?: Envio): Promise<Response> {
+export async function uploadMedia(req: Request, env: Env, uid: string, envio?: Envio, hora = Date.now()): Promise<Response> {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const url = new URL(req.url);
   const mime = (req.headers.get("Content-Type") ?? "").split(";")[0];
@@ -752,12 +752,13 @@ export async function uploadMedia(req: Request, env: Env, uid: string, envio?: E
     const now = Date.now();
     const [reserva, inserida] = await env.DB.batch([
       lerReserva(env, uid, body.length, limite, now),
-      inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
+      inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note, hora }),
       ...somarBytesR2(env, uid, mid, now),
       somarEscritaDoUpload(env, uid, mid, now),
       ...marcarEnvio(env, uid, envio, mid, "media"),
     ]);
     if (!inserida.results.length) {
+      if (categoriasAntes(await cortesDaConta(env, uid), hora).includes("midia")) throw apagadaNoMeio("midia"); // #646 apagou enquanto a foto subia: o arquivo sai abaixo
       const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
       if (!r?.fora_trava || limite === null) throw new HttpError(429, COTA_MSG.global, "cota_global");
       throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
@@ -798,7 +799,7 @@ export async function reconciliarOrfaos(env: Env): Promise<number> {
   }
   return apagados;
 }
-on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id, u.envio));
+on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id, u.envio, u.hora));
 on("GET", "/api/media", async (req, env, _p, u) => {
   const url = new URL(req.url);
   const ex = str(url.searchParams.get("exerciseId"), "exerciseId", 80, false);
@@ -864,7 +865,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
-      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => semApagadas(req, env, u.id, (r2) => r.h(r2, env, (m.groups ?? {}) as Record<string, string>, quem, ctx)));
+      const res = await umaVez(req, env, u, `${r.method} ${r.path}`, (quem) => semApagadas(req, env, u.id, (r2, hora) => r.h(r2, env, (m.groups ?? {}) as Record<string, string>, { ...quem, hora }, ctx)));
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)

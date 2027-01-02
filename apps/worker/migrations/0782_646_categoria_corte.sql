@@ -7,3 +7,11 @@ CREATE TABLE categoria_corte (
   em INTEGER NOT NULL,
   PRIMARY KEY (user_id, categoria)
 ) WITHOUT ROWID;
+
+-- O que já tinha sido apagado antes desta tabela: só o pedido que apagou mesmo (`contagens` é gravada no lote que apaga). O que foi desfeito,
+-- expirou ou falhou sem apagar não entra; o que ainda vai apagar grava o corte no próprio lote. Do comprovado só se sabe o dia: vale o
+-- começo dele, que nunca barra o que foi registrado depois.
+INSERT INTO categoria_corte (user_id, categoria, em)
+  SELECT p.user_id, p.categoria, MAX(p.executar_em) FROM pedido_titular p JOIN user u ON u.id = p.user_id
+  WHERE p.tipo = 'eliminar_categoria' AND p.contagens IS NOT NULL AND p.executar_em IS NOT NULL
+  GROUP BY p.user_id, p.categoria;

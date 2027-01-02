@@ -42,6 +42,9 @@ const chamadas: { method: string; path: string; body: any; status: number }[] = 
 };
 
 let M: any;
+/** O relógio do aparelho = o do servidor + torto (só o pacote do app lê daqui). */
+let torto = 0;
+Object.assign(globalThis, { agoraDoAparelho: () => Date.now() + torto });
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-630-app-")), out = join(dir, "m.mjs");
   await build({
@@ -52,13 +55,13 @@ before(async () => {
         export { S, rascunhoPP, loadServer, loadLocal, perfilSync, useStore } from "./src/lib/store/index.ts";
         export { salvarPerfil } from "./src/lib/store/regras.ts";
         export { perguntarAoSair } from "./src/lib/era-erro/index.tsx";
-        export { queue, flush } from "./src/lib/api/index.ts";
+        export { queue, flush, send } from "./src/lib/api/index.ts";
         export { Toast } from "./src/lib/aviso/toast.tsx";
         export { Folha, setSheetRerender, closeSheet } from "./src/lib/folha/index.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, "../../web"), loader: "ts",
     },
-    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent",
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent", define: { "Date.now": "globalThis.agoraDoAparelho" },
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
   M = await import(pathToFileURL(out).href);
@@ -350,6 +353,32 @@ test("#646 tela aberta desde antes do apagar: o próximo salvamento não leva a 
   await apagarNoOutro("dores");
   M.S.profile.minutes = 30; await M.salvarPerfil();
   assert.deepEqual([salvo().minutes, salvo().mobility], [30, undefined]);
+});
+
+test("#772 relógio acertado para trás entre duas mudanças sem sinal: fica a última digitada, sem pergunta", async () => {
+  await conta(90, false);
+  rede = "fora";
+  M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick();
+  torto = -2000;
+  try {
+    M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick();
+    rede = "ok"; await M.flush(); await tick(300);
+    assert.deepEqual([salvo().weightKg, M.S.profile.weightKg, M.queue.length], [82, 82, 0]);
+    assert.doesNotMatch(texto(folha), /Qual peso vale/);
+  } finally { torto = 0; }
+});
+
+test("#646 relógio que volta entre o toque e a resposta: a comida de antes do apagar não entra num reenvio", async () => {
+  await conta(90);
+  const f = globalThis.fetch; let vezes = 0;
+  (globalThis as any).fetch = async (p: string, i: any) => {
+    if (i?.method === "POST" && p === "/api/food" && !vezes++) { await tick(30); await apagarNoOutro("comida"); torto = -30_000; }
+    return f(p, i);
+  };
+  try { await assert.rejects(M.send("POST", "/api/food", { date: new Date().toISOString().slice(0, 10), text: "arroz", meal: "almoco" })); }
+  finally { (globalThis as any).fetch = f; torto = 0; }
+  assert.equal(vezes, 1);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM food_log WHERE user_id = ?1").get(uid).n, 0);
 });
 
 test("app morto depois de o servidor gravar e antes da resposta: o passo seguinte não traz o valor corrigido de volta", async () => {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { AGORA_HEADER, APAGADO_HEADER, FEITA_HEADER, lerFeita } from "@ciclo/core/envio-unico";
+import { AGORA_HEADER, APAGADO_HEADER, FEITA_HEADER, horaDaEscrita, lerFeita } from "@ciclo/core/envio-unico";
 import { ate } from "./ate.ts";
 import { instalarNavegador } from "./mini-dom.ts";
 
@@ -108,6 +108,49 @@ test("relógio atrasado com o app aberto: a escrita de agora, recusada como anti
   assert.equal(escritas().length, 1);
   assert.match(m.avisos.join(), /Você apagou isto depois/);
   assert.match(m.queue[0].falha, /Você apagou/, "não some calada: fica marcada até a pessoa descartar");
+});
+
+for (const volta of [-2000, -2 * H])
+  for (const acertou of [false, true])
+    test(`relógio volta ${-volta / 1000} s entre duas mudanças sem sinal${acertou ? " e é acertado antes de sair" : ""}: a última digitada continua a mais nova`, async () => {
+      const m = await aba(), vistas: number[] = [];
+      rede = false;
+      await m.send("PUT", "/api/measurements/2027-01-01", { armCm: 30 }); await tick(20);
+      torto = volta;
+      await m.send("PUT", "/api/measurements/2027-01-01", { armCm: 31 }); await tick(20);
+      if (acertou) torto = 0;
+      responder = (x) => { if (x.m === "PUT") vistas.push(horaDaEscrita(x, real())); return null; };
+      rede = true; await m.flush();
+      assert.deepEqual(escritas().map((x) => x.body.armCm), [30, 31]);
+      assert.ok(vistas[1]! > vistas[0]!, vistas.join());
+      // e a seguinte, já com sinal
+      torto = volta; await m.send("PUT", "/api/measurements/2027-01-01", { armCm: 32 });
+      assert.ok(vistas[2]! > vistas[1]!, vistas.join());
+    });
+
+test("resposta lida depois de o celular dormir: a hora dela não serve para acertar o relógio", async () => {
+  const m = await aba(), antes = nav.mem.get("ciclo:v1:relogio");
+  responder = () => { torto = 2 * H; return null; }; // o relógio andou 2 h com o pedido no ar, e o contador da página, quase nada
+  await m.api("GET", "/api/version");
+  assert.equal(nav.mem.get("ciclo:v1:relogio"), antes);
+  responder = () => null; torto = 0;
+  await comida(m); perto(escritas()[0]!.hora, real());
+});
+
+test("relógio mudado entre o toque e a resposta: a escrita recusada como de antes do apagar não vai de novo com outra hora", async () => {
+  const m = await aba();
+  responder = (x) => { if (x.m === "GET") return null; torto = -30_000; return apagada("comida"); };
+  await assert.rejects(comida(m));
+  assert.equal(escritas().length, 1);
+  assert.match(m.avisos.join(), /Você apagou isto depois/);
+});
+
+test("tela lida antes do apagar: o aviso fala da tela, não de um registro antigo", async () => {
+  const m = await aba();
+  responder = (x) => (x.m === "PUT" ? Response.json({ ok: true }, { headers: { [APAGADO_HEADER]: "comida;tela" } }) : null);
+  await m.send("PUT", "/api/measurements/2027-01-01", { armCm: 30 });
+  await ate(() => m.avisos.length, "o aviso");
+  assert.deepEqual(m.avisos, ["Esta tela estava desatualizada. Confira Comida."]);
 });
 
 test("parte da escrita não valeu: avisa o que não entrou e relê o servidor", async () => {

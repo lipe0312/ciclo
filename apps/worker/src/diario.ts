@@ -7,6 +7,7 @@ import {
   cardioDoCheckout, cardioMinutos, checkoutCardioJson, passosDoCheckout, treinosPorDia,
 } from "@ciclo/core";
 import type { CardioEntry, CheckoutLite, Doses, Meal } from "@ciclo/core";
+import { apagadaNoMeio, semCorteSql } from "./categoria-corte.ts";
 import { campoPii, cortarPii, reduzirLaudo } from "@ciclo/core/pii";
 import type { ResultadoPii } from "@ciclo/core/pii";
 import { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
@@ -82,9 +83,9 @@ function parseCardio(v: unknown) {
 export async function putCheckout(env: Env, uid: string, d: string, b: Record<string, unknown>, source: CheckoutSource = "app") {
   const [conta, atual] = await Promise.all([contaPii(env, uid), presencaDosDias(env, uid, [d])]);
   const smoke = bool(b.smoke, "smoke");
-  const cardio = parseCardio(b.cardio);
+  const cardio = parseCardio(b.cardio), mantemCardio = b.cardio === undefined; // #646 o campo que não veio (saiu com a categoria apagada) fica como está salvo
   const trained = bool(b.trained, "trained");
-  const now = Date.now(), pres = responderTreinou(env, uid, d, atual.get(d), trained == null ? null : trained === 1, source, now, "checkout");
+  const now = Date.now(), pres = responderTreinou(env, uid, d, atual.get(d), trained == null ? null : trained === 1, source, now, b.trained === undefined ? "completar" : "checkout");
   const motivo = motivoAoSalvar(trained == null ? null : pres.treinou, limpadorDe(conta).texto(str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false))); // #231
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
   const notaF = textoLivre(str(b.note, "note", 1000, false), 1000, conta);
@@ -98,14 +99,14 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO checkout (user_id, date, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-      ON CONFLICT(user_id, date) DO UPDATE SET cardio_json=?3, water_ml=?4, alcohol_yes=?5, smoke=?6, smoke_qty=?7, caffeine_late=?8, mood=?9, sleep_ok=?10, note=?11, motivo_falta=?12, source=?13, updated_at=?14`)
-      .bind(uid, d, ...vals, source, now),
+      ON CONFLICT(user_id, date) DO UPDATE SET cardio_json=CASE WHEN ?15 THEN cardio_json ELSE ?3 END, water_ml=?4, alcohol_yes=?5, smoke=?6, smoke_qty=?7, caffeine_late=?8, mood=?9, sleep_ok=?10, note=?11, motivo_falta=?12, source=?13, updated_at=?14`)
+      .bind(uid, d, ...vals, source, now, mantemCardio ? 1 : 0),
     ...pres.st,
     ...gravarMedidas(env, uid, d, relato, now),
-    entry
+    ...(mantemCardio ? [] : [entry
       ? env.DB.prepare(`INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
           ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now)
-      : env.DB.prepare("DELETE FROM cardio_log WHERE user_id = ?1 AND id = ?2").bind(uid, `ck-${d}`),
+      : env.DB.prepare("DELETE FROM cardio_log WHERE user_id = ?1 AND id = ?2").bind(uid, `ck-${d}`)]),
   ]);
   const mantida = await conferirPresenca(env, uid, [pres.quer]);
   return { ok: true, cardio: entry, ...(mantida.length ? { presencaMantida: mantida, aviso: AVISO_PRESENCA } : {}), ...(notaF ? campoPii(notaF) : {}) };
@@ -375,7 +376,7 @@ export async function checkoutsBetween(env: Env, uid: string, from: string, to: 
 // ---------- exames ----------
 const MAX_PENDING_EXAMS = 5;
 /** Texto do laudo (extraído no aparelho ou colado) → pendente de análise do Claude, com prazo de 7 dias. */
-export async function createExam(env: Env, uid: string, b: Record<string, unknown>) {
+export async function createExam(env: Env, uid: string, b: Record<string, unknown>, hora = Date.now()) {
   // #166 o app já filtra na prévia; aqui roda de novo (defesa em profundidade: cliente antigo ou chamada direta).
   // #231 lista de permitidos: só as linhas de resultado + data da coleta chegam ao D1 (o mesmo reduzirLaudo da prévia).
   const bruto = (str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim();
@@ -388,12 +389,14 @@ export async function createExam(env: Env, uid: string, b: Record<string, unknow
   const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM health_exam WHERE user_id = ?1 AND status = 'pendente' AND raw_text IS NOT NULL").bind(uid).first<{ n: number }>();
   if ((pend?.n ?? 0) >= MAX_PENDING_EXAMS) throw new HttpError(409, `até ${MAX_PENDING_EXAMS} exames aguardando análise`);
   const eid = id(), now = Date.now();
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO health_exam (user_id, id, label, created_at, raw_text, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, eid, label, now, text, examExpiresAt(now)),
+  const [novo] = await env.DB.batch([
+    // #646 a pessoa pode ter apagado Exames enquanto o laudo subia
+    env.DB.prepare(`INSERT INTO health_exam (user_id, id, label, created_at, raw_text, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${semCorteSql("exames", 7)} RETURNING id`).bind(uid, eid, label, now, text, examExpiresAt(now), hora),
     // a caixa só avisa que há exame; o texto fica em health_exam (ciclo_exame_pendente)
-    env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?1, ?2, ?3, ?4, 'analisar_exame', 'sonnet')")
-      .bind(uid, id(), now, "Exame novo para analisar: use ciclo_exame_pendente e conclua com ciclo_exame_concluir."),
+    env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) SELECT ?1, ?2, ?3, ?4, 'analisar_exame', 'sonnet' FROM health_exam WHERE user_id = ?1 AND id = ?5")
+      .bind(uid, id(), now, "Exame novo para analisar: use ciclo_exame_pendente e conclua com ciclo_exame_concluir.", eid),
   ]);
+  if (!novo!.results.length) throw apagadaNoMeio("exames");
   const pii = campoPii(textF, labelF);
   return { id: eid, expiresAt: examExpiresAt(now), piiRemovidos: pii.pii?.total ?? 0, linhasDescartadas: lau.descartadas, ...pii };
 }

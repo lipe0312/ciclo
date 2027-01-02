@@ -96,6 +96,9 @@ export function lerFeita(v: string | null | undefined): Feita | null {
 /** Quando a escrita foi feita, no relógio do servidor. Com o relógio do aparelho sempre errado do mesmo jeito, as duas contas dão a hora
  *  certa. Se ele mudou no meio, elas discordam e vale a mais antiga: na dúvida, a escrita nunca passa por mais nova do que é. */
 export const horaDaEscrita = (f: Feita | null, agora: number): number => (f ? Math.min(agora, f.hora ?? agora, agora - (f.espera ?? 0)) : agora);
+/** Entre dois instantes, o relógio do aparelho (`parede`) andou mais (1) ou menos (-1) que o contador que só anda para a frente
+ *  (`decorrido`; ele para quando o celular dorme)? 1 = adiantaram o relógio ou o aparelho dormiu; -1 = atrasaram; 0 = andaram juntos. */
+export const relogioPulou = (parede: number, decorrido: number): -1 | 0 | 1 => (Math.abs(parede - decorrido) <= 100 ? 0 : parede > decorrido ? 1 : -1);
 /** Hora do servidor menos a do aparelho. A resposta chega sempre depois de o servidor dizer a hora: a amostra fica até `ida` ms (a duração
  *  do pedido) abaixo da diferença real, nunca acima. Vale o que já se sabia se couber nessa margem; fora dela, a amostra. */
 export function acertarDesvio(atual: number | null, servidor: number, aparelho: number, ida: number): number {

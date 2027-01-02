@@ -1,6 +1,6 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
 import { IDADE_MINIMA } from "@ciclo/core";
-import { AGORA_HEADER, APAGADO_HEADER, ENVIO_HEADER, ENVIO_TENTATIVAS, FEITA_HEADER, acertarDesvio, escreverFeita, prazoDoPedido, retryAfterMs } from "@ciclo/core/envio-unico";
+import { AGORA_HEADER, APAGADO_HEADER, ENVIO_HEADER, ENVIO_TENTATIVAS, FEITA_HEADER, acertarDesvio, escreverFeita, prazoDoPedido, relogioPulou, retryAfterMs } from "@ciclo/core/envio-unico";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet, uid } from "../util.ts";
 import { CONFERIR, aConfirmar, marcaAtual, sessaoAtual } from "../store/reter.ts";
@@ -48,6 +48,24 @@ export function noServidor(em: number): number | undefined {
   return (ultimaFeita = h <= ultimaFeita && ultimaFeita - h < 50 ? ultimaFeita + 1 : h);
 }
 type Carimbo = Pick<Q, "em" | "feita">;
+/** O contador da página (performance.now) na hora do toque: diz quanto passou mesmo que o relógio do aparelho mude. Só nesta página. */
+const toques = new WeakMap<Carimbo, number>();
+/** A última escrita feita em cada endereço por esta página. */
+const ultimas = new Map<string, Carimbo>();
+/** Carimba a escrita que nasce agora. Ela é sempre mais nova que a anterior do mesmo endereço, mesmo com o relógio acertado para trás no meio. */
+function carimbar<T extends Carimbo & { path: string }>(q: T, em: number): T {
+  let h = noServidor(em);
+  q.em = em;
+  for (const a of [ultimas.get(q.path), ...queue.filter((x) => x.path === q.path)]) {
+    if (!a) continue;
+    if (a.em! >= q.em) q.em = a.em! + 1;
+    if (h !== undefined && a.feita! >= h) h = a.feita! + 1;
+  }
+  if (h !== undefined) q.feita = h;
+  ultimas.set(q.path, { em: q.em, feita: h });
+  toques.set(q, performance.now());
+  return q;
+}
 /** O cabeçalho que diz quando a escrita foi feita. Item de uma versão antiga sem hora nenhuma vai como 0: mais velho que tudo. */
 export const carimbo = (q: Carimbo): Record<string, string> =>
   ({ [FEITA_HEADER]: escreverFeita(q.em === undefined ? { hora: 0 } : { hora: q.feita ?? (desvio === null ? undefined : q.em + desvio), espera: Date.now() - q.em }) });
@@ -190,7 +208,7 @@ export class HttpError extends Error {
 }
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual(), chave?: string, feita?: Carimbo): Promise<T> {
-  const agora = Date.now(), quando = method === "GET" ? undefined : feita ?? { em: agora, feita: noServidor(agora) }; // #772 a hora é a deste toque, não a de quando sair
+  const quando = method === "GET" ? undefined : feita ?? carimbar<Carimbo & { path: string }>({ path }, Date.now()); // #772 a hora é a deste toque, não a de quando sair
   // #740 a foto leva a chave do próprio conteúdo: tentar de novo depois de uma resposta perdida não duplica
   const ir = async () => requisitar<T>(method, path, body, raw, conta, false, raw && path.startsWith("/api/media") ? await import("./fila.ts").then((m) => m.chaveDoArquivo(path, raw)) : chave, quando);
   // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
@@ -224,7 +242,7 @@ async function mesmaConta() {
 export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
 
 async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false, chave?: string, feita?: Carimbo): Promise<T> {
-  const g0 = giros, t0 = performance.now();
+  const g0 = giros, t0 = performance.now(), d0 = Date.now();
   lembrarConta(conta);
   // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
   const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
@@ -242,14 +260,17 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
     girando.add(fim);
   }
   const r = await pedido.catch(() => { throw semRede(); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
-  acertarRelogio(r, performance.now() - t0);
+  const ida = performance.now() - t0;
+  if (relogioPulou(Date.now() - d0, ida) !== 1) acertarRelogio(r, ida); // o celular dormiu com a resposta a caminho: ela já não diz a hora de agora
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json().catch(() => { throw semRede(); }) : null; // #740 resposta cortada no meio = não sabemos: vale como sem rede
   if (r.ok && !data && method !== "GET" && path.startsWith("/api/")) throw semRede(); // #740 a página de login do Wi-Fi responde 200: não é o nosso servidor
   // #646 o servidor tirou dado de uma categoria apagada depois desta escrita
   const apagadas = r.headers.get(APAGADO_HEADER);
   if (apagadas || data?.code === "categoria_apagada") {
-    // o relógio do aparelho mudou com o app aberto: uma escrita de agora pareceu antiga. Com a hora certa, vai de novo uma vez
-    const certa = feita?.em !== undefined && desvio !== null && Math.abs(Date.now() - feita.em) < 60_000 ? feita.em + desvio : 0;
+    // o relógio do aparelho já estava errado no toque: uma escrita de agora pareceu antiga. Com a hora certa, vai de novo uma vez. Se ele
+    // mudou depois do toque, a hora certa não se sabe: fica a recusa
+    const toque = feita && toques.get(feita), passou = performance.now() - (toque ?? 0);
+    const certa = toque !== undefined && desvio !== null && passou < 60_000 && !relogioPulou(Date.now() - feita!.em!, passou) ? feita!.em! + desvio : 0;
     if (!r.ok && hora !== undefined && certa > hora + 1000) return requisitar<T>(method, path, body, raw, conta, quieto, chave, { em: feita!.em, feita: certa });
     void import("./releitura.ts").then((m) => m.perdeu(r.ok && apagadas, conta), () => {});
   }
@@ -352,7 +373,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-  const item: Q = { method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), em, feita: noServidor(em), ...(perfil ? {} : { chave: uid() }) };
+  const item = carimbar<Q>({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, ...donoDoItem(conta), ...(perfil ? {} : { chave: uid() }) }, em);
   // #739 sem dono e sem poder sair agora: só guarda. Sem conta conhecida mas sem retenção, a escrita direta segue (quem está no
   // aparelho é a sessão de agora); se cair na fila, fica sem dono.
   if (!perfil && item.semDono !== undefined && !podeSairAgora()) { if (!saidaPendente()) { queue.push(item); changed(); } return null; }
@@ -391,7 +412,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
  *  #740 Devolve o item (com a chave), ou null se a pessoa está saindo. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()): Q | null {
   if (saidaPendente()) return null;
-  const em = Date.now(), item: Q = { method, path, body, ...donoDoItem(conta), em, feita: noServidor(em), chave: uid() };
+  const item = carimbar<Q>({ method, path, body, ...donoDoItem(conta), chave: uid() }, Date.now());
   queue.push(item); changed();
   void import("./fila.ts").then((m) => m.agendar(queue, changed), () => {});
   return item;

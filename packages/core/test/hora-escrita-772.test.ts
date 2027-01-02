@@ -2,8 +2,9 @@
 // dois aparelhos (#630) e se a escrita é de antes de a pessoa apagar a categoria (#646).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acertarDesvio, escreverFeita, horaDaEscrita, lerFeita } from "../src/envio-unico.ts";
+import { acertarDesvio, escreverFeita, horaDaEscrita, lerFeita, relogioPulou } from "../src/envio-unico.ts";
 import { naoGravados } from "../src/correcao.ts";
+import { PROMPTS, acaoDoPedido } from "../src/prompts.ts";
 import { CATEGORIAS, categoriasAntes, escritaSemApagadas, perfilSemApagadas, textoApagadas, tocaCategoria } from "../src/titular.ts";
 
 const H = 3600_000, T = Date.UTC(2027, 0, 2, 12, 0);
@@ -14,6 +15,12 @@ test("desvio do relógio: a resposta diz a hora do servidor; a rede lenta nunca 
   assert.equal(acertarDesvio(H, T, T - H + 200, 250), H, "a resposta demorou: o desvio de antes ainda cabe na demora");
   assert.equal(acertarDesvio(H, T, T, 40), 0, "a pessoa acertou o relógio: o desvio antigo não cabe mais");
   assert.equal(acertarDesvio(0, T, T - 1000.5, 1), 1000, "inteiro, sem passar da hora certa");
+});
+
+test("relógio do aparelho contra o que só anda para a frente: diz se ele pulou no meio, e para que lado", () => {
+  assert.deepEqual([relogioPulou(5000, 5000), relogioPulou(5040, 5000), relogioPulou(4960, 5000)], [0, 0, 0], "a folga da medida não é pulo");
+  assert.equal(relogioPulou(2 * H, 20), 1, "o celular dormiu, ou o relógio foi adiantado");
+  assert.equal(relogioPulou(-30_000, 20), -1, "o relógio voltou");
 });
 
 test("hora da escrita: vale a de quando foi feita, não a de quando chegou", () => {
@@ -58,14 +65,54 @@ test("escrita de antes do corte: sai inteira, perde só o campo apagado ou passa
   assert.deepEqual(escritaSemApagadas(q("POST", "/api/food", { text: "x" }), ["dores"]), { item: q("POST", "/api/food", { text: "x" }), tiradas: [] });
   const ck = (weightKg: number | null) => q("PUT", "/api/checkin/2027-01-01", { sleepH: 7, weightKg });
   assert.deepEqual(escritaSemApagadas(ck(71), ["medidas"]), { item: q("PUT", "/api/checkin/2027-01-01", { sleepH: 7 }), tiradas: ["medidas"] });
-  assert.deepEqual(escritaSemApagadas(ck(null), ["medidas"]), { item: ck(null), tiradas: [] });
-  assert.deepEqual(escritaSemApagadas(q("POST", "/api/diario/recap", { dias: [{ date: "d", trained: true }], refeicoes: [] }), ["treinos", "comida"]),
-    { item: q("POST", "/api/diario/recap", { dias: [{ date: "d" }], refeicoes: [] }), tiradas: ["treinos"] });
+  assert.deepEqual(escritaSemApagadas(ck(null), ["medidas"]), { item: q("PUT", "/api/checkin/2027-01-01", { sleepH: 7 }), tiradas: [] }, "o campo sai mesmo vazio: nulo apagaria o valor de depois");
+  assert.deepEqual(escritaSemApagadas(q("POST", "/api/diario/recap", { dias: [{ date: "d", trained: true, smoke: false }], refeicoes: [] }), ["treinos", "comida"]),
+    { item: q("POST", "/api/diario/recap", { dias: [{ date: "d", smoke: false }] }), tiradas: ["treinos"] });
   const pulo = q("POST", "/api/sessions/s/skip", { exerciseId: "x", reason: "dor" });
   assert.deepEqual(escritaSemApagadas(pulo, ["dores"]), { item: q("POST", "/api/sessions/s/skip", { exerciseId: "x", reason: "outro" }), tiradas: ["dores"] });
   assert.deepEqual(escritaSemApagadas(q("POST", "/api/media"), ["midia"]), { item: null, tiradas: ["midia"] });
   // apagar não traz nada de volta
   assert.deepEqual(escritaSemApagadas(q("DELETE", "/api/exames/1"), ["exames"]), { item: q("DELETE", "/api/exames/1"), tiradas: [] });
+});
+
+test("pedido do Chat: a ação dele diz de que categoria ele é, pelo atalho tocado ou pelo texto", () => {
+  const pedido = (text: string, promptId?: string) => q("POST", "/api/inbox", { text, promptId });
+  for (const [texto, categoria] of [["dor forte no ombro esquerdo", "dores"], ["almocei arroz e frango", "comida"], ["troca o supino", "treinos"]] as const) {
+    assert.deepEqual(escritaSemApagadas(pedido(texto), [categoria]), { item: null, tiradas: [categoria] }, texto);
+    assert.ok(escritaSemApagadas(pedido(texto), ["medidas"]).item, texto);
+  }
+  const atalho = PROMPTS.find((p) => p.action === "dor")!;
+  assert.equal(acaoDoPedido("oi", atalho.id), "dor", "o atalho vence o texto");
+  assert.equal(escritaSemApagadas(pedido("oi", atalho.id), ["dores"]).item, null);
+  const livre = pedido("bom dia");
+  assert.deepEqual(escritaSemApagadas(livre, ["dores", "comida", "treinos"]), { item: livre, tiradas: [] }, "assunto misturado só sai em Conversas");
+  const status = q("POST", "/api/inbox/p1/status", { status: "aplicado" });
+  assert.deepEqual(escritaSemApagadas(status, ["dores"]), { item: status, tiradas: [] });
+});
+
+test("bebida em doses é Comida: sai a quantidade e fica a resposta sim ou não do Diário", () => {
+  const co = (body: object) => q("PUT", "/api/checkout/2027-01-01", body);
+  assert.deepEqual(escritaSemApagadas(co({ alcohol: 3, mood: 4 }), ["comida"]), { item: co({ alcohol: true, mood: 4 }), tiradas: ["comida"] });
+  assert.deepEqual(escritaSemApagadas(co({ alcohol: 0, mood: 4 }), ["comida"]), { item: co({ alcohol: false, mood: 4 }), tiradas: [] }, "zero dose não é perda, mas apagaria as bebidas de depois");
+  assert.deepEqual(escritaSemApagadas(co({ alcohol: true, mood: 4 }), ["comida"]), { item: co({ alcohol: true, mood: 4 }), tiradas: [] });
+  const recap = (dia: object) => q("POST", "/api/diario/recap", { from: "2027-01-01", to: "2027-01-01", dias: [{ date: "2027-01-01", ...dia }] });
+  assert.deepEqual(escritaSemApagadas(recap({ alcool: { cerveja: 2 } }), ["comida"]), { item: recap({ alcohol: true }), tiradas: ["comida"] });
+  assert.deepEqual(escritaSemApagadas(recap({ alcool: {}, smoke: false }), ["comida"]).item, recap({ alcohol: false, smoke: false }));
+});
+
+test("sobrou só a data: não há o que gravar", () => {
+  const dia = "2027-01-01", recap = (d: object, resto = {}) => q("POST", "/api/diario/recap", { from: dia, to: dia, dias: [{ date: dia, ...d }], texto: null, ...resto });
+  assert.deepEqual(escritaSemApagadas(recap({ trained: true }), ["treinos"]), { item: null, tiradas: ["treinos"] });
+  assert.deepEqual(escritaSemApagadas(q("PUT", `/api/checkout/${dia}`, { cardio: { minutes: 20 }, trained: null, note: null }), ["treinos"]), { item: null, tiradas: ["treinos"] });
+  assert.deepEqual(escritaSemApagadas(recap({ trained: true }, { refeicoes: [{ date: dia, text: "x" }] }), ["treinos", "comida"]), { item: null, tiradas: ["treinos", "comida"] });
+  assert.deepEqual(escritaSemApagadas(recap({ trained: true, smoke: false }), ["treinos"]), { item: recap({ smoke: false }), tiradas: ["treinos"] }, "a resposta \"não\" é dado");
+});
+
+test("dor articular do fim do treino sai com Dores; o resto do fim fica, e o \"não\" não conta como perda", () => {
+  const fim = (feedback: object) => q("POST", "/api/sessions/s/finish", { feedback });
+  assert.deepEqual(escritaSemApagadas(fim({ joint: true, pump: { biceps: 2 } }), ["dores"]), { item: fim({ pump: { biceps: 2 } }), tiradas: ["dores"] });
+  assert.deepEqual(escritaSemApagadas(fim({ joint: false }), ["dores"]), { item: fim({}), tiradas: [] });
+  assert.deepEqual(escritaSemApagadas(fim({ joint: true }), ["comida"]), { item: fim({ joint: true }), tiradas: [] });
 });
 
 test("só a escrita que pode tocar numa categoria precisa da conferência", () => {
@@ -93,5 +140,8 @@ test("campo que não valeu e não pede escolha: o aparelho precisa reler", () =>
 test("aviso do que não foi salvo: diz a categoria e cabe no limite do app", () => {
   assert.equal(textoApagadas(["comida"]), "Você apagou Comida depois deste registro, e essa parte não foi salva. Se ainda vale, registre de novo.");
   assert.match(textoApagadas(["comida", "exames"]), /Comida e Exames/);
+  // a edição é de agora, mas a tela foi lida antes do apagar: dizer "depois deste registro" seria falso
+  assert.equal(textoApagadas(["comida"], true), "Esta tela estava desatualizada. Confira Comida.");
   for (let i = 0; i < CATEGORIAS.length; i++) for (let n = 1; n <= CATEGORIAS.length - i; n++) assert.ok(textoApagadas(CATEGORIAS.slice(i, i + n)).length <= 200);
+  for (let n = 1; n <= CATEGORIAS.length; n++) assert.ok(textoApagadas(CATEGORIAS.slice(0, n), true).length <= 200);
 });

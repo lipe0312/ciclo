@@ -5,7 +5,7 @@ import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
-import type { CampoCopiado, Conflito, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
+import type { CampoCopiado, Categoria, Conflito, Cortes, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
@@ -260,7 +260,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
   { de, tela = false, feita, lido, recusar = false }: { de?: unknown; tela?: boolean; feita?: number; lido?: number; recusar?: boolean } = {}) {
   await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
   const erro = pedido?.erro ?? [], hora = feita ?? Date.now(), inteiro = mode === "replace";
-  const apagadas = tela ? categoriasAntes(await cortesDaConta(env, uid), inteiro ? Math.min(hora, lido ?? 0) : hora) : [];
+  const cortes: Cortes = tela ? await cortesDaConta(env, uid) : {}, apagadas = tela ? categoriasAntes(cortes, inteiro ? Math.min(hora, lido ?? 0) : hora) : [];
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
@@ -270,8 +270,8 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     // a comparação vale para este `esperado`, e a gravação abaixo só acontece se ele ainda estiver lá. A prévia confirmada já o fixa.
     const marcas = tela && (de === undefined || feita !== undefined) ? await marcasDoPerfil(env, uid) : {};
     const corrigidos = Object.values(CAMPO_DO_PERFIL).filter((c) => (marcas[c] ?? -Infinity) >= (de === undefined ? 0 : hora)); // sem `de`: corrigidos alguma vez
-    const semCortes = apagadas.length && input && typeof input === "object" && !Array.isArray(input) ? perfilSemApagadas(input as Record<string, unknown>, salvo, apagadas, inteiro) : { data: input, tiradas: [] };
-    if (semCortes.tiradas.length && inteiro && feita === undefined) throw appAntigo(); // não diz de quando é a cópia
+    const semCortes = apagadas.length && input && typeof input === "object" && !Array.isArray(input) ? perfilSemApagadas(input as Record<string, unknown>, salvo, apagadas, inteiro) : { data: input, tiradas: [] as Categoria[] };
+    if (semCortes.tiradas.length && inteiro && (feita === undefined || lido === undefined)) throw appAntigo(); // não diz de quando é a cópia: salvar o resto e calar perderia o dado novo
     const conferido = conferirCampos(feita === undefined ? semCortes.data : semApagadosDepois(semCortes.data, marcas, hora), salvo, assinatura === undefined ? de : semIdadeDeMenor(salvo) ?? {}, inteiro, erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
     const { conflitos } = conferido;
     if (recusar && conflitos.length) throw new HttpError(409, "O perfil mudou em outro lugar. Recarregue a página.", "mudou");
@@ -306,7 +306,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     const versao = (lote[2].results as { n: number }[])[0]?.n;
     if (versao !== undefined) {
       const noCadastro = cadastro.length ? lote.slice(-cadastro.length).filter((x) => (x.meta?.changes ?? 0) > 0).length : 0;
-      return { data, versao, conflitos, tiradas: semCortes.tiradas, reler: naoGravados(semCortes.data, novo, conflitos).length > 0, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(novo) };
+      return { data, versao, conflitos, tiradas: semCortes.tiradas, telaVelha: !categoriasAntes(cortes, hora).some((c) => semCortes.tiradas.includes(c)), reler: naoGravados(semCortes.data, novo, conflitos).length > 0, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(novo) };
     }
   }
   throw new HttpError(409, "O perfil mudou em outro aparelho. Tente de novo.", "mudou");
