@@ -10,7 +10,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { comFaceId, criarPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "../entrar/webauthn.ts";
-import { PasskeyAntes, useAceiteGoogle } from "../entrar/aceite-google.tsx";
+import { PasskeyAntes, faltaPasskey, useAceiteGoogle } from "../entrar/aceite-google.tsx";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Grupo } from "./grupo.tsx";
@@ -77,6 +77,7 @@ export function FolhaPasskeys({ estado, onMudou }: { estado: () => EstadoSeguran
 export function FolhaGoogle({ estado, onMudou }: { estado: () => EstadoSeguranca; onMudou: () => Promise<void> }) {
   const { busy, erro, act } = useAcao(onMudou);
   const aceite = useAceiteGoogle();
+  const [perdida, setPerdida] = useState(false); // #642 tem passkey na conta, mas não neste aparelho
   const { google, passkeys } = estado();
   if (!google) return <div class="aj seg-folha"><SheetHead kicker="Segurança" title="Entrar com o Google" /><p class="small sub" role="status">Indisponível agora.</p></div>;
   return <div class="aj seg-folha">
@@ -84,9 +85,9 @@ export function FolhaGoogle({ estado, onMudou }: { estado: () => EstadoSeguranca
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {google.conectado ? <>
       <p class="small sub">Conectado com <b class="conta-quebra">{google.email}</b> desde {dia(google.desde)}. Você também entra com ele, em qualquer aparelho.</p>
-      {passkeys === 0 && <PasskeyAntes onFeito={async () => { toast("Passkey criada neste aparelho"); await onMudou(); }} />}
+      {(passkeys === 0 || perdida) && <PasskeyAntes motivo={passkeys === 0 ? "unico" : "perdida"} onFeito={async () => { toast("Passkey criada neste aparelho"); setPerdida(false); await onMudou(); }} />}
       <BotaoPerigo cls="full" aviso="Você continua entrando com a passkey. Toque de novo em 3 s." rotulo={busy === "g" ? "Aguardando o Face ID…" : "Desconectar Google"} armado="Toque de novo: você segue com a passkey" disabled={!!busy || passkeys === 0} onConfirmar={() =>
-        act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); closeSheet(); })} />
+        act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")).catch((e) => { setPerdida(faltaPasskey(e) === "perdida"); throw e; }); toast("Google desconectado"); closeSheet(); })} />
     </> : <>
       <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC).</p>
       {aceite.no}

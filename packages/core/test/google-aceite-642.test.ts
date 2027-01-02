@@ -23,7 +23,10 @@ test("o item é o do catálogo, nasce em rascunho e segue a versão da Política
 
 test("o aviso diz o que vai, o que volta e o que fica guardado, e o selo cobre esse texto", () => {
   const { vai } = ENVIO_GOOGLE.pedido!, [quem] = ENVIO_GOOGLE.operadores!;
-  for (const s of [/hora/, /IP/, /navegador/, /Nada de treino, comida ou saúde/, /e-mail, o nome, a foto/, /guardamos só o identificador e o e-mail/]) assert.match(vai, s);
+  for (const s of [/hora/, /IP/, /navegador/, /Nada de treino, comida ou saúde/, /Voltam identificador e e-mail, que guardamos, e a hora do login/, /Para parar, desconecte em Conta, Segurança/]) assert.match(vai, s);
+  assert.doesNotMatch(vai, /nome|foto/, "o escopo é só openid email");
+  assert.equal(ENVIO_GOOGLE.pedido!.titulo, undefined, "o selo não cobre um título que nenhuma tela mostra");
+  assert.ok(!conteudoDoItem("transferencia_google").includes("undefined"));
   assert.equal(quem.nome, "Google"); assert.match(quem.pais, /Estados Unidos/); assert.match(quem.para, /entrar/);
   assert.ok(conteudoDoItem("transferencia_google").includes(vai));
   assert.equal(SELOS_CONSENT[`transferencia_google@${ENVIO_GOOGLE.versao}`], sha256Hex(conteudoDoItem("transferencia_google")));

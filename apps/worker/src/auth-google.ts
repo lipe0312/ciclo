@@ -29,7 +29,7 @@ import {
   hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
 } from "./auth-conta.ts";
 import { erroRevisao } from "./conta-revisao.ts";
-import { catalogoDe, googleAceitoSql } from "./consent.ts";
+import { aceiteStmts, catalogoDe, googleAceitoSql } from "./consent.ts";
 
 /** O que fica no auth_challenge (kind 'google', 10 min, uso único). Nunca o código do convite (só o hash) nem segredo do Google. */
 interface DadosGoogle {
@@ -37,7 +37,7 @@ interface DadosGoogle {
   uid?: string; sid?: string;                                         // vincular: a conta e a sessão que pediram
   invite?: string; email?: string; nome?: string; cadastro?: Cadastro; // criar: hash do convite, e-mail do convite e o cadastro
   volta?: string;                                                     // #741 entrar: a tela onde a pessoa estava (rota interna, sem texto livre)
-  aceite?: string;                                                    // #642 criar: a versão do aceite do envio ao Google
+  aceite?: string; em?: number;                                       // #642 criar: a versão do aceite do envio ao Google e a hora do toque
   ts?: boolean;                                                       // #172 o início passou num Turnstile de verdade
 }
 
@@ -100,7 +100,7 @@ async function aceiteDeConectar(req: Request, env: Env, uid: string, b: Record<s
   const cv = conferirVersoes(["transferencia_google"], b.versoes, cat, true);
   if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
   if (!cv.ok) throw new HttpError(409, "o texto do aceite mudou: recarregue e aceite de novo", "versao_mudou");
-  return consentStmts(env, req, uid, now, "1", [], ["transferencia_google"], "na_hora");
+  return aceiteStmts(env, await chaveIp(env, req).catch(() => null), uid, now, ["transferencia_google"], "na_hora", "1", [], true); // cada ida é um ato novo
 }
 
 /** POST /auth/google/inicio (passa pelo limite de /auth/*; criar também pelo Turnstile e pelos 5/min, como o convite).
@@ -132,7 +132,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
     const fase = await faseDoConvite(env, ih);
     if ((await contasNaoDono(env)) >= tetoVigente(fase, env.MAX_USERS)) throw semVagas(fase);
     await exigirCotaGlobal(env, now);
-    d = { intencao, uid: crypto.randomUUID(), invite: ih, email: inv!.email!, nome: cad.nome, cadastro: cad, ...(g.vigente ? { aceite: g.versao } : {}), ts };
+    d = { intencao, uid: crypto.randomUUID(), invite: ih, email: inv!.email!, nome: cad.nome, cadastro: cad, em: now, ...(g.vigente ? { aceite: g.versao } : {}), ts };
   }
   const r = await iniciar(req, env, d, now, antes);
   return json({ url: r.url }, 200, { "Set-Cookie": r.cookie });
@@ -271,7 +271,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
         .bind(uid, d.email, d.nome ?? cad.nome, now, teto, ih, cad.sobrenome, cad.sexo, cad.nascimento),
       env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
         .bind(ih, uid, now),
-      ...await consentStmts(env, req, uid, now, used, usedArgs, cad.aceites), // #204 + #375: os itens marcados no cadastro
+      ...await consentStmts(env, req, uid, d.em ?? now, used, usedArgs, cad.aceites), // #204 + #375: os itens marcados no cadastro, na hora do toque (#642)
       env.DB.prepare(`INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at, last_used_at) SELECT ?1, ?2, ?3, ?4, ?4 WHERE EXISTS (SELECT 1 FROM invites WHERE code_hash = ?5 AND used_by = ?1 AND used_at = ?4)`)
         .bind(uid, id.sub, id.email, now, ih),
       s.stmt,

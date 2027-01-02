@@ -32,7 +32,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-642-")), out = join(dir, "m.mjs");
   await build({
     stdin: { contents: `export { default as Entrar } from "./src/screens/entrar/index.tsx"; export { SegundoJeito } from "./src/screens/entrar/segundo-jeito.tsx";
-      export { Reaceite } from "./src/screens/entrar/reaceite.tsx"; export { Carencia } from "./src/screens/entrar/carencia.tsx"; export { FolhaGoogle } from "./src/screens/conta/seguranca-folhas.tsx";
+      export { Reaceite } from "./src/screens/entrar/reaceite.tsx"; export { Carencia } from "./src/screens/entrar/carencia.tsx"; export { FolhaGoogle } from "./src/screens/conta/seguranca-folhas.tsx"; export { MeusConsentimentos } from "./src/screens/conta/consentimentos.tsx";
       export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { CATALOGO } from "@ciclo/core/consentimento"; export { ENVIO_GOOGLE } from "@ciclo/core/aviso-google"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
@@ -43,14 +43,15 @@ before(async () => {
 const raizes: No[] = [];
 after(() => { for (const r of raizes) M.render(null, r); });
 beforeEach(() => { pedidos.length = 0; idas.length = 0; extra = () => undefined; M.ENVIO_GOOGLE.vigente = false; });
-const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
-const montar = async (v: unknown) => { const r = document.createElement("div") as unknown as No; raizes.push(r); M.render(v, r); await tick(); return r; };
+/** Mais que os 100 ms em que o Preact roda os efeitos sem requestAnimationFrame: com a máquina cheia, menos que isso falhava às vezes. */
+const tick = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+const montar = async (v: unknown) => { const r = document.createElement("div") as unknown as No; raizes.push(r); M.render(v, r); await tick(); await tick(); return r; };
 const achar = (n: No, t: string) => n.todos().find((e) => (e.localName === "button" || e.localName === "a") && texto(e).startsWith(t));
 const caixa = (n: No) => n.todos().find((e) => e.getAttribute("data-item") === "transferencia_google");
 const marcar = async (n: No) => { const c = caixa(n)!; (c as any).checked = true; c.dispatch("change"); await tick(); };
-const AVISO = /O que vai ao Google: .*IP.*Nada de treino, comida ou saúde.*Em que país: Estados Unidos.*Para quê: entrar/;
+const AVISO = /Para entrar, vai ao Google \(Estados Unidos[^)]*\): .*IP.*Nada de treino, comida ou saúde.*Voltam identificador e e-mail, que guardamos, e a hora do login\. Para parar, desconecte em Conta, Segurança\./;
 /** O aviso vem antes do botão na tela (e na leitura). */
-const avisoAntes = (n: No, rotulo: string) => { const t = texto(n); assert.match(t, AVISO); assert.ok(t.indexOf("O que vai ao Google") < t.lastIndexOf(rotulo), rotulo); };
+const avisoAntes = (n: No, rotulo: string) => { const t = texto(n); assert.match(t, AVISO); assert.ok(t.indexOf("vai ao Google") < t.lastIndexOf(rotulo), rotulo); };
 const google = { disponivel: true, conectado: false, email: null, desde: null, ultimoUso: null };
 const TELAS: [string, string, () => unknown][] = [
   ["2º jeito", "Conectar o Google", () => M.h(M.SegundoJeito, { google: true, onFim() {} })],
@@ -111,7 +112,7 @@ test("criar a conta, em vigor: a caixa do Google é pedida ao lado do botão e v
   assert.equal(versoes.transferencia_google, M.ENVIO_GOOGLE.versao); assert.deepEqual(idas, [URL_G]);
 });
 
-const CONSENTS = (pend: string[]) => ({ pendentes: pend, itens: [{ item: "transferencia_google", estado: "nunca", versaoVigente: "2026-12-27", caixa: "Frase do servidor", vai: "Texto do servidor sobre o que vai.", mudou: [], operadores: [{ nome: "Google", pais: "Estados Unidos", para: "entrar" }] }] });
+const CONSENTS = (pend: string[], soGoogle = false) => ({ pendentes: pend, soGoogle, itens: [{ item: "transferencia_google", estado: "nunca", versaoVigente: "2026-12-27", caixa: "Frase do servidor", vai: "Texto do servidor sobre o que vai.", mudou: [], operadores: [{ nome: "Google", pais: "Estados Unidos", para: "entrar" }] }] });
 test("re-aceite: mostra o que vai (do servidor) e aceita só o item, com a versão dele", async () => {
   extra = (_m, p) => (p === "/api/account/consents" ? Response.json(CONSENTS(["transferencia_google"])) : undefined);
   const r = await montar(M.h(M.Reaceite, { volta: "#hoje" }));
@@ -153,4 +154,88 @@ test("conta parada: o aviso vem antes do link, e em vigor o link leva a versão 
   M.ENVIO_GOOGLE.vigente = true;
   const r = await montar(M.h(M.Carencia, { volta: "#hoje" })); avisoAntes(r, "Entrar de novo com o Google");
   assert.equal(achar(r, "Entrar de novo com o Google")!.getAttribute("href"), `/auth/google/inicio?intencao=entrar&aviso=${M.ENVIO_GOOGLE.versao}`);
+});
+
+/** Passkey perdida: o servidor pede o Face ID e o aparelho não tem a passkey. Criar uma nova neste aparelho resolve. */
+function passkeyPerdida(alvo: (m: string, p: string) => boolean) {
+  const buf = new Uint8Array([1]).buffer, st = { criada: false, feitos: 0 };
+  Object.assign((globalThis.navigator as any).credentials, {
+    get: async () => { if (!st.criada) throw Object.assign(new Error("x"), { name: "NotAllowedError" }); return { id: "x", type: "public-key", response: { clientDataJSON: buf, authenticatorData: buf, signature: buf, userHandle: null } }; },
+    create: async () => ({ id: "x", type: "public-key", response: { clientDataJSON: buf, attestationObject: buf } }),
+  });
+  let provado = false;
+  extra = (m, p) => {
+    if (alvo(m, p)) { if (!provado) return Response.json({ error: "confirme com o Face ID", code: "reauth" }, { status: 403 }); st.feitos++; return Response.json({ ok: true, itens: [] }); }
+    if (p === "/auth/reauth/options") return Response.json({ challengeId: "c", options: { challenge: "AAAA", allowCredentials: [] } });
+    if (p === "/auth/reauth") { provado = true; return Response.json({ ok: true }); }
+    if (p === "/auth/register/options") return Response.json({ challengeId: "c", options: { challenge: "AAAA", user: { id: "AAAA" } } });
+    if (p === "/auth/register") { st.criada = true; return Response.json({ ok: true }); }
+    if (p === "/api/account/consents") return Response.json({ ...CONSENTS(["transferencia_google"]), itens: [{ ...CONSENTS([]).itens[0], rotulo: "Enviar ao Google", doc: "privacidade", vigente: true, revogavel: true, estado: "aceito", versaoAceita: "2026-12-27", aceitoEm: "2027-01-01T00:00:00.000Z", consequencia: { efeito: "desconectar_google", texto: "O Google é desconectado." } }] });
+  };
+  return st;
+}
+const DEL = (m: string, p: string) => m === "DELETE" && p === "/api/account/google";
+
+test("passkey perdida, no re-aceite: o Face ID não abre, a tela oferece criar outra ali e então desconecta", async () => {
+  const st = passkeyPerdida(DEL), r = await montar(M.h(M.Reaceite, { volta: "#hoje" }));
+  assert.equal(achar(r, "Criar passkey neste aparelho"), undefined);
+  achar(r, "Desconectar o Google")!.click(); await tick();
+  assert.match(texto(r), /Não tem a passkey à mão\?/); assert.equal(st.feitos, 0);
+  achar(r, "Criar passkey neste aparelho")!.click(); await tick();
+  achar(r, "Desconectar o Google")!.click(); await tick();
+  assert.equal(st.feitos, 1);
+});
+
+test("passkey perdida, em Segurança (rascunho): desconectar oferece criar outra ali mesmo", async () => {
+  const st = passkeyPerdida(DEL);
+  const r = await montar(M.h(M.FolhaGoogle, { estado: () => ({ soPasskey: false, passkeys: 1, google: { ...google, conectado: true, email: "ana@exemplo.com", desde: 1 } }), onMudou: async () => {} }));
+  const desconectar = async () => { achar(r, "Desconectar Google")!.click(); await tick(450); achar(r, "Toque de novo")!.click(); await tick(); };
+  assert.equal(achar(r, "Criar passkey neste aparelho"), undefined);
+  await desconectar(); assert.equal(st.feitos, 0);
+  assert.match(texto(r), /Não tem a passkey à mão\?/);
+  achar(r, "Criar passkey neste aparelho")!.click(); await tick();
+  assert.equal(achar(r, "Criar passkey neste aparelho"), undefined, "criada: o bloco sai");
+  await desconectar(); assert.equal(st.feitos, 1);
+});
+
+test("passkey perdida, em Meus consentimentos: retirar o aceite oferece criar outra ali mesmo", async () => {
+  const st = passkeyPerdida((m, p) => m === "POST" && p === "/api/account/consent/revogar"), r = await montar(M.h(M.MeusConsentimentos, {}));
+  r.todos().find((e) => e.getAttribute("aria-label") === "Retirar aceite: Enviar ao Google")!.click(); await tick();
+  achar(r, "Retirar o consentimento")!.click(); await tick();
+  assert.equal(st.feitos, 0); assert.match(texto(r), /Não tem a passkey à mão\?/);
+  achar(r, "Criar passkey neste aparelho")!.click(); await tick();
+  achar(r, "Retirar o consentimento")!.click(); await tick();
+  assert.equal(st.feitos, 1);
+});
+
+test("re-aceite só do Google: diz as duas saídas (aceitar ou desconectar e seguir igual), sem empurrar para apagar a conta", async () => {
+  extra = (_m, p) => (p === "/api/account/consents" ? Response.json(CONSENTS(["transferencia_google"])) : undefined);
+  const r = await montar(M.h(M.Reaceite, { volta: "#hoje" }));
+  assert.match(texto(r), /Você escolhe: aceite o envio ao Google ou desconecte o Google e siga usando o app igual, com a passkey\./);
+  assert.match(texto(r), /Falta: marcar o item ou desconectar o Google\./);
+  assert.doesNotMatch(texto(r), /Sem o aceite, o app fica bloqueado/);
+  // com outro item pendente, aceitar segue sendo o único jeito de continuar
+  extra = (_m, p) => (p === "/api/account/consents" ? Response.json(CONSENTS(["termos", "transferencia_google"])) : undefined);
+  const dois = await montar(M.h(M.Reaceite, { volta: "#hoje" }));
+  assert.match(texto(dois), /Sem o aceite, o app fica bloqueado/); assert.doesNotMatch(texto(dois), /Você escolhe:/);
+});
+
+test("pendente e só com o Google: 'Criar passkey' aparece junto de Apagar minha conta, antes de qualquer recusa", async () => {
+  const buf = new Uint8Array([1]).buffer; let criada = false;
+  (globalThis.navigator as any).credentials.create = async () => ({ id: "x", type: "public-key", response: { clientDataJSON: buf, attestationObject: buf } });
+  for (const pend of [["termos"], ["transferencia_google"]]) {
+    criada = false;
+    extra = (_m, p) => (p === "/api/account/consents" ? Response.json(CONSENTS(pend, !criada))
+      : p === "/auth/register/options" ? Response.json({ challengeId: "c", options: { challenge: "AAAA", user: { id: "AAAA" } } })
+      : p === "/auth/register" ? ((criada = true), Response.json({ ok: true })) : undefined);
+    const r = await montar(M.h(M.Reaceite, { volta: "#hoje" }));
+    for (let i = 0; i < 40 && !achar(r, "Apagar minha conta"); i++) await tick(); // baixa à parte
+    const t = texto(r), onde = t.indexOf("Para apagar a conta é preciso uma passkey");
+    assert.ok(onde > 0 && onde < t.lastIndexOf("Apagar minha conta"), pend[0]);
+    assert.match(t, /24 horas/);
+    pedidos.length = 0;
+    achar(r, "Criar passkey neste aparelho")!.click(); await tick();
+    assert.ok(criada); assert.doesNotMatch(texto(r), /Para apagar a conta é preciso uma passkey/);
+    assert.ok(!pedidos.some((x) => x.p.startsWith("/api/titular")), "nenhum pedido de apagar saiu");
+  }
 });

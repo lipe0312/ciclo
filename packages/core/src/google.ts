@@ -1,16 +1,17 @@
 // #170 Entrar com Google (ADR-0017): OIDC authorization code no servidor, com PKCE S256 e sem script do Google na página.
 // Regras puras: o PKCE, a URL de autorização, o corpo do token, a assinatura RS256 do id_token (#232, ASVS V9.1) e a conferência
 // das claims. A conta é presa ao `sub`, nunca ao e-mail. A assinatura é conferida ANTES das claims, com as chaves públicas do
-// Google (JWKS); o Worker só busca e guarda o JWKS. Nada de foto nem de perfil: só sub, e-mail e nome.
-import { b64urlDecode, b64urlEncode, nomeValido as nomeCad } from "./conta.ts";
-import { emailValido, sobrenomeValido } from "./cadastro.ts";
+// Google (JWKS); o Worker só busca e guarda o JWKS. Nada de nome, foto nem perfil: só sub, e-mail e a hora do login.
+import { b64urlDecode, b64urlEncode } from "./conta.ts";
+import { emailValido } from "./cadastro.ts";
 
 export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 /** #232 chaves públicas do Google (JWKS) para conferir a assinatura do id_token. */
 export const GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 export const GOOGLE_ISS: readonly string[] = ["https://accounts.google.com", "accounts.google.com"];
-export const GOOGLE_SCOPE = "openid email profile";
+/** #642 sem `profile`: o app não usa nome nem foto, então não pede. */
+export const GOOGLE_SCOPE = "openid email";
 /** Cookie curto que prende o `state` ao navegador que começou o login. */
 export const GOOGLE_COOKIE = "__Host-ciclo-g";
 /** O login com o Google precisa terminar em 10 min (state, nonce e verificador de uso único). */
@@ -206,7 +207,7 @@ export async function verificarIdTokenRs256(jwt: unknown, chaves: readonly Chave
 }
 
 export type ErroIdToken = "formato" | "iss" | "aud" | "exp" | "iat" | "nonce" | "email_verificado" | "sub" | "email";
-export interface IdentidadeGoogle { sub: string; email: string; nome: string | null; sobrenome: string | null; /** auth_time em ms (null = o Google não mandou) */ authTime: number | null }
+export interface IdentidadeGoogle { sub: string; email: string; /** auth_time em ms (null = o Google não mandou) */ authTime: number | null }
 
 /** Confere iss, aud (e azp quando aud é lista), exp e iat com folga pequena, nonce, email_verified === true, sub e e-mail. */
 export function validarIdToken(c: Record<string, unknown> | null, want: { clientId: string; nonce: string; now: number }):
@@ -226,7 +227,7 @@ export function validarIdToken(c: Record<string, unknown> | null, want: { client
   const email = emailValido(c.email);
   if (!email) return no("email");
   const authTime = typeof c.auth_time === "number" && Number.isFinite(c.auth_time) ? c.auth_time * 1000 : null;
-  return { ok: true, valor: { sub: c.sub, email, nome: nomeCad(c.given_name), sobrenome: sobrenomeValido(c.family_name), authTime } };
+  return { ok: true, valor: { sub: c.sub, email, authTime } };
 }
 
 /** Desconectar o Google só se sobrar outro jeito de entrar (uma passkey). Nunca deixar a pessoa sem acesso. */

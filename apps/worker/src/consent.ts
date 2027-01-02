@@ -51,7 +51,8 @@ const aceitoDe = (eventos: EventoAceite[], i: ItemConsent, e: EstadoItem, cat: C
 /** GET /api/account/consents: estado, versão e data de cada item, os pendentes e o "o que mudou" dos pendentes. Sem IP, sem hash do IP. */
 export async function estadoDosConsentimentos(env: Env, uid: string) {
   const cat = catalogoDe(env), eventos = await eventosDe(env, uid);
-  const google = cat.transferencia_google.vigente && !!(await env.DB.prepare(`SELECT ${temGoogleSql("?1")} AS g`).bind(uid).first<{ g: number }>())?.g; // #642
+  const tem = await env.DB.prepare(`SELECT ${temGoogleSql("?1")} AS g, EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1) AS p`).bind(uid).first<{ g: number; p: number }>(); // #642
+  const google = !!tem?.g;
   const est = estadoConsent(eventos, cat), pend = itensPendentes(eventos, cat, { google });
   return {
     itens: ITENS_CONSENT.map((i) => ({
@@ -70,6 +71,7 @@ export async function estadoDosConsentimentos(env: Env, uid: string) {
       ...(cat[i].operadores ? { operadores: cat[i].operadores } : {}),
     })),
     pendentes: pend, aceitePendente: pend.length > 0,
+    soGoogle: google && !tem?.p, // #642 desconectar e apagar a conta pedem passkey: a tela oferece criar uma antes
   };
 }
 
@@ -78,8 +80,8 @@ export const provaDoItem = (cat: Catalogo, item: ItemConsent) => ({ versao: cat[
 
 /** INSERT dos aceites de `itens` (só inserção). Idempotente: não repete se o último evento do item já é o aceite desta versão.
  *  `cond`/`condArgs`: condição SQL do batch do cadastro (os `?n` dela são renumerados). Grava também a versão do texto publicado em
- *  `texto_legal` (INSERT OR IGNORE; sem dado pessoal). */
-export function aceiteStmts(env: Env, ipHash: string | null, uid: string, now: number, itens: readonly ItemConsent[], controle: ControleAceite, cond = "1", condArgs: unknown[] = []) {
+ *  `texto_legal` (INSERT OR IGNORE; sem dado pessoal). `novo`: grava um ato a mais, mesmo já aceito nesta versão (#642 conectar de novo). */
+export function aceiteStmts(env: Env, ipHash: string | null, uid: string, now: number, itens: readonly ItemConsent[], controle: ControleAceite, cond = "1", condArgs: unknown[] = [], novo = false) {
   const cat = catalogoDe(env);
   const stmts: D1PreparedStatement[] = [];
   for (const item of itens) {
@@ -91,19 +93,19 @@ export function aceiteStmts(env: Env, ipHash: string | null, uid: string, now: n
       `INSERT INTO consent (user_id, doc, versao, aceito_em, ip_hash, hash, acao, controle)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'aceito', ?7
        WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 7}`)}
-         AND NOT EXISTS (SELECT 1 FROM consent c WHERE c.user_id = ?1 AND c.doc = ?2 AND c.acao = 'aceito' AND c.versao = ?3
-                         AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = ?1 AND z.doc = ?2))`)
+         ${novo ? "" : `AND NOT EXISTS (SELECT 1 FROM consent c WHERE c.user_id = ?1 AND c.doc = ?2 AND c.acao = 'aceito' AND c.versao = ?3
+                         AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = ?1 AND z.doc = ?2))`}`)
       .bind(uid, item, versao, now, ipHash, hash, controle, ...condArgs));
   }
   return stmts;
 }
 
 /** INSERT da revogação (linha nova 'revogado', com a versão e o hash do aceite que ela revoga). Só insere se o último evento do item é um aceite.
- *  `cond`: condição SQL do lote (só usa `?1` = a conta). */
-export function revogarStmts(env: Env, ipHash: string | null, uid: string, now: number, itens: readonly ItemConsent[], controle: ControleAceite, cond = "1") {
+ *  `cond`/`condArgs`: condição SQL do lote (os `?n` dela são renumerados). */
+export function revogarStmts(env: Env, ipHash: string | null, uid: string, now: number, itens: readonly ItemConsent[], controle: ControleAceite, cond = "1", condArgs: unknown[] = []) {
   return itens.map((item) => env.DB.prepare(
     `INSERT INTO consent (user_id, doc, versao, aceito_em, ip_hash, hash, acao, controle)
      SELECT ?1, ?2, c.versao, ?3, ?4, c.hash, 'revogado', ?5 FROM consent c
-     WHERE c.user_id = ?1 AND c.doc = ?2 AND c.acao = 'aceito' AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = ?1 AND z.doc = ?2) AND ${cond}`)
-    .bind(uid, item, now, ipHash, controle));
+     WHERE c.user_id = ?1 AND c.doc = ?2 AND c.acao = 'aceito' AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = ?1 AND z.doc = ?2) AND ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 5}`)}`)
+    .bind(uid, item, now, ipHash, controle, ...condArgs));
 }

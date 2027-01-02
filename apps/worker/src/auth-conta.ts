@@ -849,6 +849,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
         env.DB.prepare(`UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3 AND ${SEM_REVISAO("?2")}`).bind(ih, uid, now),
         // reset de acesso: passkeys, sessões, códigos e o Google (#170) antigos deixam de valer (os dados ficam)
         ...["passkeys", "sessions", "recovery_codes", "user_google"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?2 AND ${used}`).bind(ih, uid, now)),
+        ...revogarStmts(env, null, uid, now, ["transferencia_google"], "privacidade", used, usedArgs), // #642 sem o vínculo, o aceite do envio também sai
       ];
     try {
       const res = await env.DB.batch([...stmts, pkInsert(used, usedArgs), ...rc.stmts, s.stmt]);
@@ -1230,6 +1231,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare(`DELETE FROM user_google WHERE user_id = ?1 AND ${ainda}`).bind(t.id, u.id), // #170: o Google antigo não entra mais na conta resetada
       env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()),
       env.DB.prepare(`UPDATE espelho_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()), // #216
+      ...revogarStmts(env, null, t.id, Date.now(), ["transferencia_google"], "privacidade", ainda, [t.id, u.id]), // #642 por último: `houve` usa a posição
     ];
     let caiu: D1Result[] = [];
     const r = await createInvite(req, env, u.id, t.id, null, null, undefined, { antes, feito: (x) => { caiu = x; }, log: "acesso_resetado", alvoLog: t.id, minPasskeys: minPasskeysDe(u) }); // reset de acesso não ocupa vaga
@@ -1461,11 +1463,13 @@ async function desconectarGoogle(req: Request, env: Env, u: AuthUser, controle: 
   const tem = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user_google WHERE user_id = ?1) AS g, (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS p").bind(u.id).first<{ g: number; p: number }>();
   // antes do Face ID: quem só tem o Google não tem passkey para confirmar, e precisa saber o que fazer
   if (tem?.g && !podeDesvincularGoogle(tem.p)) throw new HttpError(409, "o Google é o seu único jeito de entrar: adicione uma passkey antes de desconectar", "ultimo_acesso");
-  exigirFaceIdDoPapel(u); // #288 na administração, só a passkey
+  // só passkey, para todos: com o login do Google valendo de prova, quem perdeu a passkey ficaria só com a perdida
+  exigirMesmaConta(u.contaEsperada, u.id);
+  if (u.via !== "dev" && (u.via !== "sessao" || !faceIdAdminOk(u.reauthVia, u.reauthAt, Date.now()))) throw new HttpError(403, "confirme com o Face ID (passkey) para desconectar o Google", "reauth");
   const vinculo = "EXISTS (SELECT 1 FROM user_google WHERE user_id = ?1)", passkey = "(SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) >= 1";
   const ipHash = await chaveIp(env, req).catch(() => null);
   const r = await env.DB.batch([
-    ...revogarStmts(env, ipHash, u.id, Date.now(), ["transferencia_google"], controle, `(NOT ${vinculo} OR ${passkey})`),
+    ...revogarStmts(env, ipHash, u.id, Date.now(), ["transferencia_google"], controle, `(NOT ${vinculo} OR ${passkey})`, [u.id]),
     env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND via = 'google' AND (?2 IS NULL OR id != ?2) AND ${vinculo} AND ${passkey}`).bind(u.id, u.sessionId ?? null),
     env.DB.prepare(`DELETE FROM user_google WHERE user_id = ?1 AND ${passkey}`).bind(u.id),
   ]);

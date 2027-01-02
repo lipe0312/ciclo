@@ -102,8 +102,8 @@ export interface DefConsent {
   operadores?: readonly Operador[];
   /** Item opcional de transferência: pedido NA HORA de ligar o recurso (não no cadastro). Diz qual recurso. */
   aoLigar?: string;
-  /** #625 título e "O que vai" do pedido feito na hora: aparecem na tela e entram no selo. */
-  pedido?: { titulo: string; vai: string };
+  /** #625 título (quando há folha própria) e "O que vai" do pedido feito na hora: aparecem na tela e entram no selo. */
+  pedido?: { titulo?: string; vai: string };
   /** #376 o selo cobre a CAIXA exibida (rotuloDaCaixa), não um texto de docs/legal: vale como prova sem `TEXTOS_LEGAIS` publicado. */
   seloDaCaixa?: boolean;
   /** #376 "o que mudou" desta versão do item quando ela não tem texto em `TEXTOS_LEGAIS` (o re-aceite mostra). */
@@ -214,7 +214,7 @@ export const itensDeReaceiteComGoogle = (cat: Catalogo = CATALOGO): ItemConsent[
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
 export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => {
-  const d = cat[item], pedido = d.pedido ? `\n${d.pedido.titulo}\n${d.pedido.vai}` : ""; // #625
+  const d = cat[item], pedido = d.pedido ? `${d.pedido.titulo ? `\n${d.pedido.titulo}` : ""}\n${d.pedido.vai}` : ""; // #625
   const base = `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(d.operadores ?? [])}\n${d.versao}${pedido}`;
   // #376 selo da caixa: amarra também a versão do TEXTO a que a caixa remete (subiu CONSENT_VERSAO.termos sem subir a caixa = selo não bate)
   return d.seloDaCaixa && (d.doc === "termos" || d.doc === "privacidade") ? `${base}\n${d.doc}@${CONSENT_VERSAO[d.doc]}` : base;
@@ -230,7 +230,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
   "saude_dados@2026-12-27": "f9b7f5f4c79dfdfcca812e985b4c81fbfb5759afabaab33ac7d127c1a5b868cd",
   "transferencia_internacional@2026-12-27": "0605b15252fe5e4b8b431ff6cefe856dbf5194250ccb4ea0fd4ce20542584707",
-  "transferencia_google@2026-12-27": "23f88d31e29884e53e6c82b698247b45686507dbe7d374428d9dda1f8c8a84e5", // #642 com o "O que vai" (rascunho, nunca em vigor: ninguém aceitou o anterior)
+  "transferencia_google@2026-12-27": "3f277c7dd9db8c0299c1c6e0cf2253eccec27f4ea27777a0b23d084ddfa6270b", // #642 com o "O que vai" (rascunho, nunca em vigor: ninguém aceitou o anterior)
   "transferencia_ia@2026-12-27": "93b277a66c28e5113c3a446f894d4483efd3c06bc245b867a23dc959f1344ac6",
   "transferencia_off@2026-12-30": "256e1c62dff256704d07467e6dab03890a741978ac14056b0bda56d77bc3a8e7", // #572 texto ou código de barras (rascunho, nunca em vigor)
   "transferencia_osm@2026-12-27": "08dd6ef036b5af540f5e6481fa15c3ac46c2b52b88bf232b832b8f2d0c6408bc",

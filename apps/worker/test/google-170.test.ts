@@ -7,6 +7,8 @@ import { GOOGLE_CLIENT_FICTICIO, call, googleFalso } from "./fakes.ts";
 import { CAD, convite, cookieDe, dono, envConta, ip, treino } from "./conta-helpers.ts";
 import { entrar as entrarPasskey } from "./conta-helpers.ts";
 import { zerarChavesGoogle } from "../src/google-chaves.ts";
+import { ORIGEM } from "./conta-helpers.ts";
+import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 
 const G = { GOOGLE_CLIENT_ID: GOOGLE_CLIENT_FICTICIO, GOOGLE_CLIENT_SECRET: "segredo-ficticio" };
 let g: ReturnType<typeof googleFalso> | null = null;
@@ -71,7 +73,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   assert.match(c1.gcookie, /^__Host-ciclo-g=[0-9a-f]{32}$/);
   const q = new URL(c1.url).searchParams;
   assert.equal(q.get("code_challenge_method"), "S256");
-  assert.equal(q.get("scope"), "openid email profile");
+  assert.equal(q.get("scope"), "openid email");
   assert.equal(q.get("redirect_uri"), "http://localhost:8791/auth/google/callback");
   assert.equal(q.get("prompt"), "select_account");
   assert.equal(q.get("max_age"), "300", "pede o auth_time do login no Google");
@@ -130,6 +132,10 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   const g2 = await retorno(env, e3, { sub: "g-dona", email: "dona.google@exemplo.com" });
 
   // desvincular: a dona tem passkey → ok; as sessões abertas pelo Google caem no mesmo batch, menos a atual
+  // #642 o login do Google não serve de prova: a sessão dele confirma com a passkey (Face ID de novo gira o cookie)
+  assert.equal((await call(env, "DELETE", "/api/account/google", { headers: { Cookie: g1.cookie } })).data.code, "reauth");
+  const op = await call(env, "POST", "/auth/reauth/options", { body: {}, headers: { ...ip(), Cookie: g1.cookie } });
+  g1.cookie = cookieDe(await call(env, "POST", "/auth/reauth", { body: { challengeId: op.data.challengeId, credential: await assinar(d.auth, { ...ORIGEM, challenge: op.data.options.challenge }) }, headers: { ...ip(), Cookie: g1.cookie } }));
   assert.equal((await call(env, "DELETE", "/api/account/google", { headers: { Cookie: g1.cookie } })).status, 200);
   assert.equal((await conta(env, g1.cookie)).status, 200, "a sessão atual fica");
   assert.equal((await conta(env, g2.cookie)).status, 401, "a outra sessão do Google cai");

@@ -11,8 +11,7 @@ export const ENVIO_GOOGLE: DefConsent = {
   vigente: false, obrigatorio: false, revogavel: true, reaceita: false, reaceitaComGoogle: true, efeitoRevogar: "desconectar_google",
   operadores: [OPERADOR_GOOGLE], aoLigar: "Ao escolher entrar com a conta Google",
   pedido: {
-    titulo: "Usar a sua conta Google?",
-    vai: "Que você usa este app, a hora, o seu IP e os dados do navegador. Nada de treino, comida ou saúde. O Google devolve o identificador da conta, o e-mail, o nome, a foto e a hora do seu login lá. Dele, guardamos só o identificador e o e-mail.",
+    vai: "uso do app, hora, IP e navegador. Nada de treino, comida ou saúde. Voltam identificador e e-mail, que guardamos, e a hora do login. Para parar, desconecte em Conta, Segurança.",
   },
 };
 

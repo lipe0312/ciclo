@@ -15,14 +15,14 @@ import { SeusDados } from "../conta/dados.tsx";
 import { Caixa } from "./aceite-passos.tsx";
 import { FaltaControlador, useControladorDoAceite } from "../legal/controlador-do-aceite.tsx";
 import { preencher } from "@ciclo/core/textos-vigentes";
-import { PasskeyAntes } from "./aceite-google.tsx";
+import { PasskeyAntes, faltaPasskey } from "./aceite-google.tsx";
 import { comFaceId, erroPasskey } from "./webauthn.ts";
 
 interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown; caixa?: unknown; operadores?: unknown; vai?: unknown }
 interface OperadorApi { nome: string; pais: string; para: string }
-interface Consents { itens?: unknown; pendentes?: unknown }
+interface Consents { itens?: unknown; pendentes?: unknown; soGoogle?: unknown }
 interface Conta { account?: { id?: string; role?: string } }
-interface Estado { pend: ItemConsent[]; novos: string[]; itens: ItemApi[]; versoes: Versoes; conta: string | null; dona: boolean }
+interface Estado { pend: ItemConsent[]; novos: string[]; itens: ItemApi[]; versoes: Versoes; conta: string | null; dona: boolean; /** #642 o Google é o único jeito de entrar */ soGoogle: boolean }
 
 const TITULO: Partial<Record<ItemConsent, string>> = {
   termos: CATALOGO.termos.rotulo, privacidade: CATALOGO.privacidade.rotulo, saude_dados: "Seus dados de saúde",
@@ -48,23 +48,23 @@ const linhas = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is 
 const codigo = (e: unknown) => (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : undefined);
 
 /** #642 Quem não quer mais o Google desconecta aqui, sem aceitar: o item some do pedido. Só com o Google, cria a passkey antes. */
-function SemGoogle({ conta, onFeito, onOutraConta }: { conta: string | null; onFeito: () => void; onOutraConta: () => void }) {
-  const [busy, setBusy] = useState(false), [erro, setErro] = useState(""), [semPasskey, setSemPasskey] = useState(false);
+function SemGoogle({ conta, onFeito, onPasskey, onOutraConta }: { conta: string | null; onFeito: () => void; onPasskey: () => void; onOutraConta: () => void }) {
+  const [busy, setBusy] = useState(false), [erro, setErro] = useState(""), [semPasskey, setSemPasskey] = useState<"unico" | "perdida" | null>(null);
   const desconectar = async () => {
     if (busy) return;
     setBusy(true); setErro("");
     try { await comFaceId(() => api("DELETE", "/api/account/google", undefined, undefined, conta)); onFeito(); } catch (e) {
       const c = codigo(e);
       if (c === "conta_mudou") onOutraConta();
-      else if (c === "ultimo_acesso") setSemPasskey(true);
+      else if (faltaPasskey(e)) setSemPasskey(faltaPasskey(e));
       else if (e instanceof HttpError && e.status === 404) onFeito(); // outra aba já desconectou
       else setErro(erroPasskey(e));
     }
     setBusy(false);
   };
   return <div class="en-google-ac">
-    <p class="small sub">Não quer? Desconecte o Google e entre com a passkey. As outras sessões abertas por ele caem.</p>
-    {semPasskey && <PasskeyAntes onFeito={() => setSemPasskey(false)} />}
+    <p class="small sub">Não quer? Desconecte o Google: você segue no app e passa a entrar com a passkey. As outras sessões abertas por ele caem.</p>
+    {semPasskey && <PasskeyAntes motivo={semPasskey} onFeito={() => { setSemPasskey(null); onPasskey(); }} />}
     {!semPasskey && <Botao cheio disabled={busy} onClick={() => void desconectar()}>{busy ? "Desconectando…" : "Desconectar o Google"}</Botao>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
   </div>;
@@ -89,7 +89,7 @@ export function Reaceite({ volta }: { volta: string }) {
       if (manter && id !== manter) { setTrocou(true); setCarga("ok"); return; }
       const itens = (Array.isArray(r?.itens) ? r.itens : []) as ItemApi[], pend = pendentesValidos(r?.pendentes);
       const versoes = Object.fromEntries(pend.map((i) => [i, itens.find((x) => x.item === i)?.versaoVigente]).filter(([, v]) => typeof v === "string")) as Versoes;
-      setSt({ pend, novos: pendentesDesconhecidos(r?.pendentes), itens, versoes, conta: manter ?? id, dona: c?.account?.role === "owner" }); setCarga("ok");
+      setSt({ pend, novos: pendentesDesconhecidos(r?.pendentes), itens, versoes, conta: manter ?? id, dona: c?.account?.role === "owner", soGoogle: r?.soGoogle === true }); setCarga("ok");
     } catch { setCarga("erro"); }
   };
   useEffect(() => { void carregar(); }, []);
@@ -97,9 +97,12 @@ export function Reaceite({ volta }: { volta: string }) {
   // #633 texto publicado (ou marcador no "O que mudou"): sem quem responde pelos dados não grava
   const quem = useControladorDoAceite(st?.pend.map((i) => CATALOGO[i].doc) ?? [], !!st?.itens.some((x) => (st.pend as readonly string[]).includes(x.item) && linhas(x.mudou).some((l) => l.includes("{{"))));
 
-  const dados = <><h2 class="cad-sub">Não quero aceitar</h2>
-    <p class="small sub">Sem o aceite, o app fica bloqueado nesta conta: dá para baixar os seus dados e apagar a conta.</p>
-    <SeusDados donaComOutras={false} admin={!!st?.dona} conta={st?.conta} /></>;
+  const temPasskeyAgora = () => setSt((x) => x && { ...x, soGoogle: false });
+  const soPedeGoogle = st?.pend.length === 1 && st.pend[0] === "transferencia_google"; // #642 tem outra saída: desconectar e seguir
+  const dados = <><h2 class="cad-sub">{soPedeGoogle ? "Seus dados" : "Não quero aceitar"}</h2>
+    <p class="small sub">{soPedeGoogle ? "Não é preciso apagar nada para deixar o Google. Se quiser mesmo assim, dá para baixar os seus dados e apagar a conta."
+      : "Sem o aceite, o app fica bloqueado nesta conta: dá para baixar os seus dados e apagar a conta."}</p>
+    <SeusDados donaComOutras={false} admin={!!st?.dona} conta={st?.conta} antesDeApagar={st?.soGoogle && <PasskeyAntes motivo="apagar" onFeito={temPasskeyAgora} />} /></>;
 
   if (carga === "carregando") return <div class="rea" aria-busy="true"><p class="sub">Abrindo o que mudou…</p></div>;
   if (carga === "erro" || !st) return <div class="rea">
@@ -148,7 +151,7 @@ export function Reaceite({ volta }: { volta: string }) {
 
   return <div class="rea cad-form">
     <h1 ref={titulo} tabIndex={-1}>Antes de continuar</h1>
-    <p class="sub">{st.pend.length === 1 ? "Um item do seu aceite precisa de você. Leia e marque para continuar usando o app." : `${st.pend.length} itens do seu aceite precisam de você. Leia cada um e marque para continuar usando o app.`}</p>
+    <p class="sub">{soPedeGoogle ? "Você escolhe: aceite o envio ao Google ou desconecte o Google e siga usando o app igual, com a passkey." : st.pend.length === 1 ? "Um item do seu aceite precisa de você. Leia e marque para continuar usando o app." : `${st.pend.length} itens do seu aceite precisam de você. Leia cada um e marque para continuar usando o app.`}</p>
     {aviso && <div class="note warn" role="alert"><Icon id="warn" />{aviso}</div>}
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); void aceitar(); }} noValidate>
       {st.pend.map((i) => {
@@ -165,12 +168,12 @@ export function Reaceite({ volta }: { volta: string }) {
           {ops.length > 0 && <ul class="rea-mudou small">{ops.map((o) => <li key={o.nome}><b>{o.nome}</b>: {o.pais}. Para {o.para}.</li>)}</ul>}
           <p class="small"><a class="link44" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
           <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} texto={caixa} />
-          {i === "transferencia_google" && <SemGoogle conta={st.conta} onFeito={() => { setEsc((x) => ({ ...x, [i]: false })); void carregar(st.conta); }} onOutraConta={() => setTrocou(true)} />}
+          {i === "transferencia_google" && <SemGoogle conta={st.conta} onPasskey={temPasskeyAgora} onFeito={() => { setEsc((x) => ({ ...x, [i]: false })); void carregar(st.conta); }} onOutraConta={() => setTrocou(true)} />}
         </Cartao>;
       })}
       <FaltaControlador a={quem} />
       <Botao v="pri" grande cheio type="submit" disabled={busy || !corpo || !quem.ok}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>
-      {!corpo && <p class="tiny sub cad-ou" role="status">{`Falta: marcar ${faltam === 1 ? "1 item" : `${faltam} itens`}.`}</p>}
+      {!corpo && <p class="tiny sub cad-ou" role="status">{soPedeGoogle ? "Falta: marcar o item ou desconectar o Google." : `Falta: marcar ${faltam === 1 ? "1 item" : `${faltam} itens`}.`}</p>}
     </form>
     {dados}
   </div>;

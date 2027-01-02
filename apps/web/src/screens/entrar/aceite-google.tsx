@@ -26,7 +26,7 @@ export function useAceiteGoogle(g = ENVIO_GOOGLE) {
     <AvisoGoogle id="av-google" />
     {g.vigente && <>
       <CaixaEn id="transferencia_google" marcada={marcado} onMuda={(v) => { setMarcado(v); setFalta(false); }} erro={falta}>{g.rotulo}</CaixaEn>
-      <p class="small sub">É opcional: dá para entrar só com o Face ID. Para retirar depois, desconecte o Google em Conta, Segurança.</p>
+      <p class="small sub">É opcional: dá para entrar só com o Face ID.</p>
       <a class="link44" href="#privacidade?secao=operadores" target="_blank" rel="noopener">Ler o texto completo</a>
       <FaltaControlador a={quem} />
     </>}
@@ -34,8 +34,19 @@ export function useAceiteGoogle(g = ENVIO_GOOGLE) {
   return { no, pronto, corpo: () => corpoAceiteGoogle(g) };
 }
 
-/** Quem só tem o Google cria a passkey deste aparelho antes de desconectar. Login antigo demais: entra de novo com o Google e volta. */
-export function PasskeyAntes({ onFeito }: { onFeito: () => void | Promise<void> }) {
+const MOTIVO = {
+  unico: "É o seu único jeito de entrar: crie uma passkey antes de desconectar, para não perder o acesso.",
+  perdida: "Não tem a passkey à mão? Crie uma neste aparelho e tente de novo. Só ela confirma que você não vai perder o acesso.",
+  apagar: "Para apagar a conta é preciso uma passkey. Criada agora, ela libera o apagar em 24 horas. Com pressa, use o contato que está em Privacidade.",
+};
+/** Por que a desconexão parou: sem passkey nenhuma (o servidor diz), ou o Face ID não abriu neste aparelho. null = outro erro. */
+export function faltaPasskey(e: unknown): "unico" | "perdida" | null {
+  if (e instanceof HttpError) return (e.data as { code?: string } | null)?.code === "ultimo_acesso" ? "unico" : null;
+  return /^(NotAllowed|Abort|Timeout|NotSupported)Error$/.test((e as Error)?.name) || (e as Error)?.message === "cancelado" ? "perdida" : null;
+}
+
+/** Cria a passkey deste aparelho antes de desconectar (ou de apagar a conta). Login antigo demais: entra de novo com o Google e volta. */
+export function PasskeyAntes({ motivo = "unico", onFeito }: { motivo?: keyof typeof MOTIVO; onFeito: () => void | Promise<void> }) {
   const [busy, setBusy] = useState(false), [erro, setErro] = useState(""), [velho, setVelho] = useState(false);
   const criar = async () => {
     if (busy) return;
@@ -45,7 +56,7 @@ export function PasskeyAntes({ onFeito }: { onFeito: () => void | Promise<void> 
     } finally { setBusy(false); }
   };
   return <div class="en-google-ac">
-    <p class="small">É o seu único jeito de entrar: crie uma passkey antes de desconectar, para não perder o acesso.</p>
+    <p class="small">{MOTIVO[motivo]}</p>
     {velho ? <>
       <p class="small" role="alert">Para criar a passkey, confirme que é você: entre de novo com o Google e volte aqui em até 5 minutos.</p>
       <AvisoGoogle />

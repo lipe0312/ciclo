@@ -2,6 +2,7 @@
 // apagar) e apagar a conta (#619: ./apagar-conta.tsx). Regra da #54: o dono não sai enquanto houver outras contas.
 // #558 (D-06): duas subtelas. Privacidade = grupo Autorizações (Linhas para os textos) + revogar; Seus dados = os direitos (#619),
 // Exportar, a cópia para a IA (quando existe) e a zona de perigo.
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, perfilDaConta } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
@@ -48,8 +49,9 @@ export function Exportar({ admin = false, conta, principal = false }: { admin?: 
 
 /** `conta` (#376): a conta que a tela abriu (o re-aceite fica fora da casca, sem conta carregada): export e apagar vão amarrados a ela
  *  (`?conta=` e X-Ciclo-Conta); outra no cookie = 409 conta_mudou e nada acontece. Sem ela, a conta aberta no app. */
+/** `antesDeApagar` (#642): o que aparece junto do Apagar (no re-aceite, criar a passkey que ele exige). */
 /** `principal` (#558): na subtela Seus dados o Exportar é o .pri da tela; no re-aceite o .pri é o Aceitar. */
-export function SeusDados({ donaComOutras, admin = false, conta, principal = false }: { donaComOutras: boolean; admin?: boolean; conta?: string | null; principal?: boolean }) {
+export function SeusDados({ donaComOutras, admin = false, conta, principal = false, antesDeApagar }: { donaComOutras: boolean; admin?: boolean; conta?: string | null; principal?: boolean; antesDeApagar?: ComponentChildren }) {
   const daTela = conta ?? perfilDaConta.atual();
   return <div class="aj dd">
     <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-dd">
@@ -58,6 +60,7 @@ export function SeusDados({ donaComOutras, admin = false, conta, principal = fal
       <Exportar admin={admin} conta={daTela} principal={principal} />
     </Cartao>
     <Cartao tag="section" cls="conta-sec dd-extra" aria-label="Cópia dos dados"><CarregarEspelho />{!admin && <TokenEspelho />}</Cartao>
+    {antesDeApagar}
     <ApagarConta donaComOutras={donaComOutras} conta={daTela} />
   </div>;
 }
