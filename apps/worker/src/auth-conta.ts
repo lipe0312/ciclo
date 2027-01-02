@@ -30,6 +30,7 @@ import {
   COTAS_DO_DIA, EsperaAlvo, anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, ehProducao, estadoGlobal, exigirAlvoLivre,
   exigirCotaGlobal, exigirTurnstile, lerFalhas, precisaTurnstile, turnstileLigado, zerarAlvo,
 } from "./limites.ts";
+import { cadastroSemApagadas, comApagadas } from "./categoria-corte.ts";
 import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere } from "./ambiente.ts";
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
@@ -1405,7 +1406,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
     // #622 `eraErro` (campos cujo valor antigo estava errado), `apagarCopias` e `valorErrado`: correção também nas cópias
-    const { confirmado, eraErro, apagarCopias, valorErrado, de, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
+    const { confirmado, eraErro, apagarCopias, valorErrado, de, ...corpo } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
+    const { b, tiradas } = await cadastroSemApagadas(req, env, u.id, corpo, de, eraErro != null || apagarCopias != null); // #646
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
     const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
@@ -1418,7 +1420,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     let correcao = {};
     if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje, de); // #630 `de`: o que a tela tinha
     else await salvarCadastro(env, u.id, r.valor, de);
-    return json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao });
+    return comApagadas(json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao }), tiradas);
   });
 
   // #375 estado dos consentimentos: versão, data e situação de cada item, os pendentes e o "o que mudou" (livre mesmo com aceite pendente)

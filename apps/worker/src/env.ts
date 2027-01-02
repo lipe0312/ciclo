@@ -78,4 +78,6 @@ export interface AuthUser {
   contaEsperada?: string | null;
   /** #740 chave de envio deste pedido (X-Ciclo-Envio), já conferida: a rota a grava no lote da escrita (envio-unico.ts). */
   envio?: import("./envio-unico.ts").Envio;
+  /** #646 quando a escrita foi feita (relógio do servidor), nas rotas que gravam numa categoria apagável (categoria-corte.ts). */
+  hora?: number;
 }

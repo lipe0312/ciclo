@@ -2,6 +2,8 @@
 // Especificação: docs/18-direitos-do-titular.md §4 (estados), §5 (categorias) e §6.1 (prazos). Regra pura: o Worker só chama.
 import { faceIdRecente, hojeCadastro } from "./cadastro.ts";
 import { PREVIA_TIPOS } from "./comida-conversa.ts";
+import { CAMPO_DO_PERFIL } from "./correcao.ts";
+import { acaoDoPedido } from "./prompts.ts";
 import { ACAO_REVISAR_TREINO } from "./treino-gerado.ts";
 import { faceIdAdminOk, type ReauthVia } from "./papeis.ts";
 
@@ -154,7 +156,7 @@ export const TABELAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 };
 /** Só saem (inteiras) na eliminação da conta: sem elas a conta não entra. De `profile_history`, por categoria, saem só os campos. */
 export const TABELAS_SO_DA_CONTA: readonly string[] = [
-  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "invites", "admin_log", "conta_evento", "rate_limit",
+  "user", "profile", "profile_history", "sessions", "passkeys", "recovery_codes", "consent", "ui_pref", "conta_versao", "envio_unico", "categoria_corte", "invites", "admin_log", "conta_evento", "rate_limit",
   "auth_challenge", "mcp_token", "oauth_code", "oauth_code_usado", "push_subscription", "user_google", "chave_ia", "chave_ia_uso", "chave_ia_evento",
   "chave_ia_chamada", "espelho_uso", "espelho_token", "espelho_conta",
 ];
@@ -207,6 +209,16 @@ export const CAMPOS_DA_CATEGORIA: Partial<Record<Categoria, readonly CampoApagad
     { tabela: "day_plan", vazio: { input: null } }, // entrada antiga do gerador, com as dores
   ],
 };
+
+/** Chave dentro de um JSON (`coluna`) de uma linha que fica. `antes`: a condição da linha (`?corte`/`?teto`, como em
+ *  ANTERIOR_AO_PEDIDO); vale também para a sobra, porque a hora em que ela foi respondida não muda depois. */
+export interface ChaveApagada { tabela: string; coluna: string; chave: string; antes: string }
+export const CHAVES_DA_CATEGORIA: Partial<Record<Categoria, readonly ChaveApagada[]>> = {
+  // "Dor articular?" do fim do treino: respondida ao terminar
+  dores: [{ tabela: "session", coluna: "feedback", chave: "joint", antes: "(COALESCE(finished_at, started_at) <= ?corte OR COALESCE(finished_at, started_at) > ?teto)" }],
+};
+/** A linha tem a chave? (coluna nula ou JSON estragado = não) */
+export const temChaveSql = (c: ChaveApagada) => `CASE WHEN json_valid(${c.coluna}) THEN json_type(${c.coluna}, '$.${c.chave}') IS NOT NULL ELSE 0 END`;
 
 // ---- cópias (§5) ----
 /** Linhas ligadas à categoria em tabelas de outra: `DELETE FROM <tabela> WHERE user_id = ?1 AND (<onde>)`, NA ORDEM da lista
@@ -336,7 +348,7 @@ export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
   comida: { nome: "Comida", finalidade: "Acompanhar a sua alimentação", base: SAUDE, operador: `${CF}; trechos vão ao provedor de IA só se a IA for usada`, prazo: ENQUANTO,
     efeito: "Apaga as refeições, os alimentos e modelos salvos, as porções, o histórico de metas e a dieta do perfil." + CHAT_SAI },
   dores: { nome: "Dores e condições de saúde", finalidade: "Ajustar o treino às suas dores e condições", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
-    efeito: "Apaga as dores registradas e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." + CHAT_SAI },
+    efeito: "Apaga as dores registradas, a resposta de dor articular do fim do treino e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." + CHAT_SAI },
   exames: { nome: "Exames", finalidade: "Resumo informativo do laudo, que não é diagnóstico", base: SAUDE, operador: COM_SUA_IA,
     prazo: "O resumo, enquanto a conta existir; o texto do laudo, até a análise ou 7 dias",
     efeito: `Apaga os exames e os resumos deles.${CHAT_SAI} Os treinos, a comida e o resto ficam.` },
@@ -427,12 +439,25 @@ const ESCRITAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 };
 /** Campos de escritas do Diário (check-in, fechamento, resumo do período) que gravam em tabela de OUTRA categoria. */
 const CAMPOS_NO_DIARIO: Partial<Record<Categoria, readonly string[]>> = {
-  treinos: ["cardio", "trained"], comida: ["refeicoes", "bebidas", "bebidasAdicionar"], medidas: ["weightKg"],
+  treinos: ["cardio", "trained"], comida: ["refeicoes", "bebidas", "bebidasAdicionar", "alcool"], medidas: ["weightKg"],
 };
 const DO_DIARIO = ["checkin", "checkout", "diario"];
 const sem = (o: Record<string, unknown>, campos: readonly string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !campos.includes(k)));
+/** Um dia do Diário sem os campos da categoria. Doses (`alcohol` em número, `alcool` por tipo) viram linha na Comida: fica só a resposta
+ *  sim ou não, que é do Diário. */
+function diaSem(o: Record<string, unknown>, categoria: Categoria, campos: readonly string[]): Record<string, unknown> {
+  const novo = sem(o, campos);
+  if (categoria !== "comida") return novo;
+  if (typeof o.alcohol === "number") novo.alcohol = o.alcohol > 0;
+  else if (o.alcohol == null && o.alcool && typeof o.alcool === "object") novo.alcohol = Object.values(o.alcool).some((n) => Number(n) > 0);
+  return novo;
+}
+/** Não sobrou resposta nenhuma, só de que dia seria? */
+const soData = (v: unknown, k = ""): boolean => v == null || ["date", "from", "to"].includes(k) ||
+  (typeof v === "object" && Object.entries(v).every(([k2, x]) => soData(x, Array.isArray(v) ? "" : k2)));
 
-/** A fila sem o que recriaria a categoria apagada: o item sai, ou perde só o campo dela. Não muda a lista recebida. */
+/** A fila sem o que recriaria a categoria apagada: o item sai, ou perde só o campo dela (o servidor mantém o salvo no campo que não
+ *  veio). Não muda a lista recebida. */
 export function filaSemCategoria<T extends { method: string; path: string; body?: unknown }>(itens: readonly T[], categoria: Categoria): T[] {
   return itens.flatMap((q): T[] => {
     const [, , recurso = ""] = q.path.split("?")[0]!.split("/");
@@ -446,13 +471,67 @@ export function filaSemCategoria<T extends { method: string; path: string; body?
     }
     const campos = DO_DIARIO.includes(recurso) ? CAMPOS_NO_DIARIO[categoria] : undefined;
     if (campos) {
-      const novo = sem(body, campos);
-      if (Array.isArray(novo.dias)) novo.dias = (novo.dias as Record<string, unknown>[]).map((d) => sem(d, campos));
-      return [{ ...q, body: novo }];
+      const novo = diaSem(body, categoria, campos);
+      if (Array.isArray(novo.dias)) novo.dias = (novo.dias as Record<string, unknown>[]).map((d) => (d && typeof d === "object" ? diaSem(d, categoria, campos) : d));
+      return soData(novo) && !soData(body) ? [] : [{ ...q, body: novo }];
     }
-    if (categoria === "dores" && q.path.endsWith("/skip") && body.reason === "dor") return [{ ...q, body: { ...body, reason: "outro" } }];
+    // o pedido à caixa é da categoria da ação dele, como no apagar (ACOES_DA_CAIXA)
+    if (recurso === "inbox" && typeof body.text === "string" && ACOES_DA_CAIXA[categoria]?.includes(acaoDoPedido(body.text, body.promptId))) return [];
+    if (categoria !== "dores") return [q];
+    if (q.path.endsWith("/skip") && body.reason === "dor") return [{ ...q, body: { ...body, reason: "outro" } }];
+    const fim = body.feedback as Record<string, unknown> | null | undefined;
+    if (q.path.endsWith("/finish") && fim && typeof fim === "object" && Object.hasOwn(fim, "joint")) return [{ ...q, body: { ...body, feedback: sem(fim, ["joint"]) } }];
     return [q];
   });
+}
+
+// ---- #646 o corte: a escrita feita antes de a pessoa apagar a categoria não traz o dado de volta, venha do aparelho que vier ----
+/** Quando cada categoria foi apagada pela última vez (relógio do servidor). */
+export type Cortes = Partial<Record<Categoria, number>>;
+/** As categorias apagadas depois (ou no mesmo instante) de uma escrita feita em `hora` (horaDaEscrita, envio-unico.ts). */
+export const categoriasAntes = (cortes: Cortes, hora: number): Categoria[] => CATEGORIAS.filter((c) => cortes[c] !== undefined && cortes[c] >= hora);
+/** A escrita pode gravar numa categoria? O perfil tem conferência própria (perfilSemApagadas). Apagar nunca traz nada de volta. */
+export const tocaCategoria = (method: string, path: string) => {
+  const recurso = path.split("?")[0]!.split("/")[2] ?? "";
+  return method !== "DELETE" && Object.values(ESCRITAS_DA_CATEGORIA).some((r) => r.includes(recurso));
+};
+/** Para comparar: campo nulo ou lista vazia é como não ter o campo; zero dose é "não bebi"; sem dor articular é não ter a resposta. */
+const semVazios = (v: unknown) => JSON.stringify(v, (k, x) =>
+  x === null || (Array.isArray(x) && !x.length) || (k === "joint" && x === false) ? undefined : k === "alcohol" && x === 0 ? false : x);
+/** A escrita sem o que é das categorias; `item` null = não sobra nada. `tiradas`: as que tinham mesmo algum dado nela. O campo sai
+ *  também quando veio vazio: gravado, o vazio apagaria o que foi registrado depois. */
+export function escritaSemApagadas<T extends { method: string; path: string; body?: unknown }>(item: T, categorias: readonly Categoria[]): { item: T | null; tiradas: Categoria[] } {
+  if (item.method === "DELETE") return { item, tiradas: [] };
+  const tiradas: Categoria[] = [];
+  let fica = item;
+  for (const c of categorias) {
+    const [resto] = filaSemCategoria([fica], c);
+    if (!resto) return { item: null, tiradas: [...tiradas, c] };
+    if (semVazios(resto.body) !== semVazios(fica.body)) tiradas.push(c);
+    fica = resto;
+  }
+  return { item: fica, tiradas };
+}
+/** O perfil de uma escrita sem os campos das categorias. `inteiro` (PUT): campo que falta seria apagado, então fica o salvo de agora.
+ *  Peso e altura não entram: são escrita condicional (conferirCampos, #630). */
+export function perfilSemApagadas(data: Record<string, unknown>, salvo: Record<string, unknown> | null | undefined, categorias: readonly Categoria[], inteiro: boolean): { data: Record<string, unknown>; tiradas: Categoria[] } {
+  const out = { ...data }, tiradas = new Set<Categoria>(), condicionais: readonly string[] = Object.values(CAMPO_DO_PERFIL);
+  for (const c of categorias) for (const k of chavesDoPerfil(c)) {
+    if (condicionais.includes(k)) continue;
+    if (Object.hasOwn(out, k) && out[k] != null && semVazios(out[k]) !== semVazios(salvo?.[k])) tiradas.add(c);
+    delete out[k];
+    if (inteiro && salvo?.[k] !== undefined) out[k] = salvo[k];
+  }
+  return { data: out, tiradas: [...tiradas] };
+}
+
+/** O aviso do que não foi gravado (até 200 caracteres: o app não mostra frase maior vinda do servidor). `tela`: a mudança é de agora, mas
+ *  partiu de uma tela lida antes do apagar. */
+export function textoApagadas(categorias: readonly Categoria[], tela = false): string {
+  const nomes = categorias.map((c) => FICHA_DA_CATEGORIA[c].nome);
+  const quais = nomes.length > 3 ? "estes dados" : nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0] ?? "estes dados";
+  if (tela) return `Esta tela estava desatualizada. Confira ${quais}.`;
+  return `Você apagou ${quais} depois deste registro, e essa parte não foi salva. Se ainda vale, registre de novo.`;
 }
 
 /** #739 Rascunhos de tela guardados no aparelho, pelo começo do id: a categoria do que há neles. */

@@ -11,6 +11,7 @@ import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 import { webauthnWhere } from "./ambiente.ts";
 import { sha256Hex } from "./auth.ts";
+import { semCorteSql } from "./categoria-corte.ts";
 
 const te = new TextEncoder();
 const hex = (u8: Uint8Array) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -161,10 +162,10 @@ export const lerReserva = (env: Env, uid: string, bytes: number, limite: number 
     .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, DIA_R2_TOTAL);
 /** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia; ?16 o total). */
 export const inserirMidiaReservada = (env: Env, uid: string, bytes: number, limite: number | null, now: number,
-  m: { id: string; kind: string; key: string; mime: string; equipmentId: string | null; exerciseId: string | null; gymId: string | null; note: string | null }) =>
+  m: { id: string; kind: string; key: string; mime: string; equipmentId: string | null; exerciseId: string | null; gymId: string | null; note: string | null; /** #646 quando o envio começou */ hora: number }) =>
   env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
-    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${foraDaTrava("?16")} RETURNING id`)
-    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now, DIA_R2_TOTAL);
+    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${foraDaTrava("?16")} AND ${semCorteSql("midia", 17)} RETURNING id`)
+    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now, DIA_R2_TOTAL, m.hora);
 /** #285 No batch do upload, depois da inserção: +1 escrita só se a mídia desta conta entrou (atômico com ela). */
 export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3

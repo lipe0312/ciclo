@@ -54,6 +54,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | `push_subscription` | Quando o aviso no aparelho foi ligado |
 | `reminder_state`, `ui_pref`, `rate_limit`, `conta_versao` | Lembretes, preferências de tela, contadores de uso e versão da conta |
 | `envio_unico` | Hora de cada envio dos últimos 30 dias em 9 tipos de registro (comida, água, cardio, dor, pedido, refeição salva, edição do treino, memória e mídia) e o id do que foi criado, quando há. Evita gravar em dobro; a linha fica até vencer mesmo se o registro for apagado antes |
+| `categoria_corte` | Quando você apagou cada categoria de dados (só a categoria e a hora), para um aparelho sem internet não a trazer de volta. Sai com a conta |
 | `conta_evento` | Registro de segurança dos últimos 180 dias: entradas (certas e sem sucesso), passkeys, Google, códigos novos, saídas, exportações, conectores de IA, reset de acesso, pedidos de exclusão ou bloqueio e troca de e-mail. Com `dia`, a linha é uma soma daquele dia (`vezes`): tentativas sem sucesso ou eventos iguais além de 50 em 24 h. `por` = `administracao` quando foi ela |
 | `invites`, `admin_log` | Só na conta de administração: convites e registro. E-mail e nome só aparecem no convite para ela mesma |
 | `espelho_token`, `espelho_uso`, `espelho_conta` | Espelho de testes, se autorizado |

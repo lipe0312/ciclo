@@ -1,5 +1,6 @@
 import { CAMPO_DO_PERFIL, montarPerfilApp } from "@ciclo/core";
 import type { Conflito } from "@ciclo/core";
+import { destinoDoEnvio } from "@ciclo/core/envio-unico";
 import { api, contaNaFila, escritaDePerfil, flush, HttpError, perfilDaConta, queue } from "./index.ts";
 import { mesclarRascunho, perfilSync } from "../store/index.ts";
 import { lsGet, lsSet } from "../util.ts";
@@ -11,7 +12,7 @@ const tres = (p: object) => Object.fromEntries(CAMPOS.map((k) => [k, (p as Recor
 let escritaPerfil: Promise<unknown> = Promise.resolve();
 
 // O Worker grava o perfil inteiro: uma escrita deste aparelho deve ler o resultado da anterior.
-export function serializarPerfil<T>(conta: string | null, body: unknown, enviar: () => Promise<T>): Promise<T> {
+export function serializarPerfil<T>(conta: string | null, body: unknown, enviar: () => Promise<T>, naFila = false): Promise<T> {
   const escrita = escritaPerfil.then(async () => {
     const conferir = () => {
       if (!conta || conta !== perfilDaConta.atual()) throw new HttpError("A conta mudou. Reabra o perfil.", 409, { code: "conta_mudou" });
@@ -30,10 +31,14 @@ export function serializarPerfil<T>(conta: string | null, body: unknown, enviar:
     try { resposta = await enviar(); }
     catch (e) {
       // #630 recusado: a próxima escrita parte de onde esta partia (sem rede ela entra na fila e vale como enviada)
-      if (e instanceof HttpError && de && b.data) perfilSync.de = { ...perfilSync.de, ...Object.fromEntries(CAMPOS.filter((k) => k in b.data!).map((k) => [k, b.de![k]])) };
+      // #646 o item que segue na fila (servidor fora, entrar, aceitar) também vale como enviado: voltar o `de` criaria uma pergunta falsa
+      const fica = naFila && e instanceof HttpError && destinoDoEnvio("PATCH", e.status, (e.data as { code?: string } | null)?.code) !== "recusado";
+      if (e instanceof HttpError && !fica && de && b.data) perfilSync.de = { ...perfilSync.de, ...Object.fromEntries(CAMPOS.filter((k) => k in b.data!).map((k) => [k, b.de![k]])) };
       throw e;
     }
     conferir();
+    // #772 o aparelho mandou um valor velho que não valeu, e não há o que perguntar: a tela mostra o salvo
+    if ((resposta as { reler?: boolean } | null)?.reler) void import("./releitura.ts").then((m) => m.reler(conta), () => {});
     const conflitos = (resposta as { conflitos?: Conflito[] } | null)?.conflitos;
     // o campo que foi gravado deixa de esperar; o recusado passa a esperar
     perfilSync.abertos = [...(perfilSync.abertos ?? []).filter((c) => !(c.campo in (b?.data ?? {}))), ...(conflitos ?? [])];

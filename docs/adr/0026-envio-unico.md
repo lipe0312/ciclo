@@ -22,6 +22,15 @@ A pessoa registra série e refeição na academia, com sinal ruim, e o iPhone ma
 
 Quem depende de um item parado espera atrás dele (série atrás da sessão); os independentes seguem. A tela conta e o toque mexe só no que é da conta aberta. Duas abas juntam a fila pelo id do item: uma não apaga o que a outra guardou nem reenvia o que ela já mandou. Depois de Sair, nada do que estava no ar volta para o aparelho.
 
+### A hora da escrita (#772, #646)
+
+Vale a hora em que a pessoa fez a mudança, no relógio do servidor, e não a de quando ela chegou. A regra é uma só, em `core/envio-unico.ts`.
+
+1. Toda resposta de `/api` traz `X-Ciclo-Agora`. O app guarda a diferença para o relógio do aparelho e, no toque, carimba a escrita. Ela vai em `X-Ciclo-Feita: <hora>.<espera>`. A hora nunca é menor que a da escrita anterior no mesmo endereço, mesmo com o relógio acertado para trás no meio. Resposta em que o relógio andou mais que o contador da página (o celular dormiu) não acerta a diferença.
+2. O servidor usa a menor entre agora, a hora e agora menos a espera. Relógio sempre errado se anula. Se ele mudou no meio, vale o lado mais antigo: na dúvida a escrita é recusada à vista da pessoa e fica na fila, nunca traz de volta o que foi apagado. Recusada por estar com o relógio errado já no toque, a escrita vai de novo uma vez com a hora certa; se o relógio mudou depois do toque, não vai.
+3. Apagar uma categoria grava `categoria_corte` no mesmo lote. Escrita de antes do corte: 409 `categoria_apagada`; se só parte dela é da categoria, o resto entra e `X-Ciclo-Apagado` diz o que ficou de fora. No perfil inteiro, que é uma cópia, vale a hora em que o app leu o servidor (`lidoEm`). Aí, se a mudança é de agora e a tela é que era antiga, o aviso diz isso (`;tela` no cabeçalho). O campo que sai não é gravado vazio: fica o valor salvo. Se só sobra a data, é 409. O pedido à caixa é da categoria da ação dele. Foto e exame, que demoram a subir, são conferidos de novo no lote que grava.
+4. App de antes desta versão não manda a hora: segue como era e só é barrado (409 `app_antigo`) no que traria de volta uma categoria apagada. O perfil inteiro sem `lido` também, e o peso e a altura do cadastro sem a hora ou sem `de`.
+
 ### Dono do item e o que sai (#739)
 
 A **marca** (`cache-conferir`) diz que o aparelho ainda não sabe de quem é. Ela é uma **sessão** (entrar com passkey, código, cadastro, `/autorizar` ou Google cria uma nova, que substitui a anterior) ou só **1** (passou por `#entrar` ou `#convite`: isso nunca substitui a marca de uma sessão). Face ID de novo mantém a sessão da marca (sem nenhuma, cria uma); aceite e revisão não mexem nela. Junto há um **número de sessão** (`cache-sessao`), que só cresce: é o relógio da entrada, apagado no Sair e renascido maior. Resposta do `/api/state` pedida sob número antigo é descartada. Sem conseguir gravar a marca ou o número (armazenamento cheio), o app apaga os caches de conta e tenta de novo. A **conta confirmada** é a que o servidor disse a esta página, sem marca e sem sessão nova depois.

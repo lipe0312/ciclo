@@ -93,6 +93,22 @@ test("423 guarda no aparelho só a marca (sem idade); sai quando o servidor resp
   await M.api("POST", "/auth/logout", {}); assert.equal(marca(), "false");
 });
 
+test("#646 conta em revisão que também está marcada para sair: a data e o caminho para desfazer; sem o pedido, nada aparece", async () => {
+  const ATE = Date.parse("2027-01-05T12:00:00-03:00"), conta = (extra: object) => { responder = (x) => (x.p === "/api/account" ? Response.json({ account: { id: "conta-ana" }, emRevisao: true, ...extra }) : null); };
+  conta({ carenciaAte: ATE, carenciaEstado: "em_carencia" });
+  montar(M.h(M.Revisao, { volta: "#hoje" }));
+  await ate(() => !!achar("Ver o pedido e desfazer"));
+  assert.match(texto(raiz!), /05\/01/);
+  assert.equal(achar("Ver o pedido e desfazer")!.getAttribute("href"), "#entrar?modo=carencia&volta=%23hoje");
+  conta({ carenciaAte: 0, carenciaEstado: "executando", carenciaSemData: true });
+  montar(M.h(M.Revisao, { volta: "#hoje" }));
+  await ate(() => /Ainda não há data/.test(texto(raiz!)));
+  conta({});
+  montar(M.h(M.Revisao, { volta: "#hoje" }));
+  await ate(() => /está em revisão/.test(texto(raiz!)));
+  assert.equal(achar("Ver o pedido e desfazer"), undefined);
+});
+
 test("marcada com o #entrar aberto no re-aceite: a tela vira a da revisão, com a mesma volta", async () => {
   nav.loc.hash = "#entrar?modo=aceite&volta=%23semana";
   responder = em423;

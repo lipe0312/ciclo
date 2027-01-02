@@ -125,6 +125,10 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
         // #344 abre a revisão das contas de menor já no banco: os ids são os da administração e os das contas marcadas
         assert.match(i, /SELECT o\.id, 'revisao_aberta', m\.id,[\s\S]*FROM menor_344 m, user o WHERE o\.role = 'owner'/i);
         assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else if (name === "0782_646_categoria_corte.sql" && /^INSERT INTO categoria_corte\b/i.test(i)) {
+        // #646 a hora do que já foi apagado: conta, categoria e dia vêm do próprio pedido
+        assert.match(i, /SELECT p\.user_id, p\.categoria, MAX\(p\.executar_em\) FROM pedido_titular p\b/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
       } else {
         assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
       }

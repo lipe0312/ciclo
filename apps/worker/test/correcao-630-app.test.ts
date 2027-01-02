@@ -19,9 +19,12 @@ Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] 
 
 let env: any, cookie = "", uid = "";
 /** "fora": nada chega ao servidor. "perde": o servidor grava e a resposta não volta. */
-let rede: "ok" | "fora" | "perde" = "ok";
+/** "cheio": o servidor responde 503 sem gravar. */
+let rede: "ok" | "fora" | "perde" | "cheio" = "ok";
 /** "demora": o servidor grava na hora e a falha só chega quando `falhar()` é chamado. */
 let falhar: (() => void) | undefined, demora = false;
+/** #772 atraso de cada escrita do perfil até chegar ao servidor, na ordem em que saem. */
+const atrasos: number[] = [];
 /** O rascunho no aparelho na hora em que a última escrita do perfil saiu (é o que fica se o app morrer ali). */
 let naSaida: string | null = null;
 const chamadas: { method: string; path: string; body: any; status: number }[] = [];
@@ -29,6 +32,8 @@ const chamadas: { method: string; path: string; body: any; status: number }[] = 
   const method = init.method ?? "GET", body = init.body ? JSON.parse(init.body) : undefined;
   if (method !== "GET" && String(path) === "/api/profile") naSaida = localStorage.getItem("ciclo:pp-rascunho");
   if (rede === "fora") throw new TypeError("sem rede");
+  if (rede === "cheio" && method !== "GET") return Response.json({ error: "x" }, { status: 503 });
+  if (method !== "GET" && String(path) === "/api/profile" && atrasos.length) await new Promise((x) => setTimeout(x, atrasos.shift()));
   const r = await call(env, method, String(path), { headers: { ...(init.headers ?? {}), Cookie: cookie }, body });
   chamadas.push({ method, path: String(path), body, status: r.status });
   if (rede === "perde" && method !== "GET") throw new TypeError("sem resposta");
@@ -37,6 +42,9 @@ const chamadas: { method: string; path: string; body: any; status: number }[] = 
 };
 
 let M: any;
+/** O relógio do aparelho = o do servidor + torto (só o pacote do app lê daqui). */
+let torto = 0;
+Object.assign(globalThis, { agoraDoAparelho: () => Date.now() + torto });
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-630-app-")), out = join(dir, "m.mjs");
   await build({
@@ -47,13 +55,13 @@ before(async () => {
         export { S, rascunhoPP, loadServer, loadLocal, perfilSync, useStore } from "./src/lib/store/index.ts";
         export { salvarPerfil } from "./src/lib/store/regras.ts";
         export { perguntarAoSair } from "./src/lib/era-erro/index.tsx";
-        export { queue, flush } from "./src/lib/api/index.ts";
+        export { queue, flush, send } from "./src/lib/api/index.ts";
         export { Toast } from "./src/lib/aviso/toast.tsx";
         export { Folha, setSheetRerender, closeSheet } from "./src/lib/folha/index.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, "../../web"), loader: "ts",
     },
-    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent",
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent", define: { "Date.now": "globalThis.agoraDoAparelho" },
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
   M = await import(pathToFileURL(out).href);
@@ -257,6 +265,120 @@ test("Primeiros passos pendentes: duas mudanças sem sinal chegam em ordem, sem 
   M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick(5);
   rede = "ok"; await M.flush(); await gravou(82);
   assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+// #772 a demora da rede não entra na hora da escrita: com o atraso controlado, o resultado não depende da carga da máquina
+for (const [primeiro, segundo] of [[0, 0], [30, 0], [300, 0], [0, 300]] as const)
+  test(`#772 duas mudanças sem sinal, 1º envio com ${primeiro} ms e 2º com ${segundo} ms de atraso: fica a última, sem pergunta`, async () => {
+    await conta(90, false);
+    rede = "fora";
+    M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(5);
+    M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick(5);
+    rede = "ok"; atrasos.push(primeiro, segundo);
+    await M.flush(); await tick(400);
+    assert.equal(atrasos.length, 0, "os dois envios saíram com o atraso");
+    assert.equal(salvo().weightKg, 82);
+    assert.doesNotMatch(texto(folha), /vale\?/);
+  });
+
+test("#772 com o 1º envio lento, a correção feita em outro aparelho depois das duas mudanças continua valendo", async () => {
+  await conta(90, false);
+  rede = "fora";
+  M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(5);
+  M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick(5);
+  await outro({ weightKg: 72 });
+  rede = "ok"; atrasos.push(100, 0);
+  await M.flush(); await tick(400);
+  assert.equal(salvo().weightKg, 72);
+  assert.equal(M.queue.length, 0);
+  // não some calada: a pessoa vê o que ficou e escolhe
+  await perguntaQual();
+});
+
+test("#772 a escrita mais antiga que não valeu, sem nada a perguntar: o app relê o valor salvo", async () => {
+  await conta(90);
+  rede = "fora";
+  M.S.profile.minutes = 30; await M.salvarPerfil(); await tick(5); // o perfil inteiro, com o peso de 90 que a pessoa não mudou
+  await outro({ weightKg: 72 });
+  rede = "ok"; await M.flush();
+  await ate(() => M.S.profile.weightKg === 72, "a tela com o peso salvo");
+  assert.deepEqual([salvo().weightKg, salvo().minutes], [72, 30]);
+  assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+test("#646 o servidor fora não cria pergunta falsa: a escrita que seguiu na fila é o ponto de partida da próxima", async () => {
+  await conta(90);
+  rede = "fora"; M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(5);
+  rede = "cheio"; await M.flush(); assert.equal(M.queue.length, 1);
+  rede = "ok"; M.S.profile.weightKg = 82; await M.salvarPerfil(); await gravou(82); await tick(400);
+  assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+test("#646 no envio direto a falha do servidor não entra na fila: a próxima escrita parte do que está salvo, sem pergunta", async () => {
+  await conta(90);
+  rede = "cheio"; M.S.profile.weightKg = 80; await assert.rejects(M.salvarPerfil()); await tick(5);
+  assert.equal(M.queue.length, 0);
+  rede = "ok"; M.S.profile.weightKg = 82; await M.salvarPerfil(); await M.flush(); await gravou(82); await tick(400);
+  assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+/** A mesma pessoa, noutro aparelho, apaga uma categoria. */
+async function apagarNoOutro(categoria: string) {
+  env.TITULAR_EXECUTOR = "1";
+  const id = (await as("POST", "/api/titular/pedidos", { tipo: "eliminar_categoria", categoria })).data.pedido.id;
+  const r = await as("POST", `/api/titular/pedidos/${id}/confirmar`, { palavra: "apagar" });
+  assert.equal(r.data.pedido.estado, "comprovado", r.text);
+  await tick(5);
+}
+
+test("#646 perfil inteiro na fila deste aparelho e a categoria apagada em outro: o dado não volta, a edição entra, e a tela relê", async () => {
+  await conta(90);
+  M.S.profile.mobility = { squat: true, overhead: true }; await M.salvarPerfil();
+  assert.deepEqual(salvo().mobility, { squat: true, overhead: true });
+  rede = "fora"; M.S.profile.minutes = 30; await M.salvarPerfil(); await tick(5);
+  await apagarNoOutro("dores"); await apagarNoOutro("medidas");
+  rede = "ok"; await M.flush();
+  assert.deepEqual([salvo().minutes, salvo().mobility, salvo().weightKg, M.queue.length], [30, undefined, undefined, 0]);
+  await ate(() => M.S.profile.weightKg == null, "a tela sem o peso apagado");
+  // o que a pessoa informa depois, neste mesmo aparelho, vale
+  await tick(5);
+  M.S.profile.weightKg = 77; M.S.profile.mobility = { squat: false }; await M.salvarPerfil();
+  assert.deepEqual([salvo().weightKg, salvo().mobility.squat], [77, false]);
+  assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+test("#646 tela aberta desde antes do apagar: o próximo salvamento não leva a cópia velha", async () => {
+  await conta(90);
+  M.S.profile.mobility = { squat: true, overhead: true }; await M.salvarPerfil();
+  await apagarNoOutro("dores");
+  M.S.profile.minutes = 30; await M.salvarPerfil();
+  assert.deepEqual([salvo().minutes, salvo().mobility], [30, undefined]);
+});
+
+test("#772 relógio acertado para trás entre duas mudanças sem sinal: fica a última digitada, sem pergunta", async () => {
+  await conta(90, false);
+  rede = "fora";
+  M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick();
+  torto = -2000;
+  try {
+    M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick();
+    rede = "ok"; await M.flush(); await tick(300);
+    assert.deepEqual([salvo().weightKg, M.S.profile.weightKg, M.queue.length], [82, 82, 0]);
+    assert.doesNotMatch(texto(folha), /Qual peso vale/);
+  } finally { torto = 0; }
+});
+
+test("#646 relógio que volta entre o toque e a resposta: a comida de antes do apagar não entra num reenvio", async () => {
+  await conta(90);
+  const f = globalThis.fetch; let vezes = 0;
+  (globalThis as any).fetch = async (p: string, i: any) => {
+    if (i?.method === "POST" && p === "/api/food" && !vezes++) { await tick(30); await apagarNoOutro("comida"); torto = -30_000; }
+    return f(p, i);
+  };
+  try { await assert.rejects(M.send("POST", "/api/food", { date: new Date().toISOString().slice(0, 10), text: "arroz", meal: "almoco" })); }
+  finally { (globalThis as any).fetch = f; torto = 0; }
+  assert.equal(vezes, 1);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM food_log WHERE user_id = ?1").get(uid).n, 0);
 });
 
 test("app morto depois de o servidor gravar e antes da resposta: o passo seguinte não traz o valor corrigido de volta", async () => {

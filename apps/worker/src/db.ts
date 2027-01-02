@@ -5,7 +5,7 @@ import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
-import type { CampoCopiado, Conflito, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
+import type { CampoCopiado, Categoria, Conflito, Cortes, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
@@ -14,6 +14,8 @@ import { idsPersonalizados, listarPersonalizados, mapaPersonalizados } from "./e
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, EXERCISES, MAX_PLACES, dorDaLinha, exerciciosApontados } from "@ciclo/core";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
+import { categoriasAntes, naoGravados, perfilSemApagadas, textoApagadas } from "@ciclo/core";
+import { appAntigo, cortesDaConta } from "./categoria-corte.ts";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -249,13 +251,16 @@ function substituirRascunho(env: Env, uid: string, data: Record<string, unknown>
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  * #622 `pedido.erro`: o valor antigo desses campos estava errado; sai do histórico e, se for o mesmo, do cadastro.
  * #630 peso, altura e idade só gravam se o salvo ainda é o `de` (conferirCampos); o que não gravou volta em `conflitos`, e a
- * correção daquele campo também não roda. `tela`: rotas do app; aí a escrita sem `de` ou que esperou na fila (`espera`, em ms)
- * não grava campo corrigido depois dela. `recusar`: aba de um app antigo, que não sabe perguntar: com conflito, nada é salvo.
+ * correção daquele campo também não roda. `tela`: rotas do app; aí a escrita sem `de` ou que diz quando foi feita (`feita`, #772) não
+ * grava campo corrigido depois dela. `recusar`: aba de um app antigo, que não sabe perguntar: com conflito, nada é salvo.
+ * #646 `tela`: campo de categoria apagada depois da escrita não volta (`tiradas`). No perfil inteiro, que é uma cópia, vale a hora em que
+ * o app leu o servidor (`lido`). `reler`: o aparelho mandou um valor velho que não valeu e não há o que perguntar.
  */
 export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string,
-  { de, tela = false, espera, recusar = false }: { de?: unknown; tela?: boolean; espera?: number; recusar?: boolean } = {}) {
+  { de, tela = false, feita, lido, recusar = false }: { de?: unknown; tela?: boolean; feita?: number; lido?: number; recusar?: boolean } = {}) {
   await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
-  const erro = pedido?.erro ?? [];
+  const erro = pedido?.erro ?? [], hora = feita ?? Date.now(), inteiro = mode === "replace";
+  const cortes: Cortes = tela ? await cortesDaConta(env, uid) : {}, apagadas = tela ? categoriasAntes(cortes, inteiro ? Math.min(hora, lido ?? 0) : hora) : [];
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
@@ -263,11 +268,14 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     if (assinatura !== undefined && assinatura !== (await estadoParaCorrigir(env, uid, esperado)).assinatura) throw new HttpError(409, "Os dados mudaram desde a prévia: nada foi salvo. Faça uma nova prévia.", "mudou");
     const salvo = perfilDoJson(esperado);
     // a comparação vale para este `esperado`, e a gravação abaixo só acontece se ele ainda estiver lá. A prévia confirmada já o fixa.
-    const marcas = tela && (de === undefined || espera !== undefined) ? await marcasDoPerfil(env, uid) : {}, desde = Date.now() - (espera ?? 0);
-    const corrigidos = Object.values(CAMPO_DO_PERFIL).filter((c) => (marcas[c] ?? -Infinity) >= (de === undefined ? 0 : desde)); // sem `de`: corrigidos alguma vez
-    const conferido = conferirCampos(espera === undefined ? input : semApagadosDepois(input, marcas, desde), salvo, assinatura === undefined ? de : semIdadeDeMenor(salvo) ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
+    const marcas = tela && (de === undefined || feita !== undefined) ? await marcasDoPerfil(env, uid) : {};
+    const corrigidos = Object.values(CAMPO_DO_PERFIL).filter((c) => (marcas[c] ?? -Infinity) >= (de === undefined ? 0 : hora)); // sem `de`: corrigidos alguma vez
+    const semCortes = apagadas.length && input && typeof input === "object" && !Array.isArray(input) ? perfilSemApagadas(input as Record<string, unknown>, salvo, apagadas, inteiro) : { data: input, tiradas: [] as Categoria[] };
+    if (semCortes.tiradas.length && inteiro && (feita === undefined || lido === undefined)) throw appAntigo(); // não diz de quando é a cópia: salvar o resto e calar perderia o dado novo
+    const conferido = conferirCampos(feita === undefined ? semCortes.data : semApagadosDepois(semCortes.data, marcas, hora), salvo, assinatura === undefined ? de : semIdadeDeMenor(salvo) ?? {}, inteiro, erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
     const { conflitos } = conferido;
     if (recusar && conflitos.length) throw new HttpError(409, "O perfil mudou em outro lugar. Recarregue a página.", "mudou");
+    if (semCortes.tiradas.length && !inteiro && !conflitos.length && !Object.keys(conferido.patch as object).length) throw new HttpError(409, textoApagadas(semCortes.tiradas), "categoria_apagada");
     const { atual, data } = await perfilComPatch(env, uid, esperado, conferido.patch, mode, extra, humano);
     const json = JSON.stringify(data), novo = data as unknown as Record<string, unknown>;
     // #630 pendentes: o que os Primeiros passos gravaram é rascunho também quando quem corrige (e conclui) é o Claude
@@ -288,7 +296,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     // #630 pendentes não há "era um erro": toda mudança vale como correção, na hora em que foi feita (a da fila, antes de esperar;
     // assim duas mudanças sem sinal chegam em ordem)
     if (pendente) corrige.push(...Object.values(CAMPO_DO_PERFIL).filter((k) => ((salvo as Record<string, unknown> | null)?.[k] ?? null) !== (novo[k] ?? null)));
-    const depois = [...marcarCorrigidos(env, uid, corrige, gravado, Date.now() - (espera ?? 0)), ...historicoStmts(env, uid, plano, gravado), ...(pendente ? substituirRascunho(env, uid, novo, gravado) : []), ...cadastro];
+    const depois = [...marcarCorrigidos(env, uid, corrige, gravado, hora), ...historicoStmts(env, uid, plano, gravado), ...(pendente ? substituirRascunho(env, uid, novo, gravado) : []), ...cadastro];
     const lote = await env.DB.batch([
       ...profileStmts(env, uid, data, Date.now(), esperado, ultima, tela),
       env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
@@ -298,7 +306,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     const versao = (lote[2].results as { n: number }[])[0]?.n;
     if (versao !== undefined) {
       const noCadastro = cadastro.length ? lote.slice(-cadastro.length).filter((x) => (x.meta?.changes ?? 0) > 0).length : 0;
-      return { data, versao, conflitos, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(novo) };
+      return { data, versao, conflitos, tiradas: semCortes.tiradas, telaVelha: !categoriasAntes(cortes, hora).some((c) => semCortes.tiradas.includes(c)), reler: naoGravados(semCortes.data, novo, conflitos).length > 0, copiasCorrigidas: plano.copias + noCadastro, perfilTreino: camposDoTreino(novo) };
     }
   }
   throw new HttpError(409, "O perfil mudou em outro aparelho. Tente de novo.", "mudou");
@@ -738,7 +746,7 @@ export async function takeGeocodeSlot(env: Env, now = Date.now()): Promise<numbe
 
 // ---- direitos da conta (LGPD) ----
 /** Tabelas de dado pessoal (todas têm user_id). Ordem de apagar: filhas antes das mães. */
-export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "conta_evento", "espelho_uso", "espelho_token", "espelho_conta", "envio_unico"] as const;
+export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "conta_evento", "espelho_uso", "espelho_token", "espelho_conta", "envio_unico", "categoria_corte"] as const;
 
 type DecisaoExport = { sql: string; fora?: Record<string, string> } | { segredo: string; colunas: string[] };
 /** Fora de USER_TABLES, mas da pessoa: o registro dos pedidos do titular fica depois da conta, sem ela (docs/18 §4.4). */
@@ -830,6 +838,8 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
   // o endereço e as chaves do aviso deixam qualquer um mandar notificação para o aparelho: ficam
   push_subscription: { sql: "SELECT created_at FROM push_subscription WHERE user_id = ?1 ORDER BY created_at", fora: { endpoint: "endereço do aviso no aparelho: quem o tem pode mandar notificação", p256dh: "chave do aviso no aparelho", auth: "chave do aviso no aparelho" } },
+  // #646 quando cada categoria foi apagada (a fila antiga de um aparelho não a traz de volta)
+  categoria_corte: { sql: "SELECT categoria, em FROM categoria_corte WHERE user_id = ?1 ORDER BY em, categoria" },
   envio_unico: { sql: "SELECT ref, criado_em FROM envio_unico WHERE user_id = ?1 ORDER BY criado_em", fora: { chave: "código calculado (hash) da chave do envio: só reconhece o reenvio", impressao: "código calculado (hash) do registro ou do arquivo, sem o conteúdo: só confere o reenvio" } }, // #740
   conta_versao: { sql: "SELECT versao FROM conta_versao WHERE user_id = ?1" },
   busca: { sql: "SELECT texto, fonte, ref, date FROM busca WHERE user_id = ?1 ORDER BY date, fonte, ref" }, // cópia para a busca da IA

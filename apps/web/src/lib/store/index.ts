@@ -159,8 +159,8 @@ async function soltarSePassou() {
 }
 if (typeof addEventListener === "function") addEventListener("hashchange", () => { void soltarSePassou().catch(perguntarNaVolta); });
 
-/** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. */
-export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[] } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
+/** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. #646 `lido`: quando o servidor leu o perfil que está na tela. */
+export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[]; lido?: number } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
@@ -182,6 +182,7 @@ export async function loadServer() {
   const perfil = await import("../api/perfil.ts").then((m) => m.montar(st)); // #630 fila e rascunho por cima (e o `de`)
   // #93 edição no debounce vence o GET. #185 um ACK posterior ao início do GET prevalece só no campo salvo.
   if (!perfilSync.pendente) {
+    perfilSync.lido = st.lidoEm;
     if (revisaoIa !== perfilSync.revisaoIa) perfil.ia = S.profile.ia;
     if (revisoesGuia !== perfilSync.revisoesGuia) {
       for (const guia of Object.keys(perfilSync.revisoesGuia) as C.GuiaId[]) {

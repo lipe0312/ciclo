@@ -47,13 +47,14 @@ test("migrations: em ordem de número ou com a 0256 e a 0260 por último (banco 
     outros: linhas(db, "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type <> 'table' ORDER BY 1, 2"),
   });
   const emOrdem = novo(); aplicar(emOrdem, arquivos);
-  const jaNoAr = novo(); aplicar(jaNoAr, arquivos.filter((f) => !TARDIAS.includes(f)));
+  // as que vieram depois da 0740 são aplicadas em ordem, já com as tardias no banco (a 0782 lê a pedido_titular)
+  const jaNoAr = novo(), depois = arquivos.filter((f) => f > "0740_~"); aplicar(jaNoAr, arquivos.filter((f) => !TARDIAS.includes(f) && !depois.includes(f)));
   jaNoAr.exec(`INSERT INTO user (id, email, name, role, created_at) VALUES ('dona', 'dona@exemplo.test', 'Dona Fictícia', 'owner', 1), ('ana', 'ana@exemplo.test', 'Ana Fictícia', 'user', 2);
     UPDATE user SET em_revisao = 1 WHERE id = 'ana';
     INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES ('dona', 'revisao_aberta', 'ana', 3), ('dona', 'login', NULL, 4);
     INSERT INTO envio_unico (user_id, chave, impressao, ref, criado_em) VALUES ('ana', '${"a".repeat(64)}', '${"b".repeat(64)}', 'r1', 5);`);
   const ler = (t: string) => linhas(jaNoAr, `SELECT * FROM ${t} ORDER BY 1`), antes = { log: ler("admin_log"), envio: ler("envio_unico") };
-  aplicar(jaNoAr, TARDIAS);
+  aplicar(jaNoAr, [...TARDIAS, ...depois]);
   assert.deepEqual(forma(jaNoAr), forma(emOrdem));
   assert.deepEqual(ler("admin_log"), antes.log.map((l) => ({ ...l, prova: null, pedido: null })));
   assert.deepEqual(ler("envio_unico"), antes.envio);

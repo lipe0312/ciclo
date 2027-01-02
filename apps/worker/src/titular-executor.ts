@@ -2,14 +2,16 @@
 // diário externo, apaga (D1 tudo ou nada; R2 depois), verifica e só então marca `comprovado` e solta a pessoa do registro.
 // O que apagar vem do core (titular.ts). Nada pessoal em log, alerta ou diário: só o id do pedido.
 import {
-  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CAMPO_DO_PERFIL, CARENCIA_MINIMA_CANAL_MS, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
+  ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CAMPO_DO_PERFIL, CARENCIA_MINIMA_CANAL_MS, CAMPOS_DA_CATEGORIA, CARENCIA_MS, CHAVES_DA_CATEGORIA, COPIAS_DA_CATEGORIA, ESTADOS_ATIVOS, FOLGA_DO_LOTE_MS, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
   PREFIXO_DIARIO, RESERVA_MS, RETENCAO_DIARIO_MS, RETENCAO_PEDIDO_MS, SEM_TETO, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, chaveDoDiario, chavesDoPerfil,
   condicaoDeSobra, esperaDaTentativa, execucaoFalhou, hojeCadastro, lerChaveDoDiario, modoDoExecutor, type Categoria, type EntradaDiario, type EstadoPedido, type TipoPedido,
+  temChaveSql,
 } from "@ciclo/core";
 import {
   ORFAOS, USER_TABLES, alvosDaConta, apagarDoR2, contarAlvos, deleteAccount, diaSql, donaComOutras, listarR2, marcarOrfaos, mediaPrefix,
 } from "./db.ts";
 import type { Env } from "./env.ts";
+import { marcarCorte } from "./categoria-corte.ts";
 import { DIA_R2_TOTAL } from "./limites.ts";
 import { subirVersao } from "./versao.ts";
 
@@ -161,7 +163,7 @@ async function apagarConta(env: Env, uid: string): Promise<string[]> {
 const tetoSql = (n: number) => `COALESCE(?${n}, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + ${FOLGA_DO_LOTE_MS})`;
 /** `corte`/`teto` valem no que se apaga; o que conta como sobra é outra regra (`condicaoDeSobra`): o que o DELETE pulou e pode ser antigo. */
 function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: number, teto: number | null, zerarSemData: boolean) {
-  const apagar: D1PreparedStatement[] = [], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
+  const apagar: D1PreparedStatement[] = [marcarCorte(env, uid, categoria, corte)], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
   const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
   /** A condição (constante do core) com `corte` no parâmetro `n` e o teto no `n + 1`; null = sem data. */
   const ligar = (c: string | null | undefined, n: number) => c?.replaceAll("?corte", `?${n}`).replaceAll("?teto", tetoSql(n + 1)) ?? null;
@@ -190,6 +192,11 @@ function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: nu
     if (temData || zerarSemData) apagar.push(q(`UPDATE ${c.tabela} SET ${cols.map((k, i) => `${k} = ?${i + n}`).join(", ")} WHERE ${escopo}${temData ? ` AND ${data(c.tabela, 2)}` : ""}`, ...fixos, ...valores));
     const sobra = ligar(condicaoDeSobra(c.tabela), 2), antes = sobra ? [uid, corte, teto] : [uid], m = antes.length + 1;
     alvos.push({ nome: c.tabela, stmt: q(`SELECT COUNT(*) AS n FROM ${c.tabela} WHERE ${escopo}${sobra ? ` AND ${sobra}` : ""} AND NOT (${cols.map((k, i) => `${k} IS ?${i + m}`).join(" AND ")})`, ...antes, ...valores) });
+  }
+  for (const c of CHAVES_DA_CATEGORIA[categoria] ?? []) {
+    const escopo = `user_id = ?1 AND ${temChaveSql(c)} AND ${ligar(c.antes, 2)}`;
+    apagar.push(q(`UPDATE ${c.tabela} SET ${c.coluna} = json_remove(${c.coluna}, '$.${c.chave}') WHERE ${escopo}`, uid, corte, teto));
+    alvos.push({ nome: c.tabela, stmt: q(`SELECT COUNT(*) AS n FROM ${c.tabela} WHERE ${escopo}`, uid, corte, teto) });
   }
   // o `perfilSemCategoria` do core feito no próprio banco: não há leitura antes da escrita para um salvamento passar no meio.
   // Perfil salvo depois da confirmação não é mexido, mas a verificação conta o que houver (não dá para saber se é novo)

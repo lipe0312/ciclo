@@ -54,3 +54,5 @@ export function classify(text: string): { action: Action; tier: Tier } {
   for (const [re, action, tier] of RULES) if (re.test(text)) return { action, tier };
   return { action: "livre", tier: "sonnet" };
 }
+/** A ação com que o pedido entra na caixa: a do atalho tocado; sem ele, a do texto. */
+export const acaoDoPedido = (text: string, promptId?: unknown): Action => PROMPTS.find((x) => x.id === promptId)?.action ?? classify(text).action;
