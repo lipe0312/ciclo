@@ -1,7 +1,7 @@
 // #81 Ferramentas de treino, personalização e leitura do MCP. Só chamam a lógica que o app já usa (semana.ts, saveProfile,
 // alternativas da #74, planDay): nenhuma regra nova aqui. Respostas compactas (IDs + números) e paginadas.
-import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, MUSCULOS_DO_PLANO, doPlano, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
-import type { MuscleId, WeekDay } from "@ciclo/core";
+import { COMIDA_APROVACAO_NM, EXERCISE_BY_ID, MUSCLES, afrouxaAprovacao, SESSOES_PARA_SUBIR, MUSCLE_IDS, MUSCULOS_DO_PLANO, doPlano, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
+import type { ComidaAprovacao, MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { GYM_ID, HttpError, date, int, str } from "./http.ts";
 import { EMPTY_MSG, buildDayInput, getProfile, parse, porLocalDe, rawProfile, saveProfile, sessoesDeCarga, weekState } from "./db.ts";
@@ -10,7 +10,7 @@ import { aplicarNaSemana, dayAction, empurrar, getWeek, lerTreinoDoDia, regenera
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { aprovacaoDe, salvarAprovacao } from "./mcp-comida.ts";
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { S, addDays, dado, obj, today } from "./mcp-tipos.ts";
+import { S, SO_COM_O_SIM, addDays, dado, obj, today } from "./mcp-tipos.ts";
 import { idsPersonalizados, lerPersonalizado, listarPersonalizados } from "./exercicio-personalizado.ts";
 import { resumirSeTerminada } from "./treino-corrigir.ts";
 
@@ -149,8 +149,34 @@ async function treinoTrocar(a: Args, env: Env, uid: string) {
   };
 }
 
-async function preferencias(a: Args, env: Env, uid: string) {
+// #781 deixar a comida subir com menos prévia é como mudar o perfil: prévia → confirmar, na mesma conta e conexão. Apertar grava direto.
+type PayloadAprovacao = { so: string; de: ComidaAprovacao; para: ComidaAprovacao };
+async function gravarAprovacaoMaisSolta(env: Env, uid: string, p: PayloadAprovacao) {
+  // só grava se a preferência ainda é a que a prévia mostrou
+  const r = await env.DB.prepare(`INSERT INTO ui_pref (user_id, comida_aprovacao, updated_at) VALUES (?1, ?2, ?3)
+    ON CONFLICT(user_id) DO UPDATE SET comida_aprovacao = excluded.comida_aprovacao, updated_at = excluded.updated_at WHERE COALESCE(ui_pref.comida_aprovacao, 'sempre') = ?4`)
+    .bind(uid, p.para, Date.now(), p.de).run();
+  if (!r.meta.changes) throw new HttpError(409, "a preferência mudou desde a prévia: nada foi gravado. Faça uma nova prévia", "mudou");
+}
+async function preferencias(a: Args, env: Env, uid: string, conexao?: string) {
+  const so = `preferencias:${conexao ?? ""}`;
+  // o tipo de prévia é o das correções (o banco limita os tipos); `so` diz a ferramenta e a conexão. O resto da chamada é ignorado
+  if (a.confirmar != null) return confirmar<PayloadAprovacao, unknown>(env, uid, "treino_corrigir", a.confirmar, async (p) => {
+    await gravarAprovacaoMaisSolta(env, uid, p);
+    return { salvo: true, ...(await lerPreferencias(env, uid)) };
+  }, undefined, so);
   const mudou = a.fixar != null || a.evitar != null || a.preferir != null || a.desfixar != null || a.desevitar != null;
+  if (a.comida_aprovacao != null) {
+    const de = await aprovacaoDe(env, uid), para = a.comida_aprovacao as ComidaAprovacao; // o schema já conferiu a opção
+    if (afrouxaAprovacao(de, para)) {
+      if (mudou) throw new HttpError(400, `comida_aprovacao: mudar para ${para} dispensa prévias e pede confirmação; mande sozinha, em outra chamada (nada foi gravado)`);
+      const token = await criarPrevia(env, uid, "treino_corrigir", { so, de, para } satisfies PayloadAprovacao);
+      return {
+        previa: true, token, expiraEmMin: 15, mudancas: [{ campo: "prévia antes de subir comida", antes: COMIDA_APROVACAO_NM[de], depois: COMIDA_APROVACAO_NM[para] }],
+        proximoPasso: `Nada foi gravado. Mostre a mudança (antes → depois), diga que a comida passa a subir ${para === "nunca" ? "sempre sem prévia" : "sem prévia quando não há dúvida"} e pergunte se pode salvar. ${SO_COM_O_SIM}`,
+      };
+    }
+  }
   if (mudou) {
     const p = (await rawProfile(env, uid)) ?? {};
     const pinned = { ...((p.pinned as Record<string, string>) ?? {}) }, prefs = { ...((p.prefs as Record<string, string>) ?? {}) };
@@ -165,12 +191,12 @@ async function preferencias(a: Args, env: Env, uid: string) {
     Object.assign(prefs, (a.preferir as Record<string, string>) ?? {});
     await saveProfile(env, uid, { pinned, avoid, prefs }, "merge", { meta: { filledBy: "claude", confirmed: false } });
   }
-  if (a.comida_aprovacao != null) await salvarAprovacao(env, uid, a.comida_aprovacao);
+  if (a.comida_aprovacao != null) await salvarAprovacao(env, uid, a.comida_aprovacao); // aqui só igual ou mais cuidadosa
+  return { salvo: mudou || a.comida_aprovacao != null || undefined, ...(await lerPreferencias(env, uid)) };
+}
+async function lerPreferencias(env: Env, uid: string) {
   const prof = await getProfile(env, uid);
-  return {
-    salvo: mudou || a.comida_aprovacao != null || undefined,
-    fixados: prof?.pinned ?? {}, evitar: prof?.avoid ?? [], preferir: prof?.prefs ?? {}, comida_aprovacao: await aprovacaoDe(env, uid),
-  };
+  return { fixados: prof?.pinned ?? {}, evitar: prof?.avoid ?? [], preferir: prof?.prefs ?? {}, comida_aprovacao: await aprovacaoDe(env, uid) };
 }
 
 /** #95 O treino atual completo, com o nome do catálogo em cada ID. Nomes de divisão e exercício livre são dado do usuário. */
@@ -297,11 +323,11 @@ export const TOOLS_TREINO: Tool[] = [
   },
   {
     name: "ciclo_preferencias",
-    description: "Lê (sem argumentos) ou muda preferências: fixar {músculo: ID} (sempre esse exercício), desfixar [músculo], evitar [ID], desevitar [ID], preferir {músculo: livre|maquina|cabo|tanto_faz} e comida_aprovacao (sempre = prévia antes de subir comida, padrão; so_duvidas = sobe direto o que tem alta confiança; nunca = sobe direto). Escreve quando muda.",
+    description: "Lê (sem argumentos) ou muda preferências: fixar {músculo: ID} (sempre esse exercício), desfixar [músculo], evitar [ID], desevitar [ID], preferir {músculo: livre|maquina|cabo|tanto_faz} e comida_aprovacao (sempre = prévia antes de subir comida, padrão; so_duvidas = sobe direto o que tem alta confiança; nunca = sobe direto). Passar comida_aprovacao para uma opção com menos prévia não grava na 1ª chamada: mande-a sozinha, mostre a prévia e só com o sim chame com confirmar:<token>. Escreve quando muda.",
     inputSchema: obj({
       fixar: { type: "object", description: "{ músculo: ID do catálogo }" }, desfixar: { type: "array", maxItems: 20, items: { type: "string", enum: MUSCLE_IDS } },
       evitar: { type: "array", maxItems: 20, items: { type: "string", pattern: EX_RE } }, desevitar: { type: "array", maxItems: 20, items: { type: "string", pattern: EX_RE } },
-      preferir: { type: "object", description: "{ músculo: livre|maquina|cabo|tanto_faz }" }, comida_aprovacao: { type: "string", enum: ["sempre", "so_duvidas", "nunca"] },
+      preferir: { type: "object", description: "{ músculo: livre|maquina|cabo|tanto_faz }" }, comida_aprovacao: { type: "string", enum: ["sempre", "so_duvidas", "nunca"] }, confirmar: S.confirmar,
     }),
     run: preferencias,
   },

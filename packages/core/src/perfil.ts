@@ -297,8 +297,8 @@ export function isPlanStale(then: Partial<ProfileData> | Record<string, any> | n
 }
 
 // ---------- resumo de contexto (vai ao Claude) ----------
-const LEVELS = ["nunca treinou", "menos de 1 ano", "1–3 anos", "3+ anos"];
-const BODIES: Record<string, string> = { muito_magro: "muito magro", magro: "magro", falso_magro: "magro com barriga", normal: "normal", atletico: "atlético", forte_gordura: "forte com gordura", acima: "acima do peso", bem_acima: "bem acima do peso" };
+export const NIVEIS_NM: readonly string[] = ["nunca treinou", "menos de 1 ano", "1–3 anos", "3+ anos"];
+export const CORPO_NM: Record<string, string> = { muito_magro: "muito magro", magro: "magro", falso_magro: "magro com barriga", normal: "normal", atletico: "atlético", forte_gordura: "forte com gordura", acima: "acima do peso", bem_acima: "bem acima do peso" };
 /** Um formato só: o texto compacto que o Claude lê (sem repetir os mesmos dados em campos). */
 export interface ContextSummary { versao: number; preenchidoPor: "app" | "claude"; confirmado: boolean; texto: string }
 export function contextSummary(profile: Partial<ProfileData> | Record<string, any>, versao: number): ContextSummary {
@@ -307,11 +307,11 @@ export function contextSummary(profile: Partial<ProfileData> | Record<string, an
   const prioridades = subs.length ? subs.map((s) => SUB_MUSCLES[s].nm) : (p.priorities ?? []).map((m) => String(m));
   const rotina = `${p.daysTarget} dias/semana (${(p.daysUsual ?? []).join(", ")}), ${p.minutes} min, semana começa na ${p.weekStart}, ${p.flexWeek ? "semana flexível" : "dias fixos"}`;
   // #570 "n" (prefere não dizer): o sexo não vai para o resumo da IA
-  const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
+  const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${CORPO_NM[p.bodyType] ?? p.bodyType}`;
   const respostas = respostasGerais(p);
   const extra = (respostas.atrapalha ? ` Atrapalha o treino: ${respostas.atrapalha}.` : "")
     + (respostas.cuidar ? (respostas.cuidar.length ? ` Quer cuidar também de: ${respostas.cuidar.join(", ")}.` : " Quer cuidar só do treino.") : "");
-  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.${extra}`;
+  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${NIVEIS_NM[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.${extra}`;
   return { versao, preenchidoPor: p.meta?.filledBy ?? "app", confirmado: p.meta?.confirmed ?? true, texto };
 }
 

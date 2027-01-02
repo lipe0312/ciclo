@@ -1,16 +1,16 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, semApagadosDepois, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, MUSCULOS_DO_PLANO, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, conferirCampos, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, semApagadosDepois, hojeCadastro, IDADE_MINIMA, mudancasDoPerfil } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { foraDaCarencia } from "./conta-carencia.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
-import type { CampoCopiado, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
+import type { CampoCopiado, Conflito, DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { marcarEnvio } from "./envio-unico.ts";
 import type { Envio } from "./envio-unico.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
-import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
+import { idsPersonalizados, listarPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, EXERCISES, MAX_PLACES, dorDaLinha, exerciciosApontados } from "@ciclo/core";
 import { barrarPerfilDeMenor } from "./conta-revisao.ts";
@@ -190,7 +190,9 @@ async function perfilComPatch(env: Env, uid: string, esperado: Awaited<ReturnTyp
   const corpo = mode === "replace" && input && typeof input === "object" && !Array.isArray(input) ? manterOpcionais(atual, input as Record<string, unknown>) : input;
   const r = applyProfilePatch(base, corpo, { personalizados: await personalizadosDoTreino(env, uid, corpo, atual) });
   if (!r.ok) throw new HttpError(400, humano ? mensagemPerfil(r.campos) : r.errors.join("; "), humano ? "perfil_invalido" : undefined);
-  const data = { ...completarObjetivo(r.profile), ...extra };
+  const perfil = completarObjetivo(r.profile);
+  // #781 o selo do Claude entra no `meta` sem apagar o resto dele (telas já vistas, avisos dispensados)
+  const data = { ...perfil, ...extra, ...(extra.meta ? { meta: { ...(perfil.meta as object | undefined), ...(extra.meta as object) } } : {}) };
   return { atual, data };
 }
 
@@ -201,18 +203,34 @@ async function estadoParaCorrigir(env: Env, uid: string, perfil: Awaited<ReturnT
   return { linhas, conta, assinatura: await sha256Hex(JSON.stringify([perfil, linhas, conta.peso_kg, conta.altura_cm])) };
 }
 
-/** #622 Prévia da correção pelo MCP (nada é gravado): por campo, o errado, o certo e quantas cópias mudam, como na gravação. */
-export async function previaDaCorrecaoDoPerfil(env: Env, uid: string, input: unknown, extra: Record<string, unknown>, pedido: PedidoErro) {
+/** #635 idade de menor que ficou numa conta antiga conta como vazia (a mesma regra do conferirCampos). */
+const semIdadeDeMenor = (p: Record<string, unknown> | null) => (typeof p?.age === "number" && p.age < IDADE_MINIMA ? { ...p, age: null } : p);
+
+/** #781 Prévia do perfil pelo MCP (nada é gravado): o que muda, antes → depois, e o `patch` que o confirmar grava (só ele). Peso, altura
+ *  e idade sem o valor lido (`de`, #630) saem do patch e voltam em `conflitos`. #622 os campos de "era um erro" não pedem `de`: trazem o
+ *  errado, o certo e quantas cópias mudam, como na gravação. A `assinatura` fixa o estado que a prévia leu. */
+export async function previaDoPerfil(env: Env, uid: string, input: unknown, extra: Record<string, unknown>, pedido: PedidoErro, de: unknown) {
   const esperado = await lerJsonPerfil(env, uid);
-  const { atual, data } = await perfilComPatch(env, uid, esperado, input, "merge", extra, false);
   const { linhas, conta, assinatura } = await estadoParaCorrigir(env, uid, esperado);
-  const hoje = hojeCadastro(Date.now());
-  const correcoes = correcoesDoPerfil(atual, data as unknown as Record<string, unknown>, pedido).map((c) => {
+  let patch = input, conflitos: Conflito[] = [];
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    const errados = pedido.erro.map((e) => CAMPO_DO_PERFIL[e] as string), corrige = ([k]: [string, unknown]) => errados.includes(k);
+    const r = conferirCampos(Object.fromEntries(Object.entries(input).filter((x) => !corrige(x))), perfilDoJson(esperado), de, false);
+    conflitos = r.conflitos;
+    patch = { ...(r.patch as object), ...Object.fromEntries(Object.entries(input).filter(corrige)) };
+  }
+  const { atual, data } = await perfilComPatch(env, uid, esperado, patch, "merge", extra, false);
+  const depois = data as unknown as Record<string, unknown>, hoje = hojeCadastro(Date.now());
+  const correcoes = correcoesDoPerfil(atual, depois, pedido).map((c) => {
     const noCadastro = (c.campo === "weightKg" && conta.peso_kg === c.de) || (c.campo === "heightCm" && conta.altura_cm === c.de) ? 1 : 0;
     const campo = pedido.erro.find((e) => CAMPO_DO_PERFIL[e] === c.campo)!;
     return { campo, errado: c.de!, certo: c.para, copias: planoDeCorrecao(linhas, null, [c], hoje).copias + noCadastro };
   });
-  return { correcoes, assinatura };
+  // nomes que só a conta conhece: a prévia mostra o nome, não o id
+  const { dayGym, treinoAtual } = patch as { dayGym?: unknown; treinoAtual?: unknown };
+  const [lugares, meus] = await Promise.all([dayGym ? listGyms(env, uid) : [], treinoAtual ? listarPersonalizados(env, uid) : []]);
+  const nomes = { lugares: Object.fromEntries(lugares.map((g) => [g.id, g.name])), personalizados: Object.fromEntries(meus.map((x) => [x.id, x])) };
+  return { mudancas: mudancasDoPerfil(atual, depois, nomes), correcoes, conflitos, patch, assinatura };
 }
 
 /** #630 Primeiros passos pendentes: nas versões que o app gravou neste cadastro, vale o peso, a altura e a idade de agora. */
@@ -247,7 +265,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     // a comparação vale para este `esperado`, e a gravação abaixo só acontece se ele ainda estiver lá. A prévia confirmada já o fixa.
     const marcas = tela && (de === undefined || espera !== undefined) ? await marcasDoPerfil(env, uid) : {}, desde = Date.now() - (espera ?? 0);
     const corrigidos = Object.values(CAMPO_DO_PERFIL).filter((c) => (marcas[c] ?? -Infinity) >= (de === undefined ? 0 : desde)); // sem `de`: corrigidos alguma vez
-    const conferido = conferirCampos(espera === undefined ? input : semApagadosDepois(input, marcas, desde), salvo, assinatura === undefined ? de : salvo ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
+    const conferido = conferirCampos(espera === undefined ? input : semApagadosDepois(input, marcas, desde), salvo, assinatura === undefined ? de : semIdadeDeMenor(salvo) ?? {}, mode === "replace", erro.map((c) => CAMPO_DO_PERFIL[c]), corrigidos);
     const { conflitos } = conferido;
     if (recusar && conflitos.length) throw new HttpError(409, "O perfil mudou em outro lugar. Recarregue a página.", "mudou");
     const { atual, data } = await perfilComPatch(env, uid, esperado, conferido.patch, mode, extra, humano);

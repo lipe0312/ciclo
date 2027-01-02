@@ -7,7 +7,7 @@ import { EXERCISES, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando
 const comLegpress = EXERCISES.find((e) => e.eq.includes("legpress"))!;
 const soHalter = EXERCISES.find((e) => e.eq.length === 1 && e.eq[0] === "halteres")!;
 
-test("contrato 1.12.0 (#763 valores no texto e alimento próprio; #730 desfazer só o último envio)", () => assert.equal(MCP_CONTRATO, "1.12.0"));
+test("contrato 1.13.0 (#781 ciclo_perfil_atualizar sempre com prévia → confirmar)", () => assert.equal(MCP_CONTRATO, "1.13.0"));
 
 test("resumoTreinoAtual: null sem cadastro, [] 'estou começando', divisões compactas e quem preencheu", () => {
   assert.deepEqual(resumoTreinoAtual(null), { treinoAtual: null });

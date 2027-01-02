@@ -42,6 +42,12 @@ const claude = async (env: any, cookie: string) => {
   const t = await as(env, cookie, "POST", "/api/account/tokens", { label: "teste" });
   return async (args: Record<string, unknown>) => JSON.parse((await mcp(env, t.data.token, "ciclo_perfil_atualizar", args)).data.result.content[0].text);
 };
+/** #781 pede a prévia e confirma; devolve as duas respostas. */
+const comSim = async (tool: (a: Record<string, unknown>) => Promise<any>, args: Record<string, unknown>) => {
+  const pv = await tool(args);
+  assert.equal(pv.previa, true, JSON.stringify(pv));
+  return { pv, ok: await tool({ confirmar: pv.token }) };
+};
 
 test("Primeiros passos: salvou 200, voltou e corrigiu para 72; o 200 não fica em versão nenhuma", async () => {
   const { env, a, b, uidA, uidB } = await duasContas();
@@ -64,8 +70,8 @@ test("Primeiros passos: salvou 200, voltou e corrigiu para 72; o 200 não fica e
 test("conta pendente usada pelo Claude: os pesos de antes ficam; só as versões deste cadastro são substituídas", async () => {
   const { env, a, uidA } = await duasContas();
   const tool = await claude(env, a.cookie);
-  await tool({ perfil: { weightKg: 80 } });
-  await tool({ perfil: { weightKg: 78 }, de: { weightKg: 80 } });
+  await comSim(tool, { perfil: { weightKg: 80 } });
+  await comSim(tool, { perfil: { weightKg: 78 }, de: { weightKg: 80 } });
   await salvar(env, a.cookie, { weightKg: 200 }, { de: lido(env, uidA) });
   await salvar(env, a.cookie, { weightKg: 72 }, { de: lido(env, uidA) });
   assert.deepEqual(pesos(env, uidA), [80, 78, 72, 72]);
@@ -203,11 +209,11 @@ test("correção e apagar cópias em Conta → Perfil: tela velha é recusada; d
 test("Claude troca peso salvo só com o valor lido; sem ele recebe o conflito", async () => {
   const { env, a, uidA } = await corrigida();
   const tool = await claude(env, a.cookie);
-  const sem = await tool({ perfil: { weightKg: 74, minutes: 50 } });
+  const { pv: sem } = await comSim(tool, { perfil: { weightKg: 74, minutes: 50 } });
   assert.deepEqual(sem.conflitos, conflito(74, 72));
   assert.match(sem.avisoConflito, /Confirme/);
   assert.deepEqual([perfil(env, uidA).weightKg, perfil(env, uidA).minutes], [72, 50]);
-  assert.equal((await tool({ perfil: { weightKg: 74 }, de: { weightKg: 72 } })).conflitos, undefined);
+  assert.equal((await comSim(tool, { perfil: { weightKg: 74 }, de: { weightKg: 72 } })).pv.conflitos, undefined);
   assert.equal(perfil(env, uidA).weightKg, 74);
 });
 
@@ -275,7 +281,7 @@ test("Primeiros passos concluídos pelo Claude: o que o app gravou como rascunho
   await salvar(env, a.cookie, { weightKg: 200, minutes: 45 });
   assert.equal((await gym(env, a.cookie, "PUT", { weekdays: ["seg", "ter"] })).status, 200);
   const tool = await claude(env, a.cookie);
-  await tool({ perfil: { weightKg: 72 }, de: { weightKg: 200 }, concluirPrimeirosPassos: true });
+  await comSim(tool, { perfil: { weightKg: 72 }, de: { weightKg: 200 }, concluirPrimeirosPassos: true });
   assert.equal(perfil(env, uidA).weightKg, 72);
   assert.ok(!pesos(env, uidA).includes(200), JSON.stringify(pesos(env, uidA)));
 });

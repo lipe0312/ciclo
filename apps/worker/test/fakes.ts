@@ -118,6 +118,12 @@ export async function executarPedidos(env: any) {
 }
 export const mcp = (env: unknown, token: string, name: string, args: Record<string, unknown> = {}) =>
   call(env, "POST", "/mcp", { bearer: token, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });
+/** #781 O perfil pelo conector, com o sim da pessoa: prévia → confirmar. Sem token (recusa, conflito, nada a mudar) devolve a 1ª resposta. */
+export async function mcpPerfil(env: unknown, token: string, args: Record<string, unknown>) {
+  const r = await mcp(env, token, "ciclo_perfil_atualizar", args);
+  const prv = /prv_[0-9a-f]{32}/.exec(r.text)?.[0];
+  return prv ? mcp(env, token, "ciclo_perfil_atualizar", { confirmar: prv }) : r;
+}
 
 // #170 Google falso no fetch: só oauth2.googleapis.com/token e www.googleapis.com/oauth2/v3/certs são interceptados (o resto vai
 // para o fetch de verdade). Cada código vale uma vez e devolve um id_token com as claims dadas.

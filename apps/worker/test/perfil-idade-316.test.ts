@@ -2,7 +2,7 @@
 // e o Claude (ciclo_perfil_atualizar) recusam 17 e aceitam 18. #565: a recusa agora também marca a conta para revisão. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, mcpPerfil } from "./fakes.ts";
 
 const D = "2026-11-16";
 
@@ -21,7 +21,7 @@ test("ciclo_perfil_atualizar: age 18 grava; 17 recusada (isError), nada gravado 
   const env = makeEnv();
   const c = (m: string, p: string, body?: unknown) => call(env, m, p, { user: "ana", body });
   const t = await c("POST", "/api/account/tokens", { label: "teste" });
-  const ok = await mcp(env, t.data.token, "ciclo_perfil_atualizar", { perfil: { age: 18 } });
+  const ok = await mcpPerfil(env, t.data.token, { perfil: { age: 18 } });
   assert.equal(ok.data.result?.isError, undefined, ok.text);
   assert.equal((await c("GET", `/api/state?date=${D}`)).data.profile.age, 18);
   const r = await mcp(env, t.data.token, "ciclo_perfil_atualizar", { perfil: { age: 17 } });

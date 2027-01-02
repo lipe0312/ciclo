@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EQUIPMENT, EXERCISE_BY_ID } from "@ciclo/core";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, mcpPerfil } from "./fakes.ts";
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +13,7 @@ const historyN = (env: any, user: string) => env.DB.raw.prepare("SELECT COUNT(*)
 test("ciclo_salvar_perfil: salva parcial, valida, mescla e marca 'preenchido pelo Claude'", async () => {
   const env = makeEnv();
   const t = await token(env, "ana");
-  const r = await mcp(env, t, "ciclo_salvar_perfil", { perfil: { subPriorities: ["ombro_lat", "biceps", "triceps_longa"], minutes: 45, weekStart: "dom", goal: { id: "forca", statement: "Ficar mais forte" } }, concluirPrimeirosPassos: true });
+  const r = await mcpPerfil(env, t, { perfil: { subPriorities: ["ombro_lat", "biceps", "triceps_longa"], minutes: 45, weekStart: "dom", goal: { id: "forca", statement: "Ficar mais forte" } }, concluirPrimeirosPassos: true });
   assert.ok(!r.data.result.isError, r.text);
   const out = JSON.parse(r.data.result.content[0].text);
   assert.equal(out.salvo, true); assert.equal(out.contexto.versao, 1); assert.match(out.contexto.texto, /Ombro lateral › Bíceps › Tríceps · cabeça longa/); assert.equal(out.contexto.prioridades, undefined);
@@ -23,7 +23,7 @@ test("ciclo_salvar_perfil: salva parcial, valida, mescla e marca 'preenchido pel
   assert.equal(p.goal.horizonWeeks, 12, "o resto do objetivo fica");
   assert.equal((await call(env, "GET", "/api/account", { user: "ana" })).data.onboarding, "concluido");
   // segunda chamada parcial mescla e versiona
-  const r2 = await mcp(env, t, "ciclo_salvar_perfil", { perfil: { daysTarget: 3, prefs: { biceps: "cabo" } } });
+  const r2 = await mcpPerfil(env, t, { perfil: { daysTarget: 3, prefs: { biceps: "cabo" } } });
   assert.equal(JSON.parse(r2.data.result.content[0].text).contexto.versao, 2);
   const p2 = profileOf(env, "ana");
   assert.equal(p2.minutes, 45); assert.equal(p2.daysTarget, 3); assert.equal(p2.prefs.biceps, "cabo"); assert.equal(historyN(env, "ana"), 2);
@@ -34,7 +34,7 @@ test("ciclo_salvar_perfil: salva parcial, valida, mescla e marca 'preenchido pel
 test("ciclo_salvar_perfil: entrada inválida é recusada e nada é gravado", async () => {
   const env = makeEnv();
   const t = await token(env, "ana");
-  await mcp(env, t, "ciclo_salvar_perfil", { perfil: { minutes: 50 } });
+  await mcpPerfil(env, t, { perfil: { minutes: 50 } });
   const before = JSON.stringify(profileOf(env, "ana")), n = historyN(env, "ana");
   const bad: Record<string, unknown>[] = [
     { subPriorities: ["ombro_lat", "biceps", "triceps_longa", "peito_sup", "dorsal", "quad"] }, { subPriorities: ["ombro_inventado"] }, { priorities: ["a", "b", "c", "d"] },
@@ -55,14 +55,14 @@ test("ciclo_salvar_perfil: entrada inválida é recusada e nada é gravado", asy
 test("ciclo_salvar_perfil: respeita o usuário do token (não lê nem grava na conta de outra pessoa)", async () => {
   const env = makeEnv();
   const tb = await token(env, "bia"), ta = await token(env, "ana");
-  await mcp(env, tb, "ciclo_salvar_perfil", { perfil: { goal: { statement: "MARCA_B objetivo" }, avoid: ["Pullups"], daysTarget: 6, minutes: 90 } });
+  await mcpPerfil(env, tb, { perfil: { goal: { statement: "MARCA_B objetivo" }, avoid: ["Pullups"], daysTarget: 6, minutes: 90 } });
   const bBefore = JSON.stringify(profileOf(env, "bia")), bN = historyN(env, "bia");
   const bUid = env.DB.raw.prepare("SELECT id FROM user WHERE email = 'bia@dev.localhost'").get().id;
   // ana é conta nova: o patch dela NÃO pode herdar nada da bia (sem filtro por user_id, herdaria)
   // #81 o schema recusa campo desconhecido: mandar o user_id da B nem chega ao handler (e nada muda)
   const intruso = await mcp(env, ta, "ciclo_salvar_perfil", { perfil: { minutes: 45 }, userId: bUid, user_id: bUid });
   assert.equal(intruso.data.result.isError, true); assert.match(intruso.text, /user_id: campo desconhecido/);
-  const r = await mcp(env, ta, "ciclo_salvar_perfil", { perfil: { minutes: 45 } });
+  const r = await mcpPerfil(env, ta, { perfil: { minutes: 45 } });
   assert.ok(!r.data.result.isError, r.text);
   const a = profileOf(env, "ana");
   // #71: conta nova guarda só o que foi dito (nada de padrão por baixo, nem da outra conta)
@@ -71,7 +71,7 @@ test("ciclo_salvar_perfil: respeita o usuário do token (não lê nem grava na c
   assert.equal(JSON.stringify(profileOf(env, "bia")), bBefore, "perfil da B mudou"); assert.equal(historyN(env, "bia"), bN);
   assert.equal(historyN(env, "ana"), 1);
   // e a B continua dona do dela
-  const rb = await mcp(env, tb, "ciclo_salvar_perfil", { perfil: { minutes: 75 } });
+  const rb = await mcpPerfil(env, tb, { perfil: { minutes: 75 } });
   assert.ok(!rb.data.result.isError);
   const b = profileOf(env, "bia"); assert.equal(b.minutes, 75); assert.deepEqual(b.avoid, ["Pullups"]); assert.equal(profileOf(env, "ana").minutes, 45);
 });
@@ -139,7 +139,7 @@ test("perfil antigo no banco: o app e o Claude continuam conseguindo salvar", as
   const st = (await call(env, "GET", `/api/state?date=${D}`, { user: "ana" })).data.profile;
   assert.deepEqual(st.subPriorities, ["peito_medio", "dorsal"]); assert.equal(st.chaveAntiga, undefined);
   assert.equal((await call(env, "PUT", "/api/profile", { user: "ana", body: { data: st } })).status, 200);
-  const r = await mcp(env, t, "ciclo_salvar_perfil", { perfil: { minutes: 45 } });
+  const r = await mcpPerfil(env, t, { perfil: { minutes: 45 } });
   assert.ok(!r.data.result.isError, r.text);
   assert.equal(profileOf(env, "ana").minutes, 45); assert.equal(profileOf(env, "ana").chaveAntiga, undefined);
 });

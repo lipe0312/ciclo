@@ -234,14 +234,16 @@ function copias(categoria: Categoria, o: { proposta?: string; previas?: readonly
 }
 export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDerivada[]>> = /* @__PURE__ */ (() => {
   const PREVIAS_COMIDA = PREVIA_TIPOS.filter((t) => t.startsWith("comida_"));
+  // #622/#781 a prévia do perfil guarda o que a pessoa pediu para mudar, com campos destas categorias (CAMPOS_DO_PERFIL): sai com cada uma
+  const PREVIA_PERFIL = "treino_corrigir";
   return {
     treinos: copias("treinos", { proposta: "ciclo_salvar_treino_do_dia", previas: PREVIA_TIPOS.filter((t) => !PREVIAS_COMIDA.includes(t)), fontes: ["treino"] }),
-    comida: copias("comida", { proposta: "ciclo_comida_registrar", previas: PREVIAS_COMIDA }),
-    dores: copias("dores", { fontes: ["dor"] }),
+    comida: copias("comida", { proposta: "ciclo_comida_registrar", previas: [...PREVIAS_COMIDA, PREVIA_PERFIL] }),
+    dores: copias("dores", { previas: [PREVIA_PERFIL], fontes: ["dor"] }),
     exames: copias("exames"),
-    diario: copias("diario", { fontes: ["checkin", "checkout"] }),
-    // #622 a prévia da correção "era um erro" guarda o peso, a altura ou a idade informados
-    medidas: [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }],
+    diario: copias("diario", { previas: [PREVIA_PERFIL], fontes: ["checkin", "checkout"] }),
+    academias: copias("academias", { previas: [PREVIA_PERFIL] }),
+    medidas: copias("medidas", { previas: [PREVIA_PERFIL] }),
   };
 })(); // chamada marcada como pura: o app web não usa as cópias e não carrega o que elas importam
 

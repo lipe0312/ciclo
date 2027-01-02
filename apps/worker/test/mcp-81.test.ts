@@ -150,7 +150,8 @@ test("preferência comida_aprovacao: só nas dúvidas sobe direto o que é alta 
   const a = await conta(env, "ana");
   assert.equal((await tool(env, a.token, "ciclo_preferencias")).comida_aprovacao, "sempre");
   assert.equal((await tool(env, a.token, "ciclo_comida_registrar", { texto: "café: 2 ovos" })).previa, true, "padrão sempre");
-  await tool(env, a.token, "ciclo_preferencias", { comida_aprovacao: "so_duvidas" });
+  const pvPref = await tool(env, a.token, "ciclo_preferencias", { comida_aprovacao: "so_duvidas" }); // #781 afrouxar pede prévia
+  assert.equal((await tool(env, a.token, "ciclo_preferencias", { confirmar: pvPref.token })).comida_aprovacao, "so_duvidas");
   const direto = await tool(env, a.token, "ciclo_comida_registrar", { texto: "lanche: 2 ovos" });
   assert.equal(direto.gravado, true); assert.match(direto.semPrevia, /so_duvidas/);
   assert.equal((await tool(env, a.token, "ciclo_comida_registrar", { texto: "jantei frango e coxinha" })).previa, true, "dúvida pergunta");
@@ -216,7 +217,8 @@ test("aliases e legado: ciclo_salvar_perfil e ciclo_registrar_comida seguem vale
   assert.ok(Buffer.byteLength(init.data.result.instructions) <= MCP_ORCAMENTO_INSTRUCOES, `instructions: ${Buffer.byteLength(init.data.result.instructions)} bytes`);
   assert.match(init.data.result.serverInfo.version, /^\d+\.\d+\.\d+$/);
   assert.doesNotMatch(init.data.result.instructions, /\bClaude\b/, "neutras de modelo");
-  assert.equal((await tool(env, a.token, "ciclo_salvar_perfil", { perfil: { minutes: 50 } })).salvo, true);
+  const pvPerfil = await tool(env, a.token, "ciclo_salvar_perfil", { perfil: { minutes: 50 } }); // #781 o alias também só grava com a prévia
+  assert.equal((await tool(env, a.token, "ciclo_salvar_perfil", { confirmar: pvPerfil.token })).salvo, true);
   assert.equal((await tool(env, a.token, "ciclo_registrar_comida", { texto: "pão", kcal: 140, proteina: 4 })).ok, true);
   const cat = await tool(env, a.token, "ciclo_catalogo", { muscle: "ombro", limite: 5 });
   assert.equal(cat.itens.length, 5); assert.ok(cat.total > 5); assert.equal(cat.proximo, "5");

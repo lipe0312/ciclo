@@ -17,6 +17,7 @@ export * from "./meta-semana.ts"; // #667 meta mostrada (cabe na rotina) × alvo
 export * from "./pump.ts";
 export * from "./prioridades.ts";
 export * from "./perfil.ts";
+export * from "./perfil-previa.ts"; // #781 antes → depois do perfil pelo conector
 export * from "./objetivos.ts";
 export * from "./checkup.ts";
 export * from "./comida.ts";

@@ -148,8 +148,8 @@ test("MCP com eraErro: só prévia até confirmar; ela diz o errado, o certo, as
   const { env, a, uidA, uidB } = await duasContas();
   const tool = await conexao(env, a.cookie);
   const antesB = foto(env, uidB);
-  const sem = await tool({ perfil: { weightKg: 88 }, de: { weightKg: 90 } }); // #630 trocar o salvo pede o valor lido
-  assert.deepEqual([sem.salvo, sem.previa, sem.historico], [true, undefined, undefined], "atualização comum continua direta");
+  const { pv: simples, ok: sem } = await confirmado(tool, { perfil: { weightKg: 88 }, de: { weightKg: 90 } }); // #630 trocar o salvo pede o valor lido
+  assert.deepEqual([simples.correcoes, simples.aviso, sem.salvo, sem.historico], [undefined, undefined, true, undefined], "#781 atualização comum: prévia, sem falar do histórico");
   assert.deepEqual(pesos(env, uidA), [68, 90, 88]);
   assert.equal(cadastroDe(env, uidA).peso_kg, 90);
   // dois passos: 90 ainda está no histórico e no cadastro
