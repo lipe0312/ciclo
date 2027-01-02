@@ -628,7 +628,33 @@ test("restaurar no remoto (executor falso): par de nomes datado, aviso a todas a
   assert.match(semPedido.linhas.join("\n"), /2 eliminações.*volta/s);
 });
 
-test("de verdade no wrangler local: criar, apagar a conta, restaurar numa pasta vazia, conferir e abrir o app", { timeout: 400_000 }, async (t) => {
+/** Carregado antes do script (--require): derruba um processo filho no momento escolhido e manda o Ctrl+C na ordem escolhida, sem depender da
+ *  carga da máquina. `abrir` = o workerd do destino acabou de nascer; `carga` = já há arquivo aberto na pasta; `app` = o wrangler dev, com os
+ *  filhos dele de pé. Ordem `sinal`: o sinal já chegou ao processo, mas o Node só o entrega depois do erro (a libuv deixa os sinais por último). */
+const DERRUBAR = `
+const cp = require("node:child_process"), fs = require("node:fs"), path = require("node:path"), { spawn, spawnSync } = cp;
+const { MOMENTO, ORDEM, ANOTAR, TMPDIR } = process.env, anotar = (x) => fs.appendFileSync(ANOTAR, JSON.stringify(x) + "\\n"), ps = () => spawnSync("ps", ["-axo", "pid=,pgid=,stat="], { encoding: "utf8" }).stdout.trim().split("\\n").map((l) => l.trim().split(/\\s+/));
+const abertos = () => fs.readdirSync(TMPDIR, { recursive: true }).filter((n) => /r2.*blobs/.test(n) && fs.statSync(path.join(TMPDIR, n), { throwIfNoEntry: false })?.isFile()).length;
+let workerds = 0;
+function derrubar(f) {
+  anotar({ derrubou: f.pid, abertos: abertos() });
+  if (ORDEM === "sinal") process.kill(process.pid, "SIGINT");
+  if (ORDEM === "erro") f.once("close", () => { anotar({ sinal: "depois" }); process.kill(process.pid, "SIGINT"); });
+  f.kill("SIGKILL");
+  while (ps().some(([pid, , st]) => +pid === f.pid && !st.startsWith("Z"))); // só volta ao laço com o filho morto
+}
+const quando = (f, pronto) => { const t = setInterval(() => { if (pronto()) { clearInterval(t); derrubar(f); } }, 5); };
+cp.spawn = function (cmd, args, ...resto) {
+  const f = spawn.call(this, cmd, args, ...resto), dev = Array.isArray(args) && args.includes("dev");
+  anotar({ filho: f.pid });
+  if (/workerd/.test(cmd) && ++workerds === 2) { if (MOMENTO === "abrir") derrubar(f); if (MOMENTO === "carga") quando(f, abertos); }
+  if (dev && MOMENTO === "app") quando(f, () => ps().filter(([, grupo]) => +grupo === f.pid).length > 2);
+  return f;
+};
+require("node:module").syncBuiltinESMExports();
+`;
+
+test("de verdade no wrangler local: criar, apagar a conta, restaurar numa pasta vazia, conferir e abrir o app", { timeout: 600_000 }, async (t) => {
   const dir = pasta(t), estado = join(dir, "origem"), c = await origem();
   const apagada = await confirmar(c.env, c.ana);
   const cli = (...a: string[]) => {
@@ -684,6 +710,20 @@ test("de verdade no wrangler local: criar, apagar a conta, restaurar numa pasta 
     assert.deepEqual(vivos.filter((p) => agora.has(p) && !agora.get(p)!.morto), [], `${sinal}: processo que sobrou`);
     assert.deepEqual(readdirSync(tmp), [], `${sinal}: pasta que sobrou`);
   }
+  // um filho cai junto com o Ctrl+C: nas duas ordens é interrupção (130), e a limpeza é a mesma; sem sinal, é erro (1)
+  const preparo = join(dir, "derrubar.cjs"); writeFileSync(preparo, DERRUBAR);
+  const falhas: string[] = [];
+  for (const momento of ["abrir", "carga", "app"]) for (const [ordem, codigo] of [["sinal", 130], ["erro", 130], ["nenhum", 1]] as const) {
+    const anotar = join(dir, `anotado-${momento}-${ordem}`), caso = `${momento}, ${ordem}`;
+    const r = spawnSync(process.execPath, ["--no-warnings", "--require", preparo, join(ROOT, "scripts/backup.mjs"), "ensaiar", "--backup", b2, "--diario-de", "local", "--estado", estado], { cwd: ROOT, encoding: "utf8", env: { ...process.env, TMPDIR: tmp, CICLO_BACKUP_SENHA: SENHA, WRANGLER_SEND_METRICS: "false", MOMENTO: momento, ORDEM: ordem, ANOTAR: anotar } });
+    const notas: any[] = readFileSync(anotar, "utf8").trim().split("\n").map((l) => JSON.parse(l)), queda = notas.find((n) => n.derrubou);
+    assert.ok(queda, `${caso}: derrubou o filho. ${r.stderr}`);
+    if (momento !== "abrir") assert.ok(queda.abertos > 0, `${caso}: havia dado aberto na hora`);
+    const nossos = new Set(notas.map((n) => n.filho)), vivos = spawnSync("ps", ["-axo", "pid=,pgid=,stat="], { encoding: "utf8" }).stdout.trim().split("\n").map((l) => l.trim().split(/\s+/)).filter(([pid, grupo, st]) => (nossos.has(Number(pid)) || nossos.has(Number(grupo))) && !st!.startsWith("Z"));
+    assert.deepEqual([vivos, readdirSync(tmp)], [[], []], `${caso}: processo ou pasta que sobrou`);
+    if (r.status !== codigo || /Interrompido/.test(r.stderr) !== (codigo === 130) || /✖ (?!Interrompido)/.test(r.stderr) !== (codigo === 1)) falhas.push(`${caso}: saiu ${r.status}, esperado ${codigo}: ${r.stderr.trim()}`);
+  }
+  assert.deepEqual(falhas, []);
   const ensaio = ok(cli("ensaiar", "--backup", b, "--diario-de", "local", "--estado", estado));
   assert.match(ensaio, /ensaio completo/); assert.match(ensaio, /pasta temporária foi apagada/);
   assert.deepEqual(readdirSync(tmp).filter((n) => n.startsWith("ciclo-")), [], "o dado aberto não fica no computador");

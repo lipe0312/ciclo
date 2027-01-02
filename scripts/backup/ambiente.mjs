@@ -167,14 +167,15 @@ async function abrirApp(estado, { log }) {
   const url = `http://127.0.0.1:${porta}`;
   const { filho, texto, saiu } = abrirWrangler(["dev", "--config", arquivo, "--ip", "127.0.0.1", "--port", String(porta), "--inspector-port", String(inspetor), "--persist-to", estado, "--var", "APP_VERSION:restaurado"], { cwd: dir, dir });
   const noGrupo = (sinal) => { try { process.kill(-filho.pid, sinal); return true; } catch { return false; } }; // false = não há mais ninguém nele
+  const caiu = () => filho.exitCode !== null || filho.signalCode !== null; // morto por sinal não tem código; os filhos dele podem seguir respondendo
   const pedir = (p) => fetch(url + p, { signal: AbortSignal.timeout(5000) });
   try {
     let saude = null;
-    for (const fim = Date.now() + 90_000; !saude && Date.now() < fim && filho.exitCode === null;) {
+    for (const fim = Date.now() + 90_000; !saude && Date.now() < fim && !caiu();) {
       try { const r = await pedir("/api/health"); if (r.ok) saude = await r.json(); } catch { /* ainda subindo */ }
       if (!saude) await new Promise((r) => setTimeout(r, 300));
     }
-    if (saude?.ok !== true || saude.version !== "restaurado") throw new Error(`O app não respondeu em /api/health.\n${(texto.saida + texto.erro).split("\n").slice(-8).join("\n")}`);
+    if (caiu() || saude?.ok !== true || saude.version !== "restaurado") throw new Error(`O app não respondeu em /api/health.\n${(texto.saida + texto.erro).split("\n").slice(-8).join("\n")}`);
     log("  /api/health respondeu");
     if (!temTela) { log("  a tela não foi aberta: falta o build (npm run build)"); return; }
     const r = await pedir("/"), html = await r.text();

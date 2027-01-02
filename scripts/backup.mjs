@@ -177,6 +177,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   for (const s of [process.stdout, process.stderr]) s.on("error", () => {}); // terminal fechado: a limpeza segue
   process.env.TMPDIR = pastaTemporaria(); // tudo o que nós, o wrangler e o miniflare criarmos de temporário fica numa pasta só
   try { await main(process.argv.slice(2)); process.exit(0); } catch (e) {
+    // o Ctrl+C vai ao grupo inteiro: o workerd pode cair, e o erro dele chegar aqui, antes de o Node entregar o nosso sinal.
+    // Esta folga deixa o sinal chegar e sair como interrupção (acima); sem sinal, é erro de verdade.
+    await new Promise((r) => setTimeout(r, 500));
     console.error(`✖ ${e instanceof Error ? e.message : e}`);
     process.exit(1);
   }
