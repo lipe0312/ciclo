@@ -27,7 +27,7 @@ import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from 
 import type { UserRow } from "./auth.ts";
 import type { Handler } from "./comida.ts";
 import {
-  EsperaAlvo, anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, ehProducao, estadoGlobal, exigirAlvoLivre,
+  COTAS_DO_DIA, EsperaAlvo, anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, ehProducao, estadoGlobal, exigirAlvoLivre,
   exigirCotaGlobal, exigirTurnstile, lerFalhas, precisaTurnstile, turnstileLigado, zerarAlvo,
 } from "./limites.ts";
 import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere } from "./ambiente.ts";
@@ -1535,7 +1535,8 @@ export async function purgeAuth(env: Env, now = Date.now()) {
     env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?1 OR created_at <= ?2").bind(now, now - SESSION_MAX_MS),
     env.DB.prepare("DELETE FROM auth_challenge WHERE expires_at <= ?1").bind(now),
     env.DB.prepare("DELETE FROM invites WHERE used_at IS NULL AND expires_at <= ?1").bind(now - 30 * 86_400_000),
-    // #774 as cotas são por dia (janela desde a meia-noite UTC): a de hoje fica, senão zerariam a cada hora
-    env.DB.prepare("DELETE FROM auth_rate_limit WHERE window_start <= ?1 AND window_start <> ?2").bind(now - AUTH_LIMIT.windowMs, inicioJanela(now, 86_400_000)),
+    // #774 só as cotas do dia ficam até o dia acabar (senão zerariam a cada hora); os demais contadores saem depois da janela do login
+    env.DB.prepare(`DELETE FROM auth_rate_limit WHERE window_start <= ?1 AND NOT (window_start = ?2 AND substr(key, 1, instr(key, ':') - 1) IN (${COTAS_DO_DIA.map((_, i) => `?${i + 3}`).join(", ")}))`)
+      .bind(now - AUTH_LIMIT.windowMs, inicioJanela(now, 86_400_000), ...COTAS_DO_DIA),
   ]);
 }

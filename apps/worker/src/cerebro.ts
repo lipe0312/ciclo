@@ -12,8 +12,7 @@ import type { Action, ProvedorId } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { buildDayInput, getProfile, weekState } from "./db.ts";
 import { ciclo_contexto } from "./mcp-contexto.ts";
-import { sha256Hex } from "./auth.ts";
-import { contarJanela } from "./limites.ts";
+import { contarCotaDoDia } from "./limites.ts";
 import { saveCompact } from "./mcp.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { RECUSOU, chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
@@ -70,7 +69,7 @@ export const openaiApi: Cerebro = {
     const destino = { recurso: fonte === "usuario" ? "ia_propria" : "ia_app", operador: "openai" } as const;
     if (!(await podeEnviar(env, uid, destino)).ok) return null;
     // cota diária por conta da chave do dono (além do teto mensal): a chave do contador é o hash do id, nunca o id
-    if (fonte === "servidor" && await contarJanela(env, `cerebro:${(await sha256Hex("cerebro:" + uid)).slice(0, 32)}`, { max: OPENAI_COTA_DIA, windowMs: 86_400_000 })) return null;
+    if (fonte === "servidor" && await contarCotaDoDia(env, "cerebro", uid, OPENAI_COTA_DIA)) return null;
     // contexto: a fatia do pedido (a mesma do conector) + o treino base calculado pela regra, com IDs e alternativas
     const daysLeft = await diasRestantes(env, uid, p.hoje);
     const bi = await buildDayInput(env, uid, { date: p.hoje, daysLeft });

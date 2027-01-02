@@ -8,6 +8,7 @@ import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { buscarAlimento } from "../src/porcao-ia.ts";
 import { buscarPorCodigo } from "../src/alimento-codigo.ts";
 import { purgeAuth } from "../src/auth-conta.ts";
+import { contarJanela } from "../src/limites.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -147,6 +148,19 @@ test("cota diária: a limpeza de hora em hora não zera o dia; no dia seguinte o
   agora = Date.parse("2026-12-11T00:00:00Z");
   await purgeAuth(env, agora);
   assert.deepEqual(contadores(), []);
+});
+
+test("limpeza: das janelas abertas à 00:00 UTC só as cotas do dia sobrevivem até o fim do dia (#774)", async () => {
+  const env = makeEnv(), ini = Date.parse("2026-12-10T00:00:00Z"), M = 60_000, H = 60 * M, DIA = 24 * H;
+  for (const [chave, windowMs] of [["ip:a", 10 * M], ["erro:a", 10 * M], ["g:recover", H], ["offc:a", DIA], ["porcao:a", DIA], ["cerebro:a", DIA]] as const)
+    await contarJanela(env, chave, { max: 1, windowMs }, ini + 5 * M);
+  const chaves = () => env.DB.raw.prepare("SELECT key FROM auth_rate_limit ORDER BY key").all().map((x: any) => x.key);
+  for (const h of [1, 12, 23]) {
+    await purgeAuth(env, ini + h * H);
+    assert.deepEqual(chaves(), ["cerebro:a", "offc:a", "porcao:a"], `${h}h UTC`);
+  }
+  await purgeAuth(env, ini + DIA);
+  assert.deepEqual(chaves(), []);
 });
 
 test("resposta do OFF acima do teto de bytes: indisponível, sem ler tudo e sem cache", async () => {

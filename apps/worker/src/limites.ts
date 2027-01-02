@@ -10,6 +10,7 @@ import type { Falhas, Janela, NivelCota } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 import { webauthnWhere } from "./ambiente.ts";
+import { sha256Hex } from "./auth.ts";
 
 const te = new TextEncoder();
 const hex = (u8: Uint8Array) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -46,6 +47,13 @@ export async function contarJanela(env: Env, key: string, j: Janela, now = Date.
     ON CONFLICT(key) DO UPDATE SET count = CASE WHEN window_start = ?2 THEN count + 1 ELSE 1 END, window_start = ?2 RETURNING count`)
     .bind(key, w).first<{ count: number }>();
   return esperaJanela(r?.count ?? 0, j, now);
+}
+/** #774 Cotas por dia e por conta (janela desde a meia-noite UTC). Cota do dia nova entra aqui e usa `contarCotaDoDia`: a limpeza
+ *  de hora em hora (`purgeAuth`) só poupa até o fim do dia as chaves desta lista. */
+export const COTAS_DO_DIA = ["offc", "porcao", "cerebro"] as const;
+/** Conta +1 na cota do dia da conta (a chave leva o hash do id, nunca o id) e devolve os segundos de espera. */
+export async function contarCotaDoDia(env: Env, cota: (typeof COTAS_DO_DIA)[number], uid: string, max: number, now = Date.now()) {
+  return contarJanela(env, `${cota}:${(await sha256Hex(`${cota}:${uid}`)).slice(0, 32)}`, { max, windowMs: 86_400_000 }, now);
 }
 /** Limite global de uma rota sensível: conta só FALHAS de verificação (todas as origens juntas). */
 export const anotarFalhaGlobal = (env: Env, rota: keyof typeof AUTH_GLOBAL, now = Date.now()) => contarJanela(env, `g:${rota}`, AUTH_GLOBAL[rota], now);
