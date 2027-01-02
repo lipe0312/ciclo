@@ -3,11 +3,13 @@
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import * as CH from "@ciclo/core/chat";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, filaGravada } from "../../lib/api/index.ts";
 import { S, commit } from "../../lib/store/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
 import { uid } from "../../lib/util.ts";
 import { sendInbox } from "./caixa.tsx";
+import { chatEnviado } from "./rascunho-chat.ts";
+import { descarregar } from "../../lib/store/rascunhos.ts";
 import { adiarAprovacao, propostaEmRegistro, type PropostaChat } from "./proposta.tsx";
 
 export type Papel = "usuario" | "aviso" | "ia" | "sem_ia" | "pedido" | "chave";
@@ -36,8 +38,8 @@ export function useChat() {
 
 const msg = (papel: Papel, texto: string, extra: Partial<MsgChat> = {}): MsgChat => ({ id: uid(), papel, texto, criadaEm: Date.now(), ...extra });
 
-/** Guarda a mensagem da pessoa no histórico da conta (servidor) ou na memória do demo. Falha não perde o que está na tela. Devolve o id dela no servidor. */
-async function guardar(texto: string, pedidoId: string | null): Promise<string | null> {
+/** Guarda a mensagem da pessoa no histórico da conta (servidor) ou na memória do demo. Falha não perde o que está na tela. Devolve o id dela no servidor; false = não entrou. */
+async function guardar(texto: string, pedidoId: string | null): Promise<string | null | false> {
   if (!SERVER) {
     const id = chat.conversaId ?? uid();
     const d = demo.get(id) ?? { resumo: { id, titulo: CH.tituloConversa(texto), criadaEm: Date.now(), atualizadaEm: Date.now() }, msgs: [] };
@@ -48,7 +50,11 @@ async function guardar(texto: string, pedidoId: string | null): Promise<string |
     const r = await api<{ conversa: ConversaResumo; mensagem?: { id: string } }>("POST", "/api/conversas/mensagens", { conversaId: chat.conversaId ?? "nova", texto, ...(pedidoId ? { pedidoId } : {}) });
     chat.conversaId = r.conversa.id; chat.conversas = null;
     return r.mensagem?.id ?? null;
-  } catch { toast("Sem conexão: esta mensagem não entrou no histórico"); return null; }
+  } catch (e) {
+    // #757 a conversa retomada do rascunho foi apagada: a mensagem não se perde, abre uma nova
+    if (chat.conversaId && e instanceof HttpError && e.status === 404 && /^conversa/.test((e.data as { error?: string } | null)?.error ?? "")) { chat.conversaId = null; return guardar(texto, pedidoId); }
+    toast("Sem conexão: esta mensagem não entrou no histórico"); return false;
+  }
 }
 
 export interface Envio { modo: CH.ModoChat; caminho: CH.CaminhoChat; ia: C.PerfilIa | null | undefined; /** #217 o aviso do estadoIA (ex.: "faça o primeiro uso") */ aviso?: C.AvisoIa | null }
@@ -57,6 +63,7 @@ export async function enviar(e: Envio): Promise<void> {
   const v = CH.validarMensagem(S.ui.inboxDraft ?? "");
   if (!v.ok) { toast(v.erro); return; }
   const anexo = chat.anexo;
+  descarregar(); // #757 o que está no aparelho é o que vai: se a conta parar no envio, é isto que se apaga
   const destino = CH.destinoEnvio(e.modo, chat.paraRotina);
   chat.msgs.push(msg("usuario", v.texto, { anexo: anexo ? anexo.nome : null }));
   if (destino === "rascunho") {
@@ -69,16 +76,18 @@ export async function enviar(e: Envio): Promise<void> {
   if (destino === "pedido") {
     const m = await sendInbox(anexo ? `${v.texto}\n(anexo no aparelho: ${anexo.tipo})` : v.texto);
     S.ui.inboxDraft = ""; commit();
+    if (!m?.recusado && filaGravada()) chatEnviado(v.texto); // o pedido está no servidor ou na fila gravada (#757)
     chat.msgs.push(msg("pedido", v.texto, { pedidoId: m?.id ?? null })); mudou();
     await guardar(v.texto, SERVER ? m?.id ?? null : null);
   } else {
     S.ui.inboxDraft = ""; commit(); mudou();
     const srv = await guardar(v.texto, null);
+    if (srv !== false) chatEnviado(v.texto); // não entrou no histórico: o texto continua no aparelho (#757)
     // #406 a mensagem que acabou de entrar leva o id do servidor: é ela que "Tentar de novo" refaz
     const eu = chat.msgs[chat.msgs.length - 1]; if (srv && eu?.papel === "usuario") eu.srvId = srv;
     // #89 anexo: o Chat com a chave ainda não manda arquivo ao modelo (mensagem fixa); o texto segue
     if (anexo) chat.msgs.push(msg("aviso", "Este modelo não lê arquivos aqui. Descreva em texto o que está na foto ou no PDF."));
-    await responder(e.caminho.chave?.provedor ?? null, srv);
+    await responder(e.caminho.chave?.provedor ?? null, srv || null);
   }
   mudou();
 }
@@ -148,7 +157,10 @@ export async function carregarConversas(): Promise<void> {
   mudou();
 }
 
-export async function abrirConversa(id: string): Promise<void> {
+/** `retomar` (#757, a conversa do rascunho): ela já vale como a aberta, para o envio antes de chegar ir nela, e a chegada entra antes do
+ *  que já está na tela em vez de apagar. */
+export async function abrirConversa(id: string, retomar = false): Promise<void> {
+  if (retomar && SERVER) chat.conversaId = id;
   if (!SERVER) {
     const d = demo.get(id); if (!d) return;
     novaConversa(); chat.conversaId = id; chat.msgs = d.msgs.slice(); mudou(); return;
@@ -158,15 +170,24 @@ export async function abrirConversa(id: string): Promise<void> {
       api<{ mensagens: { id: string; papel: Papel; texto: string; pedidoId: string | null; criadaEm: number }[] }>("GET", `/api/conversas/${encodeURIComponent(id)}`),
       api<{ propostas: PropostaChat[] }>("GET", `/api/chat/propostas?conversaId=${encodeURIComponent(id)}`).catch(() => ({ propostas: [] as PropostaChat[] })),
     ]);
-    novaConversa(); chat.conversaId = id;
-    chat.msgs = r.mensagens.flatMap((m) => (m.pedidoId ? [{ ...m, papel: "usuario" as Papel }, { ...m, id: `${m.id}-p`, papel: "pedido" as Papel }] : [m]));
+    if (retomar && chat.conversaId !== id) return; // "Nova conversa" ou outra aberta no meio
+    if (!retomar) { novaConversa(); chat.conversaId = id; }
+    const msgs: MsgChat[] = r.mensagens.flatMap((m) => (m.pedidoId ? [{ ...m, papel: "usuario" as Papel }, { ...m, id: `${m.id}-p`, papel: "pedido" as Papel }] : [m]));
     // #89 cada proposta volta junto da resposta da IA que veio logo depois dela
     for (const p of [...ps.propostas].sort((a, b) => a.criadoEm - b.criadoEm)) {
-      const m = chat.msgs.find((x) => (x.papel === "ia" || x.papel === "aviso") && x.criadaEm >= p.criadoEm);
+      const m = msgs.find((x) => (x.papel === "ia" || x.papel === "aviso") && x.criadaEm >= p.criadoEm);
       if (m) (m.propostas ??= []).push(p.status === "pendente" ? propostaEmRegistro(p) : p);
     }
+    // o enviado enquanto carregava fica no fim; se o servidor já o trouxe (e a resposta dele), não repete
+    const daqui = retomar ? chat.msgs.filter((m) => !msgs.some((x) => x.id === m.id)) : [];
+    const eu = daqui.find((m) => m.papel === "usuario");
+    const j = eu ? msgs.findIndex((x, i) => x.id === eu.srvId || (i >= msgs.length - 2 && x.papel === "usuario" && x.texto === eu.texto)) : -1;
+    chat.msgs = [...(j < 0 ? msgs : msgs.slice(0, j)), ...daqui];
     mudou();
-  } catch { toast("Não deu para abrir a conversa"); }
+  } catch (e) {
+    if (retomar && chat.conversaId === id && !chat.msgs.length && e instanceof HttpError && e.status === 404) chat.conversaId = null; // apagada
+    toast("Não deu para abrir a conversa");
+  }
 }
 
 /** Apagar apaga mesmo (no servidor, a conversa e as mensagens). */

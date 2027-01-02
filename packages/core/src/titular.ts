@@ -324,29 +324,31 @@ const CF = "Cloudflare, fora do Brasil";
 const COM_SUA_IA = `${CF}; o provedor da sua IA, se você usa uma`;
 const COM_IA = `${COM_SUA_IA}, e o da IA do app, quando ligada`;
 const ENQUANTO = "Enquanto a conta existir";
+/** #757 Nas categorias que tiram o rascunho do Chat (RASCUNHOS, abaixo). */
+const CHAT_SAI = " A mensagem do Chat ainda não enviada neste aparelho também sai.";
 export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
   treinos: { nome: "Treinos", finalidade: "Montar, ajustar e acompanhar o seu treino", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
-    efeito: "Apaga o histórico, a semana, os planos, o cardio, os exercícios que você criou e as preferências de treino. Cargas e gráficos voltam do zero." },
+    efeito: "Apaga o histórico, a semana, os planos, o cardio, os exercícios que você criou e as preferências de treino. Cargas e gráficos voltam do zero." + CHAT_SAI },
   comida: { nome: "Comida", finalidade: "Acompanhar a sua alimentação", base: SAUDE, operador: `${CF}; trechos vão ao provedor de IA só se a IA for usada`, prazo: ENQUANTO,
-    efeito: "Apaga as refeições, os alimentos e modelos salvos, as porções, o histórico de metas e a dieta do perfil." },
+    efeito: "Apaga as refeições, os alimentos e modelos salvos, as porções, o histórico de metas e a dieta do perfil." + CHAT_SAI },
   dores: { nome: "Dores e condições de saúde", finalidade: "Ajustar o treino às suas dores e condições", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
-    efeito: "Apaga as dores registradas e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." },
+    efeito: "Apaga as dores registradas e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." + CHAT_SAI },
   exames: { nome: "Exames", finalidade: "Resumo informativo do laudo, que não é diagnóstico", base: SAUDE, operador: COM_SUA_IA,
     prazo: "O resumo, enquanto a conta existir; o texto do laudo, até a análise ou 7 dias",
-    efeito: "Apaga os exames e os resumos deles. Os treinos, a comida e o resto ficam." },
+    efeito: `Apaga os exames e os resumos deles.${CHAT_SAI} Os treinos, a comida e o resto ficam.` },
   medidas: { nome: "Peso e medidas", finalidade: "Acompanhar o corpo e calcular treino e comida", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
-    efeito: "Apaga as medidas, o peso, a altura e o tipo de corpo, também no perfil e no check-in. Cálculos que usam o peso ficam sem ele." },
+    efeito: "Apaga as medidas, o peso, a altura e o tipo de corpo, também no perfil e no check-in. Cálculos que usam o peso ficam sem ele." + CHAT_SAI },
   diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, prazo: ENQUANTO,
     operador: `${COM_SUA_IA}; o que atrapalha o treino e o que você quer cuidar também vão ao da IA do app, quando ligada`,
-    efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas), o lembrete e as respostas dos Primeiros passos sobre o que atrapalha o treino e o que você quer cuidar." },
+    efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas), o lembrete e as respostas dos Primeiros passos sobre o que atrapalha o treino e o que você quer cuidar." + CHAT_SAI },
   midia: { nome: "Fotos e vídeos", finalidade: "Mostrar o exercício do seu jeito", base: SAUDE, operador: "Cloudflare (arquivos e banco), fora do Brasil", prazo: ENQUANTO,
     efeito: "Apaga as fotos e os vídeos que você enviou." },
   conversas_ia: { nome: "Conversas e memória da IA", finalidade: "Chat do app e a sua IA", base: "Seu consentimento (LGPD, art. 7º, I, e art. 11, I)",
     operador: COM_IA, prazo: ENQUANTO,
-    efeito: "Apaga as conversas, os pedidos, a memória da IA e a busca no histórico. As chaves de IA continuam: para tirar, desconecte em Sua IA." },
+    efeito: "Apaga as conversas, os pedidos, a memória da IA e a busca no histórico. As chaves de IA continuam: para tirar, desconecte em Sua IA." + CHAT_SAI },
   academias: { nome: "Academias e locais", finalidade: "Sugerir treino com os aparelhos que você tem", base: "Execução do contrato dos Termos (art. 7º, V)",
     operador: `${COM_IA}; OpenStreetMap só na busca e no mapa`, prazo: ENQUANTO,
-    efeito: "Apaga os lugares, endereços, aparelhos e os dias de cada um." },
+    efeito: "Apaga os lugares, endereços, aparelhos e os dias de cada um." + CHAT_SAI },
 };
 /** O que só sai com a conta (cadastro, acesso, aceites e preferências), cada dado com a sua base legal (registro das operações). */
 export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito" | "base"> & { dados: readonly { nome: string; base: string }[] } = {
@@ -452,6 +454,8 @@ export function filaSemCategoria<T extends { method: string; path: string; body?
 const RASCUNHOS: Readonly<Record<string, readonly Categoria[]>> = {
   ck: ["diario"], co: ["diario"], cardio: ["treinos"], comida: ["comida"], beb: ["comida"], acad: ["academias"],
   recap: ["diario", "treinos", "comida", "medidas", "dores"], // texto livre sobre o período inteiro: não dá para separar
+  // #757 a mensagem do Chat é texto livre sobre qualquer assunto: sai com tudo o que pode conter (midia é arquivo); a nota de dor, com Dores
+  chat: ["conversas_ia", "diario", "treinos", "comida", "medidas", "dores", "exames", "academias"], dor: ["dores"],
 };
 const CAMPOS_NO_RASCUNHO: Partial<Record<Categoria, readonly string[]>> = { ...CAMPOS_NO_DIARIO, medidas: ["weightKg", "pesoTxt"] };
 /** Os rascunhos sem o que recriaria a categoria apagada: o de check-in ou checkout perde só o campo dela; os outros saem. Começo

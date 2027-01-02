@@ -1,0 +1,3 @@
+.falhas{list-style:none;margin:var(--sp-3) 0 var(--sp-4);padding:0;display:grid;gap:var(--sp-3)}
+.falhas li{display:grid;gap:var(--sp-1);min-width:0;overflow-wrap:anywhere}
+.falhas-nm{margin:0}

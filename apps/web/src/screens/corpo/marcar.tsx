@@ -1,11 +1,13 @@
 // #423 Marcar dor com toque preciso (decisao-componentes.md §4.1 passos 2–7): busca, Frente | Costas | Lista, corpo ampliado com o
 // seletor das vizinhas (um toque a mais, até 4) e o painel revelado por máscara. No iPhone vive na folha grande (#402); no computador,
 // sempre aberto à direita. Dado de saúde: nada vai a log; o que sai é só o POST de sempre (gravarDor).
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, commit } from "../../lib/store/index.ts";
 import { activePlan } from "../../lib/store/regras.ts";
 import { send } from "../../lib/api/index.ts";
+import { aoEliminar, apagarDepoisDeEnviar, apagarRascunho, gravarSeMexeu, lerRascunho, rascunhosCom } from "../../lib/store/rascunhos.ts";
+import { AvisoRascunho, descartarComDesfazer } from "../../lib/store/aviso-rascunho.tsx";
 import { avisarErro } from "../../lib/aviso/index.tsx";
 import { uid } from "../../lib/util.ts";
 import { closeSheet, openSheet } from "../../lib/folha/index.tsx";
@@ -49,6 +51,22 @@ function preencher(id: string) {
   D.nota = partes.join(" · ");
 }
 const limparPainel = () => Object.assign(D, { niv: null, tipo: null, quando: "durante exercício", ex: "", nota: "", viz: null });
+// ---------- #757 a nota ainda não salva sobrevive a recarregar, presa à conta (lib/store/rascunhos.ts); uma por região ----------
+const RASC = "dor:";
+aoEliminar((fica) => { if (!fica(RASC)) { D.sel = null; limparPainel(); } });
+type RascunhoDor = Pick<typeof D, "niv" | "tipo" | "quando" | "ex" | "nota">;
+function guardarNota() {
+  if (!D.sel || (dono !== undefined && (S.account?.id ?? null) !== dono)) return; // o painel é de outra conta: não grava
+  const at = S.pains.find((p) => p.region === D.sel), { niv, tipo, quando, ex, nota } = D;
+  // só o texto escrito vira rascunho: tocar em nível ou tipo, sem nota, não guarda nada
+  gravarSeMexeu(RASC + D.sel, { niv, tipo, quando, ex, nota }, !nota.trim() || !!at?.context?.endsWith(nota));
+}
+/** A região com a nota mais recente por salvar (ao reabrir o mapa). */
+function retomarRegiao() {
+  const id = rascunhosCom(RASC)[0]?.slice(RASC.length);
+  if (!id || !C.REGION_BY_ID[id]) return;
+  D.sel = id; D.vista = vistaDe(id); preencher(id);
+}
 export function escolher(id: string, vista?: Vista) {
   if (D.sel !== id) { limparPainel(); preencher(id); }
   D.sel = id; D.viz = null;
@@ -129,27 +147,33 @@ function Painel({ folha }: { folha: boolean }) {
   const k = D.sel!;
   useEffect(() => { const el = ref.current; if (!el) return; el.scrollIntoView?.({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); revela(el, "cima"); }, [k]);
   const at = S.pains.find((p) => p.region === k);
+  // o rascunho entra antes de os campos serem desenhados (e de novo quando o Desfazer remonta o painel)
+  const [recuperado, setRecuperado] = useState(() => { const g = lerRascunho<RascunhoDor>(RASC + k); if (g) Object.assign(D, g); return !!g; });
+  const descartar = () => { apagarRascunho(RASC + k); limparPainel(); preencher(k); setRecuperado(false); commit(); };
   const nv: number = D.niv ?? at?.intensity ?? 2, tp: string = D.tipo ?? (tipoSeguro(at?.kind) || "muscular");
   const plan = activePlan();
-  const set = (c: Partial<typeof D>) => { Object.assign(D, c); commit(); };
+  const set = (c: Partial<typeof D>) => { Object.assign(D, c); guardarNota(); commit(); };
   const salvar = () => {
-    gravarDor({ region: k, intensity: nv, kind: tp, context: [D.quando, D.ex, D.nota.trim()].filter(Boolean).join(" · ").slice(0, 300) });
+    guardarNota();
+    const row = gravarDor({ region: k, intensity: nv, kind: tp, context: [D.quando, D.ex, D.nota.trim()].filter(Boolean).join(" · ").slice(0, 300) });
+    apagarDepoisDeEnviar(RASC + k, idServidor(row).then(() => "fila")); // sai quando chegou ou entrou na fila gravada
     D.sel = null; limparPainel(); D.busca = "";
     toast("Dor registrada · treino ajustado", { tom: "ok" });
     if (folha) { pulsarDepois = k; closeSheet(); commit(); } else { commit(); requestAnimationFrame(() => pulsa(linhaDe(k))); }
   };
   return <PainelBase tag="article" refEl={ref} cls="dor-p" idTitulo="dorPainelNm" kicker={at ? `Dor ativa desde ${dataCurta(at.created_at)}` : "Nova dor"} titulo={nomeLocal(k)}
-    fechar={["Desmarcar", () => { D.sel = null; limparPainel(); commit(); }]}>
+    fechar={["Desmarcar", () => { const sair = () => { apagarRascunho(RASC + k); D.sel = null; limparPainel(); commit(); }; if (lerRascunho(RASC + k)) descartarComDesfazer(sair); else sair(); }]}>
     {/* acima dos campos: com o teclado aberto, o aviso continua à vista */}
     <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica>
+    {recuperado && <AvisoRascunho oQue="nota" onDescartar={descartar} />}
     <div class="dor-niv" role="group" aria-label="Intensidade">{[1, 2, 3].map((v) =>
       <button type="button" key={v} class={`dn dn${v}`} aria-pressed={nv === v} onClick={() => set({ niv: v })}><i aria-hidden="true" />{NIVEL_DOR[v]}</button>)}</div>
     <div><p class="f">Tipo</p><div class="chips-l">{TIPOS.map((t) => <button type="button" key={t} class="chip-b" aria-pressed={tp === t} onClick={() => set({ tipo: t })}>{t}</button>)}</div></div>
     <div><p class="f">Quando</p><div class="chips-l">{QUANDO.map((t) => <button type="button" key={t} class="chip-b" aria-pressed={D.quando === t} onClick={() => set({ quando: t })}>{t}</button>)}</div></div>
     <div><label class="f" for="dorEx">Em qual exercício? (opcional)</label>
-      <select class="input" id="dorEx" value={D.ex} onChange={(e) => { D.ex = e.currentTarget.value; }}><option value="">—</option>{plan.items.map((i) => <option key={i.exerciseId}>{i.nm}</option>)}</select></div>
+      <select class="input" id="dorEx" value={D.ex} onChange={(e) => { D.ex = e.currentTarget.value; guardarNota(); }}><option value="">—</option>{plan.items.map((i) => <option key={i.exerciseId}>{i.nm}</option>)}</select></div>
     <div><label class="f" for="dorNota">Nota (opcional)</label>
-      <input class="input" id="dorNota" maxLength={200} value={D.nota} placeholder="ex.: pontada ao puxar no remo" onInput={(e) => { D.nota = e.currentTarget.value; }} /></div>
+      <input class="input" id="dorNota" maxLength={200} value={D.nota} placeholder="ex.: pontada ao puxar no remo" onInput={(e) => { D.nota = e.currentTarget.value; guardarNota(); }} /></div>
     {at && <p class="sub small num">Histórico: desde {dataCurta(at.created_at)} · agora {NIVEL_DOR[at.intensity]}{tipoSeguro(at.kind) ? ` · ${tipoSeguro(at.kind)}` : ""}</p>}
     <Botao v="pri" onClick={salvar}>Salvar e ajustar o treino</Botao>
   </PainelBase>;
@@ -157,6 +181,7 @@ function Painel({ folha }: { folha: boolean }) {
 
 // ---------- o seletor ----------
 export function Marcar({ folha = false }: { folha?: boolean }) {
+  useState(() => { if (!D.sel) retomarRegiao(); });
   const dor = Object.fromEntries(S.pains.map((p) => [p.region, p.intensity] as [string, number]));
   if (D.sel && D.niv) dor[D.sel] = D.niv;
   const q = D.busca;

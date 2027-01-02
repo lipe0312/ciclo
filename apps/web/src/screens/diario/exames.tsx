@@ -21,6 +21,7 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { showFaixa } from "../../lib/faixa/index.tsx";
+import { apagarRascunho } from "../../lib/store/rascunhos.ts";
 import { Estado, avisarErro, textoDoErro } from "../../lib/aviso/index.tsx";
 import { EncheBotao, classeBotao } from "../../lib/ui/botao.tsx";
 import "../../lib/ui/botao-motion.css"; // #543 o CSS do progresso não vai mais no pacote inicial
@@ -141,7 +142,7 @@ export function FormExame({ inicial }: { inicial: string }) {
   }
   const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
   return <div class="ex-form"><SheetHead kicker="Diário · Saúde" title="Novo exame" />
-    {previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><p class="small sub ex-mt4">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
+    {previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><p class="small sub ex-mt4">O PDF é lido aqui no aparelho. Nem o arquivo nem o texto ficam guardados no aparelho: se recarregar ou fechar, escolha ou cole de novo. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
         <label class="f ex-mt12" for="exLabel">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
         <label class={classeBotao({ cheio: true, cls: `ex-file ex-mt12 com-enche${lendo.valor === "pronto" ? " pronto" : ""}` })}><span class="botao-rot"><Icon id="plus" />Escolher PDF (até 5 MB)</span>
@@ -155,6 +156,7 @@ export function FormExame({ inicial }: { inicial: string }) {
 }
 
 export function Exames() {
+  useEffect(() => apagarRascunho("exame")); // #757 laudo não se guarda: tira do aparelho o que uma versão de teste deixou
   const novo = (e: { currentTarget: Element }, inicial = "") => openSheet(() => <FormExame inicial={inicial} />, undefined, { de: e.currentTarget, grande: true });
   return <>
     <p class="kicker">Diário · Saúde</p><h1 class="dia-h1">Exames</h1>

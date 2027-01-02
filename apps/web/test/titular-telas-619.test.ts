@@ -128,6 +128,7 @@ test("desfazer com 503 tente_de_novo: a exclusão continua marcada, Tentar de no
 
 test("apagar conta: aviso dos 7 dias antes, nada pedido sem a palavra, e o comprovante com código, data e como desfazer", async () => {
   nav.mem.set("ciclo:v1:srv:2026-12-23", "{}");
+  nav.mem.set("ciclo:v1:rascunhos", JSON.stringify({ conta: "conta-ana", itens: { chat: { em: Date.now(), v: { t: "fictício" } }, "dor:lombar": { em: Date.now(), v: { nota: "fictício" } } } }));
   responder = (x) => x.p === "/api/titular/pedidos" ? Response.json({ pedido: pedido({ estado: "aguardando_confirmacao", codigo: null, confirmadoEm: null, executarEm: null }) }, { status: 201 })
     : x.p.endsWith("/confirmar") ? Response.json({ ok: true, pedido: pedido() }) : null;
   montar(M.h(M.ApagarConta, { donaComOutras: false, conta: "conta-ana" }));
@@ -143,6 +144,7 @@ test("apagar conta: aviso dos 7 dias antes, nada pedido sem a palavra, e o compr
   assert.match(t, /será apagada em 30\/12 às 12:00/); assert.match(t, /ABCD/); assert.match(t, /Como desfazer/);
   assert.ok(achar("Copiar código", corpo())); assert.ok(achar("Ir para o login", corpo()));
   assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false);
+  assert.equal(nav.mem.has("ciclo:v1:rascunhos"), false, "#757 o rascunho do Chat e o da nota de dor saem junto");
 });
 
 test("apagar conta: confirmação recusada (503) não mostra comprovante e diz que nada foi apagado", async () => {

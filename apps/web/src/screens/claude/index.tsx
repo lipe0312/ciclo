@@ -19,6 +19,7 @@ import { ClaudeLigado, MemoriaCard, loadClaude, useClaude } from "./memoria.tsx"
 import { FaixaPedidos, MiniPrompt } from "./faixa.tsx";
 import { hhmm } from "./caixa.tsx";
 import { Composer } from "./composer.tsx";
+import { guardarChat, trocarChat, useRascunhoChat } from "./rascunho-chat.ts";
 import { abrirConversa, apagarConversa, carregarConversas, chat, iaDoDemo, mudou, novaConversa, novaResposta, propostaMudou, tentarDeNovo, useChat } from "./conversa.ts";
 import { CardProposta } from "./proposta.tsx";
 import { RotinasCard } from "./rotinas.tsx";
@@ -145,6 +146,7 @@ export default function Chat({ route }: { route: Route }) {
   const e = useEnvio();
   const editando = useEditando();
   const [foco, setFoco] = useState(0);
+  const [recuperado, esquecerRecuperado] = useRascunhoChat();
   const draft = (S.ui.inboxDraft ?? "").trim().length > 0;
   const [tem, setTem] = useState(draft);
   useEffect(() => { if (tem !== draft) setTem(draft); }); // digitar só vira desenho quando passa a ter (ou deixa de ter) texto
@@ -160,7 +162,7 @@ export default function Chat({ route }: { route: Route }) {
   useEffect(() => {
     if (pre == null) return;
     const v = CH.validarMensagem(pre);
-    if (v.ok) { S.ui.inboxDraft = v.texto; setTem(true); commit(); setFoco((n) => n + 1); }
+    if (v.ok) { trocarChat(v.texto); esquecerRecuperado(); setTem(true); setFoco((n) => n + 1); }
     replace("#chat");
   }, [pre]);
   useEffect(() => { fim.current?.scrollIntoView?.({ block: "end" }); }, [chat.msgs.length, chat.pensando]);
@@ -174,7 +176,7 @@ export default function Chat({ route }: { route: Route }) {
   if (!e) return <div class="ch"><h1>Chat</h1><Esqueleto linhas={3} /></div>;
   const topo = CH.rotuloTopo(e.caminho);
   const online = e.modo !== "nenhum";
-  const escolher = (t: string) => { S.ui.inboxDraft = t; setTem(true); commit(); setFoco((n) => n + 1); };
+  const escolher = (t: string) => { S.ui.inboxDraft = t; guardarChat(t); setTem(true); commit(); setFoco((n) => n + 1); };
   const papeis = chat.msgs.map((m) => m.papel);
   const agora = Date.now();
   const vazio = !chat.msgs.length;
@@ -192,7 +194,7 @@ export default function Chat({ route }: { route: Route }) {
       <Botao v="texto" cls="ch-mais" aria-haspopup="dialog" aria-label="Conversas e opções do Chat" onClick={(ev: MouseEvent) => abrirMenu(e, ev.currentTarget as Element)}><Icon id="chat" />Conversas</Botao>
     </header>
     <FaixaPedidos ia={e.caminho.conector} />
-    <PainelConversa cls="ch-painel" rodape={<RodapeConversa editando={editando} temTexto={draft}><Composer envio={e} foco={foco} onTexto={setTem} /></RodapeConversa>}>
+    <PainelConversa cls="ch-painel" rodape={<RodapeConversa editando={editando} temTexto={draft}><Composer envio={e} foco={foco} onTexto={setTem} recuperado={recuperado} /></RodapeConversa>}>
       <div class="ch-thread" aria-live="polite">
         {vazio && <div class="ch-vazio">
           <h2>Como posso ajudar?</h2>
