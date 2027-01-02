@@ -28,6 +28,7 @@ import { conviteRecusado, conviteSemSaida, erroCadastro, erroConferir, quandoVen
 import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
 import type { Catalogo, Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
+import { useAceiteGoogle } from "./aceite-google.tsx"; // #642
 import { ConteudoPasso, palavraPasso, tituloPasso } from "./aceite-passos.tsx";
 import { FaltaControlador, useControladorDoAceite } from "../legal/controlador-do-aceite.tsx";
 import { Casca, Dicas, ErroEn, FecharEn, FRASE, O_QUE_FAZ, TopoEn, useLargo } from "./casca.tsx";
@@ -131,7 +132,9 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const aceiteOk = passos.every((p) => passoPronto(p, esc));
   const contaPronta = dadosOk && aceiteOk && (!robo || !!token);
   // #633 passo de texto publicado: sem quem responde pelos dados não há Continuar
-  const quem = useControladorDoAceite(defPasso(etapa)?.itens.map((x) => catalogo[x].doc) ?? []);
+  const daRota = useControladorDoAceite(defPasso(etapa)?.itens.map((x) => catalogo[x].doc) ?? []);
+  // #644 primeiro acesso em banco novo: quem responde pelos dados é o próprio dono, que acabou de digitar o nome; da rota basta o contato
+  const quem = modo === "dono" && nomeOk && daRota.controlador?.email ? { ...daRota, ok: true, controlador: { nome: `${C.nomeValido(f.nome)} ${C.sobrenomeValido(f.sobrenome)}`, email: daRota.controlador.email } } : daRota;
   const passoOk = (e: Etapa) => { const d = defPasso(e); return !!d && passoPronto(d, esc); };
   const pode: Record<Etapa, boolean> = {
     convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: dadosOk,
@@ -175,11 +178,14 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
 
   // #170 criar com Google: o cadastro vai no corpo (nunca na URL); o servidor confere o convite e devolve o endereço do Google
   const comGoogle = modo === "convite" && google && !reset && SERVER;
+  const aceiteGoogle = useAceiteGoogle(catalogo.transferencia_google);
   const criarComGoogle = async () => {
+    if (!aceiteGoogle.pronto()) return;
     setErro(""); setBusy(true);
     try {
+      const base = corpoDoCadastro(esc, catalogo), g = aceiteGoogle.corpo();
       const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "criar", convite: codigo, email: f.email, nome: f.nome, sobrenome: f.sobrenome,
-        ...corpoDoCadastro(esc, catalogo), ...tokenBody });
+        ...base, ...(g.itens ? { itens: { ...base.itens, ...g.itens }, versoes: { ...base.versoes, ...g.versoes } } : {}), ...tokenBody });
       if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
       location.assign(r.url);
     } catch (e) {
@@ -305,7 +311,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
 
     {dp && form(quem.ok ? proxima : () => {}, <>
       <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>{tituloPasso(dp)}</h1></div>
-      <ConteudoPasso p={dp} esc={esc} marcar={marcar} cat={catalogo} faltando={tentou ? faltaNoPasso(dp, esc) : []} pe={quem.ok ? cta() : <FaltaControlador a={quem} />} />
+      <ConteudoPasso p={dp} esc={esc} marcar={marcar} cat={catalogo} controlador={modo === "dono" && quem.controlador?.nome ? quem.controlador : undefined} faltando={tentou ? faltaNoPasso(dp, esc) : []} pe={quem.ok ? cta() : <FaltaControlador a={quem} />} />
     </>)}
 
     {etapa === "entrar" && form(criar, <>
@@ -317,7 +323,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
         {verificacao}
         <Botao v="pri" grande cheio type="submit" refEl={botFace} aria-describedby={erro ? "cad-erro" : undefined} disabled={busy || !!sem || !contaPronta}>{faceId("Criar conta com Face ID")}</Botao>
         {aviso}
-        {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}><span class="en-g" aria-hidden="true" />Continuar com o Google</Botao>}
+        {comGoogle && aceiteGoogle.no}
+        {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle} aria-describedby="av-google"><span class="en-g" aria-hidden="true" />Continuar com o Google</Botao>}
         {!contaPronta ? <Dica estado="falta" role="status" cls="en-centro">{!dadosOk || !aceiteOk ? "Volte e complete os passos anteriores." : "Esperando a verificação contra robôs…"}</Dica>
           : <p class="small sub en-centro">O aparelho pede o Face ID ou a digital.</p>}
       </div>

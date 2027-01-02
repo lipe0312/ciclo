@@ -3,6 +3,7 @@
 // obrigatório?, revogável? e efeito de revogar. O aceite é uma linha de INSERÇÃO (nunca UPDATE/DELETE): revogar é outra linha.
 // Os textos dos itens novos são RASCUNHO v1 (docs/legal): `vigente: false` = o mecanismo está pronto e DESLIGADO. Publicar =
 // ligar `vigente`, pôr a data em `TEXTOS_LEGAIS.publicadoEm` e subir a versão (passo a passo em docs/legal/README.md).
+import { ENVIO_GOOGLE, OPERADOR_GOOGLE } from "./aviso-google.ts";
 import { DADOS_SAUDE_IA } from "./dados-ia.ts";
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
 import { sha256Hex } from "./sha256.ts";
@@ -18,7 +19,7 @@ export type DocTextoLegal = "termos" | "privacidade" | "saude" | "medicao";
 export interface Operador { nome: string; pais: string; para: string; quando: "sempre" | "se_usar" }
 export const OPERADORES_TRANSFERENCIA: readonly Operador[] = [
   { nome: "Cloudflare", pais: "Estados Unidos e outros países onde mantém centros de dados", para: "hospedar o app e guardar a sua conta", quando: "sempre" },
-  { nome: "Google", pais: "Estados Unidos e outros países onde opera", para: "entrar com a conta Google", quando: "se_usar" },
+  OPERADOR_GOOGLE, // #642
   { nome: "Anthropic", pais: "Estados Unidos", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "OpenAI", pais: "Estados Unidos", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "Google Gemini", pais: "Estados Unidos e outros países onde opera", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
@@ -78,8 +79,9 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   },
 ] as const;
 
-/** "apagar_detalhes": revogar apaga só os detalhes que o item gerou (medição detalhada); a conta segue inteira. */
-export type EfeitoRevogar = "so_le_exporta_apaga" | "nenhum" | "apagar_conta" | "apagar_detalhes";
+/** "apagar_detalhes": revogar apaga só os detalhes que o item gerou (medição detalhada); a conta segue inteira.
+ *  #642 "desconectar_google": revogar tira o vínculo e as sessões abertas por ele; quem só tem o Google cria uma passkey antes. */
+export type EfeitoRevogar = "so_le_exporta_apaga" | "nenhum" | "apagar_conta" | "apagar_detalhes" | "desconectar_google";
 export interface DefConsent {
   item: ItemConsent;
   rotulo: string;
@@ -92,6 +94,8 @@ export interface DefConsent {
   revogavel: boolean;
   /** Versão nova de item obrigatório bloqueia a escrita até aceitar de novo (o 18+ não: só vale no cadastro). */
   reaceita: boolean;
+  /** #642 o re-aceite só vale para a conta com o Google conectado: aceitar ou desconectar. */
+  reaceitaComGoogle?: boolean;
   /** "so_le_exporta_apaga": obrigatório revogado = a conta só lê, exporta e apaga. "apagar_conta": não revoga (só apagando a conta). */
   efeitoRevogar: EfeitoRevogar;
   /** Só quem recebe o dado, nomeado no aceite. Transferência internacional = só o que o app usa sempre (Cloudflare). */
@@ -161,8 +165,7 @@ export const CATALOGO: Catalogo = {
   transferencia_internacional: { ...base, item: "transferencia_internacional", rotulo: "Transferência dos meus dados para fora do Brasil", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga", operadores: operadoresDe("Cloudflare") },
   // transferências opcionais, cada uma pedida só ao ligar o recurso (desligadas até o dono publicar os textos)
-  transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
+  transferencia_google: ENVIO_GOOGLE, // #642 aviso-google.ts
   transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat", pedido: PEDIDO.ia },
   transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto ou o código de barras do produto ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_OFF_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
@@ -197,13 +200,17 @@ export function estadoConsent(eventos: readonly EventoAceite[], _cat: Catalogo =
   return r;
 }
 /** Itens vigentes e obrigatórios com re-aceite cujo aceite na versão vigente não existe ou foi revogado. Não vazio = escrita bloqueada
- *  (ler a conta, exportar, apagar e aceitar continuam livres). O 18+ e os opcionais nunca entram. */
-export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo = CATALOGO): ItemConsent[] {
-  const est = estadoConsent(eventos, cat);
-  return itensDeReaceite(cat).filter((i) => !(est[i].estado === "aceito" && est[i].versao === cat[i].versao));
+ *  (ler a conta, exportar, apagar e aceitar continuam livres). O 18+ e os opcionais nunca entram, salvo o do Google para quem o tem
+ *  conectado (#642, `vinculo.google`). */
+export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo = CATALOGO, vinculo: { google?: boolean } = {}): ItemConsent[] {
+  const est = estadoConsent(eventos, cat), sempre = itensDeReaceite(cat), comGoogle = vinculo.google ? itensDeReaceiteComGoogle(cat) : [];
+  return ITENS_CONSENT.filter((i) => sempre.includes(i) || comGoogle.includes(i)).filter((i) => !(est[i].estado === "aceito" && est[i].versao === cat[i].versao));
 }
 /** Os itens que, sem aceite na versão vigente, bloqueiam a escrita: vigentes, obrigatórios e com re-aceite. */
 export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && cat[i].obrigatorio && cat[i].reaceita);
+
+/** #642 Opcionais que pedem o aceite a quem já tem o Google conectado. */
+export const itensDeReaceiteComGoogle = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && !!cat[i].reaceitaComGoogle);
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
 export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => {
@@ -223,7 +230,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
   "saude_dados@2026-12-27": "f9b7f5f4c79dfdfcca812e985b4c81fbfb5759afabaab33ac7d127c1a5b868cd",
   "transferencia_internacional@2026-12-27": "0605b15252fe5e4b8b431ff6cefe856dbf5194250ccb4ea0fd4ce20542584707",
-  "transferencia_google@2026-12-27": "72cff6eef234e30ed3bb90c0501b359ccb925da3d09e077b640c21e2c4848bcd",
+  "transferencia_google@2026-12-27": "23f88d31e29884e53e6c82b698247b45686507dbe7d374428d9dda1f8c8a84e5", // #642 com o "O que vai" (rascunho, nunca em vigor: ninguém aceitou o anterior)
   "transferencia_ia@2026-12-27": "93b277a66c28e5113c3a446f894d4483efd3c06bc245b867a23dc959f1344ac6",
   "transferencia_off@2026-12-30": "256e1c62dff256704d07467e6dab03890a741978ac14056b0bda56d77bc3a8e7", // #572 texto ou código de barras (rascunho, nunca em vigor)
   "transferencia_osm@2026-12-27": "08dd6ef036b5af540f5e6481fa15c3ac46c2b52b88bf232b832b8f2d0c6408bc",
@@ -332,6 +339,7 @@ export function consequenciaDeRevogar(item: ItemConsent, cat: Catalogo = CATALOG
     texto: `${EFEITO_RETIRAR} Apagar a conta termina a eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
   };
   if (efeito === "apagar_detalhes") return { efeito, texto: "Paramos de registrar a medição detalhada e apagamos os detalhes já guardados. O app continua igual." };
+  if (efeito === "desconectar_google") return { efeito, texto: "O Google é desconectado, e as outras sessões abertas por ele caem. Você passa a entrar com a passkey: se ainda não tem uma, crie antes em Conta, Segurança." };
   if (efeito === "apagar_conta") return { efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } }, texto: `Este item não se retira sozinho: para retirar, apague a conta (eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias).` };
   return { efeito, texto: "Esse recurso para de funcionar até você aceitar de novo. O resto do app continua igual." };
 }
@@ -451,7 +459,7 @@ export function corpoDoCadastro(e: Escolhas, cat: Catalogo = CATALOGO): { itens:
 /** Os pendentes que a tela de re-aceite mostra: itens conhecidos e de re-aceite (o 18+ só vale no cadastro), sem repetir. */
 export function pendentesValidos(v: unknown, cat: Catalogo = CATALOGO): ItemConsent[] {
   const lista = Array.isArray(v) ? v : [];
-  return ITENS_CONSENT.filter((i) => cat[i].reaceita && lista.includes(i));
+  return ITENS_CONSENT.filter((i) => (cat[i].reaceita || cat[i].reaceitaComGoogle) && lista.includes(i));
 }
 /** Pendentes que este app não conhece (servidor mais novo que o app): a tela pede para atualizar em vez de dizer "tudo em dia". */
 export function pendentesDesconhecidos(v: unknown, cat: Catalogo = CATALOGO): string[] {

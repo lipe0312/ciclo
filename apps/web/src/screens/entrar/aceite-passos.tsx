@@ -13,6 +13,7 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Privacidade, Termos } from "../legal/index.tsx";
+import type { Controlador } from "../legal/textos.ts";
 import { ErroEn, abrirTexto } from "./casca.tsx";
 import { IcEn } from "./en-icones.tsx";
 
@@ -50,8 +51,12 @@ export const palavraPasso = (p: DefPasso): string => ({
   termos: "Termos", saude: "Saúde", transferencia: "Dados", aviso: p.itens.includes("aviso_saude") ? "Aviso" : "Idade", medicao: "Medição",
 })[p.passo];
 
-/** `faltando`: os itens que faltam e já devem mostrar o erro (depois de tocar em Continuar). `pe`: o Continuar, no rodapé com as caixas. */
-export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO, faltando = [], pe }: { p: DefPasso; esc: Escolhas; marcar: Marcar; cat?: Catalogo; faltando?: readonly ItemConsent[]; pe?: ComponentChildren }) {
+/** #644 o texto inteiro em outra aba: o que já foi preenchido no cadastro não se perde. */
+const TextoInteiro = ({ href, children }: { href: string; children: string }) => <a class="link44" href={href} target="_blank" rel="noopener">{children}</a>;
+
+/** `faltando`: os itens que faltam e já devem mostrar o erro (depois de tocar em Continuar). `pe`: o Continuar, no rodapé com as caixas. `controlador`: só no
+ *  primeiro acesso do dono, que ainda não está em /auth/legal (#644). */
+export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO, faltando = [], pe, controlador }: { p: DefPasso; esc: Escolhas; marcar: Marcar; cat?: Catalogo; faltando?: readonly ItemConsent[]; pe?: ComponentChildren; controlador?: Controlador }) {
   const caixas = (itens: readonly ItemConsent[]) => itens.map((i) => <Caixa key={i} item={i} esc={esc} marcar={marcar} cat={cat} erro={faltando.includes(i)} />);
   const rodape = (conteudo: ComponentChildren) => <div class="en-pe">{conteudo}{pe}</div>;
   if (p.passo === "termos") return <>
@@ -59,7 +64,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO, faltando = [], p
     {!cat.saude_dados.vigente && <Cartao tag="section" cls="en-saude" data-destaque=""><IcEn nome="coracao" /><p>O app trata dados de saúde (peso, medidas, dores, exames, comida e treinos) só para montar o seu treino, e pede o seu consentimento para isso.</p></Cartao>}
     <div class="en-links">
       <Botao v="texto" cls="en-link" onClick={(e) => abrirTexto(e.currentTarget as Element, "Texto completo", cat.termos.rotulo, Termos)}>{`Ler os ${cat.termos.rotulo}`}</Botao>
-      <Botao v="texto" cls="en-link" onClick={(e) => abrirTexto(e.currentTarget as Element, "Texto completo", cat.privacidade.rotulo, () => <Privacidade />)}>{`Ler a ${cat.privacidade.rotulo}`}</Botao>
+      <Botao v="texto" cls="en-link" onClick={(e) => abrirTexto(e.currentTarget as Element, "Texto completo", cat.privacidade.rotulo, () => <Privacidade controlador={controlador} />)}>{`Ler a ${cat.privacidade.rotulo}`}</Botao>
     </div>
     <p class="small sub">{recusa("termos", cat)}</p>
     {rodape(caixas(p.itens))}
@@ -94,6 +99,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO, faltando = [], p
       "Pare o exercício se sentir dor forte ou que não passa, tontura ou dor no peito, e procure atendimento.",
       "Gestantes, quem tem doença crônica e quem usa medicação devem falar antes com um médico.",
     ]} />}
+    {p.itens.includes("aviso_saude") && <TextoInteiro href="#termos/saude">Ler o Aviso de saúde completo</TextoInteiro>}
     {!p.itens.includes("aviso_saude") && <p class="sub">O app é só para quem tem 18 anos ou mais.</p>}
     {rodape(caixas(p.itens))}
   </>;
@@ -105,6 +111,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO, faltando = [], p
       "Nunca peso, dor, comida, exame, mídia nem o que você digita.",
       "Fica ligado a um código da sua conta, não ao seu nome, e some em 90 dias.",
     ]} />
+    <TextoInteiro href="#termos/medicao">Ler o texto de Medição e cookies completo</TextoInteiro>
     {rodape(<>
       <p class="f" id="cad-med">{cat.medicao_detalhada.rotulo}</p>
       <Seg<boolean> cls="cad-seg" label={cat.medicao_detalhada.rotulo} opts={[[true, "Aceitar"], [false, "Agora não"]]} value={m === true || m === false ? m : null}

@@ -47,6 +47,7 @@ export const GOOGLE_ERRO_MSG = {
   fora: "O Google não respondeu agora. Tente de novo em instantes.",
   limite: "Muitas tentativas. Espere alguns minutos.",
   erro: "Não deu certo. Tente de novo.",
+  autorizar: "Antes de ir ao Google, leia o aviso junto do botão e tente de novo.", // #642
 } as const;
 export type CodigoGoogle = keyof typeof GOOGLE_ERRO_MSG;
 export const codigoGoogle = (v: unknown): CodigoGoogle | null =>

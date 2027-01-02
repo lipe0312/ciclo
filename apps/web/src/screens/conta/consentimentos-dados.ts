@@ -6,6 +6,7 @@ import { pedeControlador } from "@ciclo/core/textos-vigentes";
 import { buscarControlador, completo } from "../legal/controlador-do-aceite.tsx";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { antesDeLigar, definirDetalhado } from "../../lib/uso.ts";
+import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia, versaoBR } from "./comum.tsx";
 
 export interface ItemTela {
@@ -62,12 +63,14 @@ export function useConsentimentos() {
   const retirar = async (i: ItemTela, confirmar = false): Promise<boolean> => {
     if (ocupado) return false;
     setOcupado(true); setAviso("");
+    const google = i.item === "transferencia_google"; // #642 desconecta um jeito de entrar: pede o Face ID
+    const pedir = () => api<{ itens?: unknown }>("POST", "/api/account/consent/revogar", { itens: { [i.item]: true }, controle: "privacidade", ...(confirmar ? { confirmar: true } : {}) });
     try {
-      const r = await api<{ itens?: unknown }>("POST", "/api/account/consent/revogar", { itens: { [i.item]: true }, controle: "privacidade", ...(confirmar ? { confirmar: true } : {}) });
+      const r = await (google ? comFaceId(pedir) : pedir());
       if (i.item === "medicao_detalhada") definirDetalhado(false);
       setItens(soVigentes(r.itens));
       return true;
-    } catch (e) { setAviso(falha(e)); return false; }
+    } catch (e) { setAviso(google ? erroPasskey(e) : falha(e)); return false; }
     finally { setOcupado(false); }
   };
 

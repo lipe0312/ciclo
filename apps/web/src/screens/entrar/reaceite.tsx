@@ -15,8 +15,10 @@ import { SeusDados } from "../conta/dados.tsx";
 import { Caixa } from "./aceite-passos.tsx";
 import { FaltaControlador, useControladorDoAceite } from "../legal/controlador-do-aceite.tsx";
 import { preencher } from "@ciclo/core/textos-vigentes";
+import { PasskeyAntes } from "./aceite-google.tsx";
+import { comFaceId, erroPasskey } from "./webauthn.ts";
 
-interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown; caixa?: unknown; operadores?: unknown }
+interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown; caixa?: unknown; operadores?: unknown; vai?: unknown }
 interface OperadorApi { nome: string; pais: string; para: string }
 interface Consents { itens?: unknown; pendentes?: unknown }
 interface Conta { account?: { id?: string; role?: string } }
@@ -25,10 +27,11 @@ interface Estado { pend: ItemConsent[]; novos: string[]; itens: ItemApi[]; verso
 const TITULO: Partial<Record<ItemConsent, string>> = {
   termos: CATALOGO.termos.rotulo, privacidade: CATALOGO.privacidade.rotulo, saude_dados: "Seus dados de saúde",
   transferencia_internacional: "Seus dados fora do Brasil", aviso_saude: "Aviso de saúde",
+  transferencia_google: "Entrar com o Google",
 };
 /** Onde ler o texto de cada item, pelo documento do catálogo (`doc`) e, quando há, a seção (`?secao=`, legal/index.tsx). */
 const ROTA_DOC: Record<string, string> = { termos: "#termos", privacidade: "#privacidade", saude: "#termos?secao=saude", medicao: "#privacidade" };
-const SECAO: Partial<Record<ItemConsent, string>> = { saude_dados: "#privacidade?secao=dados", transferencia_internacional: "#privacidade?secao=operadores" };
+const SECAO: Partial<Record<ItemConsent, string>> = { saude_dados: "#privacidade?secao=dados", transferencia_internacional: "#privacidade?secao=operadores", transferencia_google: "#privacidade?secao=operadores" };
 export const linkDoItem = (i: ItemConsent): string => SECAO[i] ?? ROTA_DOC[CATALOGO[i].doc ?? "privacidade"] ?? "#privacidade";
 /** Operadores que vieram da API (a versão pendente no servidor); formato errado = nenhum (cai no do pacote). */
 const operadoresDaApi = (v: unknown): OperadorApi[] | null => Array.isArray(v) && v.every((o) => o && typeof o.nome === "string" && typeof o.pais === "string" && typeof o.para === "string")
@@ -43,6 +46,29 @@ const porque = (estado?: string) => estado === "revogado" ? "Você retirou este 
   : estado === "nunca" ? "Item novo: ainda não tinha sido pedido para você." : "Este texto tem uma versão nova.";
 const linhas = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === "string" && l.length > 0).slice(0, 8) : []);
 const codigo = (e: unknown) => (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : undefined);
+
+/** #642 Quem não quer mais o Google desconecta aqui, sem aceitar: o item some do pedido. Só com o Google, cria a passkey antes. */
+function SemGoogle({ conta, onFeito, onOutraConta }: { conta: string | null; onFeito: () => void; onOutraConta: () => void }) {
+  const [busy, setBusy] = useState(false), [erro, setErro] = useState(""), [semPasskey, setSemPasskey] = useState(false);
+  const desconectar = async () => {
+    if (busy) return;
+    setBusy(true); setErro("");
+    try { await comFaceId(() => api("DELETE", "/api/account/google", undefined, undefined, conta)); onFeito(); } catch (e) {
+      const c = codigo(e);
+      if (c === "conta_mudou") onOutraConta();
+      else if (c === "ultimo_acesso") setSemPasskey(true);
+      else if (e instanceof HttpError && e.status === 404) onFeito(); // outra aba já desconectou
+      else setErro(erroPasskey(e));
+    }
+    setBusy(false);
+  };
+  return <div class="en-google-ac">
+    <p class="small sub">Não quer? Desconecte o Google e entre com a passkey. As outras sessões abertas por ele caem.</p>
+    {semPasskey && <PasskeyAntes onFeito={() => setSemPasskey(false)} />}
+    {!semPasskey && <Botao cheio disabled={busy} onClick={() => void desconectar()}>{busy ? "Desconectando…" : "Desconectar o Google"}</Botao>}
+    {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+  </div>;
+}
 
 export function Reaceite({ volta }: { volta: string }) {
   const [st, setSt] = useState<Estado | null>(null);
@@ -128,15 +154,18 @@ export function Reaceite({ volta }: { volta: string }) {
       {st.pend.map((i) => {
         // #376 vale o que o SERVIDOR mostra para a versão pendente (texto da caixa, operadores e país); o pacote local é só a reserva
         const it = st.itens.find((x) => x.item === i), mudou = linhas(it?.mudou), ops = operadoresDaApi(it?.operadores) ?? CATALOGO[i].operadores ?? [];
+        const vai = typeof it?.vai === "string" && it.vai ? it.vai.slice(0, 600) : CATALOGO[i].pedido?.vai;
         const caixa = typeof it?.caixa === "string" && it.caixa ? it.caixa.slice(0, 400) : undefined;
         return <Cartao tag="section" cls="rea-item" key={i} aria-labelledby={`rea-${i}`}>
           <h2 id={`rea-${i}`}>{TITULO[i] ?? CATALOGO[i].rotulo}</h2>
           <p class="small sub">{porque(it?.estado)}</p>
           {O_QUE[i] && <p class="small">{O_QUE[i]}</p>}
           {mudou.length > 0 && <><p class="small"><b>O que mudou</b></p><ul class="rea-mudou small">{mudou.map((l, k) => <li key={k}>{preencher(l, quem.controlador)}</li>)}</ul></>}
+          {vai && <p class="small"><b>O que vai:</b> {vai}</p>}
           {ops.length > 0 && <ul class="rea-mudou small">{ops.map((o) => <li key={o.nome}><b>{o.nome}</b>: {o.pais}. Para {o.para}.</li>)}</ul>}
           <p class="small"><a class="link44" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
           <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} texto={caixa} />
+          {i === "transferencia_google" && <SemGoogle conta={st.conta} onFeito={() => { setEsc((x) => ({ ...x, [i]: false })); void carregar(st.conta); }} onOutraConta={() => setTrocou(true)} />}
         </Cartao>;
       })}
       <FaltaControlador a={quem} />
