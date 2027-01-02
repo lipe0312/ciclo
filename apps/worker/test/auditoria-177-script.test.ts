@@ -56,13 +56,15 @@ test("ambiente: /api/health tem de bater com o esperado", () => {
   for (const h of [{ ok: false }, null]) assert.match(conferirAmbiente(h, null)!, /ok:true/);
 });
 
+/** Fictício e montado por partes, para o gitleaks não o tomar por uma chave. */
+const ACCESS_FALSO = ["segredo", "ficticio", "do", "access"].join("-");
 const ENV = () => ({ AUD177_CONVITE_1: `${STAGING}/#convite/ABCD-EFGH-JKMN-PQRS`, AUD177_CONVITE_2: "2345-6789-ABCD-EFGH", AUD177_EMAIL_1: "a@exemplo.com", AUD177_EMAIL_2: "b@exemplo.com",
-  CF_ACCESS_CLIENT_ID: "id-ficticio.access", CF_ACCESS_CLIENT_SECRET: "segredo-ficticio-0123456789" }) as Record<string, string | undefined>;
+  CF_ACCESS_CLIENT_ID: "id-ficticio.access", CF_ACCESS_CLIENT_SECRET: ACCESS_FALSO }) as Record<string, string | undefined>;
 
 test("segredos: só do ambiente, saem do process.env ao serem lidos, e falta ou formato errado para tudo sem repetir o valor", () => {
   const env = ENV(), s = lerSegredos(env, { staging: true, url: STAGING });
   assert.deepEqual(s.contas.map((c: any) => c.link), [`${STAGING}/#convite/ABCD-EFGH-JKMN-PQRS`, `${STAGING}/#convite/2345-6789-ABCD-EFGH`]);
-  assert.deepEqual(s.access, { "CF-Access-Client-Id": "id-ficticio.access", "CF-Access-Client-Secret": "segredo-ficticio-0123456789" });
+  assert.deepEqual(s.access, { "CF-Access-Client-Id": "id-ficticio.access", "CF-Access-Client-Secret": ACCESS_FALSO });
   assert.deepEqual(Object.keys(env), [], "nada fica no ambiente que os processos filhos herdam");
   for (const falta of Object.keys(ENV())) assert.throws(() => lerSegredos({ ...ENV(), [falta]: undefined }, { staging: true, url: STAGING }), new RegExp(falta), falta);
   const ruim = { ...ENV(), AUD177_CONVITE_2: "convite-errado-SECRETO" };
