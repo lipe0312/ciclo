@@ -80,7 +80,8 @@ test("ciclo_treino_atual_salvar reaplica a semana sozinho", async (t) => {
   const env = makeEnv();
   const a = await conta(env, "dani");
   const v1 = (await tool(env, a.token, "ciclo_semana_ver")).versao;
-  const r = await tool(env, a.token, "ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["peito"], exercicios: [{ id: idsSup()[0] }] }] } });
+  const pv = await tool(env, a.token, "ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["peito"], exercicios: [{ id: idsSup()[0] }] }] } });
+  const r = await tool(env, a.token, "ciclo_treino_atual_salvar", { confirmar: pv.token });
   assert.equal(r.salvo, true, JSON.stringify(r)); assert.equal(r.naSemana, true);
   assert.ok((await tool(env, a.token, "ciclo_semana_ver")).versao > v1);
 });

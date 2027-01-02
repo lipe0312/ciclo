@@ -228,7 +228,9 @@ async function main() {
     await passo("#95 leitura: treino atual (escopo ler) e academias no ciclo_estado; a B não vê; academia sem o aparelho recusa", async () => {
       ok((await tool(ta.ler, "ciclo_treino_atual")).treinoAtual === null, "sem cadastro devia ser null");
       const ex = { id: "Dumbbell_Bicep_Curl", sets: 3, reps: 10, kg: 12 };
-      const s = await tool(ta["ler escrever"], "ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "Treino A", grupos: ["biceps"], exercicios: [ex] }, { nome: "Treino B", grupos: ["costas"], exercicios: [{ nome: "Remada fictícia", grupo: "costas" }] }] } });
+      const pv = await tool(ta["ler escrever"], "ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "Treino A", grupos: ["biceps"], exercicios: [ex] }, { nome: "Treino B", grupos: ["costas"], exercicios: [{ nome: "Remada fictícia", grupo: "costas" }] }] } });
+      ok(pv.previa && (await tool(ta.ler, "ciclo_treino_atual")).treinoAtual === null, `treino atual sem prévia: ${JSON.stringify(pv)}`); // #784
+      const s = await tool(ta["ler escrever"], "ciclo_treino_atual_salvar", { confirmar: pv.token });
       ok(s.salvo, `salvar treino atual: ${JSON.stringify(s)}`);
       const t = await tool(ta.ler, "ciclo_treino_atual");
       ok(t.por === "Chat" && t.treinoAtual.divisoes.length === 2 && t.treinoAtual.divisoes[0].exercicios[0].id === ex.id, `ler treino atual: ${JSON.stringify(t)}`);

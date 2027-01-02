@@ -9,7 +9,7 @@ import type { Env } from "./env.ts";
 import { sha256Hex } from "./auth.ts";
 import { HttpError } from "./http.ts";
 import { buscarTerceiro } from "./terceiros.ts";
-import { contarJanela } from "./limites.ts";
+import { contarCotaDoDia } from "./limites.ts";
 
 const OFF_TIMEOUT_MS = 2_000;
 const DIA = 86_400_000;
@@ -32,8 +32,8 @@ export async function buscarPorCodigo(env: Env, uid: string, entrada: string, no
       if (hit.created_at >= now - NAO_ACHADO_DIAS * DIA) return { achado: false, motivo: "nao_achado" };
     } catch { /* refaz */ }
   }
-  // cota diária por conta, só para o que sai do Worker (a chave do contador é o hash do id, nunca o id)
-  const espera = await contarJanela(env, `offc:${(await sha256Hex("offc:" + uid)).slice(0, 32)}`, { max: COTA_CODIGO_DIA, windowMs: DIA }, now);
+  // cota diária por conta, só para o que sai do Worker
+  const espera = await contarCotaDoDia(env, "offc", uid, COTA_CODIGO_DIA, now);
   if (espera) throw new HttpError(429, MSG_SEM_COTA_CODIGO, "cota_codigo", espera);
   let r: Response;
   try {

@@ -7,6 +7,8 @@ import { COTA_CODIGO_DIA, MAX_BYTES_OFF, MSG_NAO_ACHEI, SELO_CONFERIDO } from "@
 import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { buscarAlimento } from "../src/porcao-ia.ts";
 import { buscarPorCodigo } from "../src/alimento-codigo.ts";
+import { purgeAuth } from "../src/auth-conta.ts";
+import { contarJanela } from "../src/limites.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -128,6 +130,37 @@ test("cota por conta: busca fora do cache conta; acima do limite, 429 com mensag
   assert.equal((await call(env, "GET", `/api/food-codigo/${ean8("1000000")}`, { user: "ana" })).status, 200, "o que já está no cache não gasta cota");
   assert.equal((await call(env, "GET", `/api/food-codigo/${ean8("2000000")}`, { user: "bia" })).status, 200, "a cota é de cada conta");
   assert.deepEqual(await buscarAlimento(env, await uid(env, "ana"), { codigo: ean8("3000000") }), [], "buscar_alimento sem cota: lista vazia, sem erro");
+});
+
+test("cota diária: a limpeza de hora em hora não zera o dia; no dia seguinte o contador sai (#774)", async (t) => {
+  let agora = Date.parse("2026-12-10T12:00:00Z");
+  t.mock.method(Date, "now", () => agora);
+  const env = autorizarEnvios(makeEnv());
+  off(() => j({ status: 0 }, 404));
+  const buscar = (n: number) => call(env, "GET", `/api/food-codigo/${ean8(String(n))}`, { user: "ana" });
+  const contadores = () => env.DB.raw.prepare("SELECT key, count FROM auth_rate_limit WHERE key LIKE 'offc:%' OR key = 'curta' ORDER BY key").all().map((x: any) => `${x.key.split(":")[0]} ${x.count}`);
+  for (let i = 0; i < COTA_CODIGO_DIA; i++) assert.equal((await buscar(4000000 + i)).status, 200);
+  env.DB.raw.prepare("INSERT INTO auth_rate_limit (key, window_start, count) VALUES ('curta', ?, 1)").run(agora);
+  agora += 2 * 3_600_000;
+  await purgeAuth(env, agora);
+  assert.deepEqual(contadores(), [`offc ${COTA_CODIGO_DIA}`], "a janela curta vencida sai; a do dia fica");
+  assert.equal((await buscar(5000000)).status, 429);
+  agora = Date.parse("2026-12-11T00:00:00Z");
+  await purgeAuth(env, agora);
+  assert.deepEqual(contadores(), []);
+});
+
+test("limpeza: das janelas abertas à 00:00 UTC só as cotas do dia sobrevivem até o fim do dia (#774)", async () => {
+  const env = makeEnv(), ini = Date.parse("2026-12-10T00:00:00Z"), M = 60_000, H = 60 * M, DIA = 24 * H;
+  for (const [chave, windowMs] of [["ip:a", 10 * M], ["erro:a", 10 * M], ["g:recover", H], ["offc:a", DIA], ["porcao:a", DIA], ["cerebro:a", DIA]] as const)
+    await contarJanela(env, chave, { max: 1, windowMs }, ini + 5 * M);
+  const chaves = () => env.DB.raw.prepare("SELECT key FROM auth_rate_limit ORDER BY key").all().map((x: any) => x.key);
+  for (const h of [1, 12, 23]) {
+    await purgeAuth(env, ini + h * H);
+    assert.deepEqual(chaves(), ["cerebro:a", "offc:a", "porcao:a"], `${h}h UTC`);
+  }
+  await purgeAuth(env, ini + DIA);
+  assert.deepEqual(chaves(), []);
 });
 
 test("resposta do OFF acima do teto de bytes: indisponível, sem ler tudo e sem cache", async () => {

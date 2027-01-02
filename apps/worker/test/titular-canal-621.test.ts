@@ -585,3 +585,21 @@ test("apagar categoria: as recusas dizem que o contato só devolve o acesso, cab
   for (const x of [nova[1], sem[1]]) assert.match(x.error, /peça pelo contato/);
   for (const x of [...nova, ...sem]) assert.ok(x.error.length <= 200, `${x.error.length}: ${x.error}`);
 });
+
+test("executor desligado: a administração não abre exclusão (a conta travaria sem ser apagada) e vê o motivo antes; o bloqueio segue valendo", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "0" });
+  assert.equal((await c.opcoes()).data.impede.eliminar_conta.code, "exclusao_indisponivel");
+  const foto = () => JSON.stringify(["SELECT * FROM pedido_titular", "SELECT * FROM sessions ORDER BY user_id", "SELECT * FROM admin_log ORDER BY id", "SELECT * FROM conta_evento", "SELECT * FROM user ORDER BY id"].map((q) => todos(c.env, q)));
+  const antes = foto(), r = await c.abrir(exclusao());
+  recusado(r, 503, "exclusao_indisponivel");
+  assert.equal(r.data.msg_humana, true, "a tela mostra a frase");
+  assert.match(r.data.error, /Nada foi feito/);
+  assert.equal(foto(), antes, "nada gravado: nem pedido, nem sessão caída, nem registro");
+  assert.equal((await as(c.env, c.ana.cookie, "GET", EST)).status, 200, "a conta segue como está");
+  assert.equal((await c.abrir(bloqueio())).status, 201, "o bloqueio acaba sozinho pela data: não depende do executor");
+});
+
+test("restaurando o banco a exclusão pelo contato segue aceita, como a pedida pela própria pessoa", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "restauracao" });
+  assert.equal((await c.abrir(exclusao())).status, 201);
+});

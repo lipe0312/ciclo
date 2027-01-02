@@ -15,7 +15,7 @@ import type { InterpretarEntrada } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { id } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
-import { contarJanela, usoGlobal } from "./limites.ts";
+import { contarCotaDoDia, usoGlobal } from "./limites.ts";
 import { EnvioNegado, buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
 import type { OperadorEnvio } from "@ciclo/core/envio-terceiros";
 import { searchTacoIdx } from "./taco.ts";
@@ -207,7 +207,7 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
     if (hit) { try { itens = JSON.parse(hit.itens) as ItemPorcao[]; usou = usou ?? "cache"; } catch { itens = null; } }
     if (!itens && !semCota && refeicoes.length < 4) {
       // cota diária por conta: a chave do contador é o hash do id, nunca o id
-      if (await contarJanela(env, `porcao:${(await sha256Hex("porcao:" + uid)).slice(0, 32)}`, { max: COTA_PORCAO_DIA, windowMs: DIA }, now)) semCota = true;
+      if (await contarCotaDoDia(env, "porcao", uid, COTA_PORCAO_DIA, now)) semCota = true;
       else {
         const extras = (await Promise.all(r.itens.filter((i) => !i.key && i.conferir).slice(0, 3).map((i) => buscarAlimento(env, uid, i.nome)))).flat();
         const cands = [...candidatosBase(base), ...extras];

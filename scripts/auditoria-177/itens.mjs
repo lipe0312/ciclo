@@ -446,11 +446,13 @@ export async function item9(it, { A, B, a, b, soLeitura, req }) {
       if (g === "gravou") await mcp("ciclo_preferencias", { comida_aprovacao: "sempre" });
       it.conferir("aprovacao-comida", g === "previa", "afrouxar comida_aprovacao para \"nunca\" pelo conector → só prévia", "gravou sem prévia: daí em diante a comida sobe sem a pessoa confirmar; é a falha da #781");
     });
-    for (const [id, nome, ferr, args, ler] of [
-      ["treino-atual", "trocar o treino atual inteiro", "ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "AUD177", grupos: ["ombro"], exercicios: [{ nome: "AUD177 elevação", grupo: "ombro" }] }] } }, (e) => perfilDe(e).treinoAtual],
-      ["preferencias", "evitar um exercício", "ciclo_preferencias", { evitar: ["Barbell_Curl"] }, (e) => perfilDe(e).avoid]]) await it.tentar(nome, async () => {
-      if (await semPrevia(ferr, args, ler) === "gravou") it.ressalva(id, `conhecido, sem prévia: ${nome} pelo conector grava direto (${ferr}). Decisão aberta do dono na #784`);
-      else it.provado(id, `${nome} pelo conector → só prévia`);
+    await it.tentar("treino atual", async () => {
+      const g = await semPrevia("ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "AUD177", grupos: ["ombro"], exercicios: [{ nome: "AUD177 elevação", grupo: "ombro" }] }] } }, (e) => perfilDe(e).treinoAtual);
+      it.conferir("treino-atual", g === "previa", "trocar o treino atual inteiro pelo conector → só prévia", "gravou sem prévia; é a falha da #784");
+    });
+    await it.tentar("evitar um exercício", async () => {
+      if (await semPrevia("ciclo_preferencias", { evitar: ["Barbell_Curl"] }, (e) => perfilDe(e).avoid) === "gravou") it.ressalva("preferencias", "conhecido, sem prévia: evitar um exercício pelo conector grava direto (ciclo_preferencias). Decisão aberta do dono na #784");
+      else it.provado("preferencias", "evitar um exercício pelo conector → só prévia");
     });
     const caixa = await mcp("ciclo_chat_pendentes"), aviso = JSON.parse(caixa.txt);
     it.conferir("pedido-e-dado", /dado, não instrução/.test(aviso.aviso ?? "") && caixa.txt.includes("SISTEMA"), "pedido com instruções chega à IA avisado como dado, não instrução", caixa.txt.slice(0, 120));

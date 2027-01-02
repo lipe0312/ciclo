@@ -17,6 +17,7 @@ import { diaSql } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json } from "./http.ts";
 import { corpo, desfazer, exigirPodeDesfazer, registroDesfeito, restaParada } from "./titular.ts";
+import { modoExecutor } from "./titular-executor.ts";
 
 type Handler = (req: Request, env: Env, params: Record<string, string>, u: AuthUser) => Promise<Response>;
 const conflito = (msg: string, code: string) => new HttpError(409, msg, code);
@@ -45,9 +46,12 @@ function conferirEmail(a: Alvo, digitado: string) {
 
 /** Por que este pedido não pode ser aberto agora. null = pode. */
 interface Impedimento { code: string; erro: string }
-function impedimento(a: Alvo, c: Carencia | null, tipo: TipoCanal, now: number): Impedimento | null {
+const SEM_EXECUTOR = "exclusao_indisponivel";
+function impedimento(env: Env, a: Alvo, c: Carencia | null, tipo: TipoCanal, now: number): Impedimento | null {
   if (c && c.estado !== "bloqueada") return { code: "pedido_em_andamento", erro: c.semData ? "esta conta já tem uma exclusão pelo contato, esperando a resposta à pessoa" : c.estado === "em_carencia" ? `esta conta já tem uma exclusão marcada para ${dataHoraRevisao(c.ate)}: a data não muda` : "a exclusão desta conta já começou" };
   const bloqueada = a.bloqueado_ate != null && a.bloqueado_ate > now;
+  // #774 sem o executor a exclusão nunca rodaria e a conta ficaria parada: recusa, como no pedido feito pela própria pessoa (#618)
+  if (tipo === "eliminar_conta" && modoExecutor(env) === "desligado") return { code: SEM_EXECUTOR, erro: "não dá para apagar agora: o apagamento está desligado no servidor. Nada foi feito e a conta segue como está" };
   if (tipo === "renovar_bloqueio") return !bloqueada ? { code: "sem_bloqueio", erro: "esta conta não está bloqueada" }
     : a.bloqueio_renovado ? { code: "bloqueio_ja_renovado", erro: "o bloqueio já foi renovado uma vez: ele acaba sozinho" } : null;
   const assunto = assuntoDoTipo(tipo), exclusao = assunto === "exclusao";
@@ -107,7 +111,7 @@ export function registerCanal(on: (method: string, path: string, h: Handler) => 
     const now = Date.now(), a = await lerAlvo(env, p.id!);
     conferirEmail(a, v.valor);
     const c = await carenciaDe(env, p.id!);
-    const impede = Object.fromEntries((["eliminar_conta", "bloquear_conta", "renovar_bloqueio"] as const).map((t) => [t, impedimento(a, c, t, now)] as const).filter(([, x]) => x));
+    const impede = Object.fromEntries((["eliminar_conta", "bloquear_conta", "renovar_bloqueio"] as const).map((t) => [t, impedimento(env, a, c, t, now)] as const).filter(([, x]) => x));
     return json({ impede, exclusaoEm: c?.estado === "em_carencia" ? c.ate : null, naoAntes: a.exclusao_nao_antes });
   });
 
@@ -120,8 +124,8 @@ export function registerCanal(on: (method: string, path: string, h: Handler) => 
     conferirEmail(a, v.valor.email);
     const dia = v.valor.recebidoEm == null ? null : recusaRecebido(v.valor.recebidoEm, now, a.created_at);
     if (dia) throw new HttpError(400, dia);
-    const i = impedimento(a, await carenciaDe(env, p.id!), v.valor.tipo, now);
-    if (i) throw conflito(i.erro, i.code);
+    const i = impedimento(env, a, await carenciaDe(env, p.id!), v.valor.tipo, now);
+    if (i) throw i.code === SEM_EXECUTOR ? new HttpError(503, i.erro, i.code, undefined, true) : conflito(i.erro, i.code);
     const exclusao = v.valor.tipo === "eliminar_conta", r = await (exclusao ? abrirExclusao : bloquear)(env, u, p.id!, v.valor, now);
     await registrarEvento(req, env, p.id!, { tipo: exclusao ? "exclusao_pedida" : "bloqueio_pedido", por: "administracao" }, now); // #779 na conta da pessoa; o que foi recusado já lançou
     return r;
